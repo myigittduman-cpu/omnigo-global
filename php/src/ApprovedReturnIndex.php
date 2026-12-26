@@ -35,9 +35,9 @@ final class ApprovedReturnIndex
             default=>false,
         };
     }
-    public function lines(array $order): array
+    public function lines(array $order,bool $stockEvidence=false): array
     {
-        $products=$order['details']['products']??[];$byId=[];$quantities=[];$problems=[];
+        $products=$order['details']['products']??[];$byId=[];$quantities=[];$confirmed=[];$problems=[];
         foreach($products as $product){$id=(string)($product['lineId']??'');if($id!=='')$byId[$id]=$product;}
         $identity=(string)($this->provider==='Pazarama'?$order['externalId']:$order['orderNumber']);
         if(!$this->available)$problems[]='Tamamlanmış iade taraması henüz yok.';
@@ -55,6 +55,10 @@ final class ApprovedReturnIndex
             if($quantity===null&&in_array($this->provider,['idefix','Pazarama'],true)&&(int)$byId[$line]['quantity']===1)$quantity=1;
             if(!is_int($quantity)||$quantity<1){$problems[]='Onaylanan iadenin adedi doğrulanamadı.';continue;}
             $quantities[$line]=($quantities[$line]??0)+$quantity;
+            // A pending inspection or a financial adjustment alone is not a completed return.
+            if($stockEvidence&&$this->available&&!in_array($claim['status']??'',['IN_PROGRESS','MANUAL_REFUND'],true)
+                &&($claim['claimType']??'')!=='UndeliveredProduct'&&($claim['compliant']??true)!==false)
+                $confirmed[$line]=($confirmed[$line]??0)+$quantity;
         }
         $result=[];
         foreach($byId as $id=>$product){
@@ -71,6 +75,7 @@ final class ApprovedReturnIndex
             // return metadata remains distinct from the marketplace cancellation.
             $remaining=max(0,$total-$cancelled-$returned);
             $result[(string)$id]=['quantity'=>$total,'returnedQuantity'=>$returned,'remainingQuantity'=>$remaining,'partial'=>$remaining>0];
+            if($stockEvidence)$result[(string)$id]['confirmedReturn']=$confirmed[$id]??0;
         }
         return ['lines'=>$result,'issues'=>array_values(array_unique($problems))];
     }

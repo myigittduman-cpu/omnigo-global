@@ -388,7 +388,7 @@ final class DirectMarketplaceSyncAdapter implements ScheduledReadAdapter
 
     private function saveOrder(int $company,array $order): void
     {
-        $row=$this->db->one('SELECT id,payload FROM recent_orders WHERE company_id=? AND provider=? AND external_id=?',[
+        $row=$this->db->one('SELECT id,payload FROM recent_orders WHERE company_id=? AND provider=? AND external_id=?'.$this->db->lock(),[
             $company,$this->provider,$order['externalId'],
         ]);
         $previous=$row?json_decode($row['payload'],true,64,JSON_THROW_ON_ERROR):[];

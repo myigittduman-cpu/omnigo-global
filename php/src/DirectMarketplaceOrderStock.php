@@ -76,11 +76,15 @@ final class DirectMarketplaceOrderStock
             $original=$order;
             foreach($items as $claim){
                 $id=$claim['lineId'];$key=hash('sha256',$claim['id']);$line=$order['stockReservations'][$id]??null;
-                if(!$line||isset($order['stockReturns'][$key])||$claim['quantity']>$line['quantity'])continue;
+                $prior=$order['stockReturns'][$key]??null;
+                if(!$line||($prior!==null&&($prior['line']!==$id||!is_int($prior['quantity'])||$prior['quantity']<1)))continue;
+                // A receipt can grow as units arrive. Ignore replays and older snapshots.
+                $increase=$claim['quantity']-($prior['quantity']??0);
+                if($increase<=0||$increase>$line['quantity'])continue;
                 (new InventoryStock($this->db))->product($company,$line['product']);
-                $net=$line['quantity']-$claim['quantity'];
+                $net=$line['quantity']-$increase;
                 $pool->order($company,['provider'=>$label,'orderNumber'=>(string)$external,'placedAt'=>$order['createdAt'],
-                    'cancelledDelta'=>0,'restockRequired'=>$claim['quantity'],
+                    'cancelledDelta'=>0,'restockRequired'=>$increase,'confirmedReturnDelta'=>$increase,
                     'lineKey'=>hash('sha256',$external."\0".$id),'productKey'=>$line['product']],
                     ['consumed'=>$line['quantity']],$net);
                 $order['stockReservations'][$id]['quantity']=$net;

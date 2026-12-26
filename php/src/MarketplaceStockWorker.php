@@ -100,6 +100,12 @@ final class MarketplaceStockWorker
                 $this->requireCurrentCommonStock($company,$job);
                 $listing=MarketplaceStockJob::read($gateway,$configuration,$job['sku'],$job['remote_id'],$deadline);$this->identity($job,$listing);
                 if($origin!==null&&($listing['saleActive']??null)!==true&&!($provider==='koctas'&&($listing['writeEligible']??false)===true))throw new \DomainException('Pazaryerinde ilan satışa açık olarak doğrulanamadı.');
+                // The channel may have restored this exact reservation while the job was queued.
+                if($automatic&&(int)$job['quantity']>(int)$job['source_quantity']
+                    &&$this->matchesQuantity($provider,$listing,(int)$job['quantity'])){
+                    $this->finish($job,'succeeded');
+                    return true;
+                }
                 if($listing['quantity']!==(int)$job['source_quantity'])throw new \DomainException('Pazaryeri stoğu onaydan sonra değişti. Yeni değer gönderilmedi; güncel stoğu kontrol edin.');
                 if($this->matchesQuantity($provider,$listing,(int)$job['quantity'])){$this->finish($job,'succeeded');return true;}
                 // Commit sending before I/O. A crash after this point resumes with readback only.

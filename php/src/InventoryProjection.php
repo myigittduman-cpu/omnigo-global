@@ -18,7 +18,8 @@ final class InventoryProjection
         $placed=new \DateTimeImmutable($line['placedAt']);
         if(\DateTimeImmutable::getLastErrors()!==false)throw new \InvalidArgumentException('Sipariş zamanı geçersiz.');
         if(($line['invoiceCents']??null)!==null&&(!is_int($line['invoiceCents'])||$line['invoiceCents']<0))throw new \InvalidArgumentException('Fatura tutarı doğrulanamadı.');
-        $hash=hash('sha256',json_encode($line,JSON_THROW_ON_ERROR));
+        // Supplementary evidence must not change historical order fingerprints.
+        $hash=hash('sha256',json_encode(array_diff_key($line,['confirmedReturn'=>true,'undelivered'=>true]),JSON_THROW_ON_ERROR));
         return $this->db->transaction(function()use($company,$line,$sequence,$lease,$hash,$placed){
             $job=$this->db->one('SELECT * FROM inventory_jobs WHERE company_id=?'.$this->db->lock(),[$company]);
             if($lease!==null||($job&&(int)$job['enabled']===1)){
@@ -48,6 +49,10 @@ final class InventoryProjection
                 // A financial refund cannot release saleable stock without catalogue evidence.
                 $line['cancelledDelta']=max(0,$line['cancelled']-(int)($old['cancelled']??0));
                 $line['restockRequired']=max(0,$line['returned']-(int)($old['returned']??0));
+                if($old&&(int)$old['ordered']===$line['ordered']&&empty($line['undelivered'])
+                    &&$line['cancelled']>=(int)$old['cancelled']&&$line['returned']>=(int)$old['returned']
+                    &&($line['confirmedReturn']??0)===$line['returned'])
+                    $line['confirmedReturnDelta']=$line['restockRequired'];
                 (new InventoryCommonStock($this->db))->order($company,$line,$old,$net);
             }
             $params=[$line['productKey'],$line['orderNumber'],$sequence,$hash,$line['ordered'],$line['cancelled'],$line['returned'],$consumed,$line['invoiceCents']??null,$line['placedAt'],$now];

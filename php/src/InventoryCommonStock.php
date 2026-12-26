@@ -140,6 +140,22 @@ final class InventoryCommonStock
                     AND created>=? AND state<>'failed' AND request_id NOT LIKE 'pilot:%:sync-%' LIMIT 1",
                     [$company,$product,gmdate('c',$placed)]))return;
         }
+        // Only a new release of previously reserved units can reuse a settled sale.
+        // Do not infer a starting balance from a catalogue that may already include the refund.
+        $restore=$delta>0&&$previous&&!empty($previous['consumed'])&&empty($line['undelivered'])
+            &&$delta===(int)($line['cancelledDelta']??0)+(int)($line['confirmedReturnDelta']??0)
+            &&(int)($line['restockRequired']??0)===(int)($line['confirmedReturnDelta']??0);
+        if($restore&&!$anchored&&isset($pending['verified_base'])&&(int)$pending['movement']<0
+            &&(int)$pending['next_run']!==PHP_INT_MAX&&$this->completed($company,$pending)
+            &&!$this->superseded($company,$pending)){
+            $settled=(int)$pending['verified_base']+(int)$pending['movement'];
+            if($settled>=0){
+                $pending['verified_base']=$settled;
+                $pending['reference_at']=(int)$pending['observed_after'];
+                $anchored=true;
+                $open=false;
+            }
+        }
         $movements=[];
         if($open){
             $movements=$this->movements($pending);
@@ -153,6 +169,8 @@ final class InventoryCommonStock
             if($count>0)$movements[$provider][$field]=$count;
         }
         // A sale and a received return may cancel out in the net balance. Keep both directions.
+        $released=($prior['released']??0)+($restore?$delta:0);
+        if($released>0)$movements[$provider]['released']=$released;
         $increases=($prior['increases']??max(0,$prior['delta']))+max(0,$delta);
         if($increases>0)$movements[$provider]['increases']=$increases;
         $data=[bin2hex(random_bytes(12)),count($movements)===1?$provider:'',array_sum(array_column($movements,'delta')),
@@ -231,15 +249,23 @@ final class InventoryCommonStock
         return $moves;
     }
 
-    /** An explicit cancellation can leave the seller's last pre-cancellation count unchanged. */
+    /** Only newly confirmed units may be missing from the seller's current quantity. */
+    private function restorable(array $move): int
+    {
+        $units=($move['cancelledDelta']??0)+($move['restockRequired']??0);
+        if($units>0&&($move['released']??0)===$units&&($move['increases']??0)===$units)return $units;
+        // Preserve the original cancellation policy for existing revisions.
+        return empty($move['restockRequired'])?($move['cancelledDelta']??0):0;
+    }
+
     public function matchesSource(array $pending,string $provider,?int $quantity,int $base): bool
     {
         $move=$this->movements($pending)[$provider]??['delta'=>0];
         $expected=$base+$move['delta'];
         if($quantity===$expected)return true;
         return isset($pending['reference_at'],$pending['verified_base'])&&$pending['verified_base']===$base
-            &&!empty($move['cancelledDelta'])&&empty($move['restockRequired'])
-            &&$quantity===$expected-$move['cancelledDelta'];
+            &&($units=$this->restorable($move))>0
+            &&$quantity===$expected-$units;
     }
 
     public function sourceQuantity(int $company,array $pending): ?int
@@ -279,14 +305,18 @@ final class InventoryCommonStock
                 if($this->matchesSource($pending,$provider,$quantity,$base)){
                     // A previously deducted sale can be restored only with a matching source trace.
                     $difference=$quantity-$base;
-                    if($difference!==0&&!$this->confirmedChange($company,$key,$source,[...$move,'delta'=>$difference]))return null;
+                    if($return>0&&$source['saleActive']!==true)return null;
+                    if($difference!==0&&!$this->confirmedChange($company,$key,$source,
+                        [...$move,'delta'=>$difference,'restockRequired'=>0,'increases'=>0]))return null;
                     continue;
                 }
                 if($quantity!==$base+(int)$pending['movement']||!$this->hasVerifiedSend($company,$pending,$provider,$quantity))return null;
                 continue;
             }
             if($candidate<0||($base!==null&&$candidate!==$base))return null;
-            if(($return>0||((!$verified||$recheck)&&$move['delta']!==0))
+            $alreadyRestored=$return>0&&isset($pending['reference_at'])&&$source['saleActive']===true
+                &&$this->restorable($move)===$move['delta']&&$move['delta']>0;
+            if((($return>0&&!$alreadyRestored)||((!$verified||$recheck)&&$move['delta']!==0))
                 &&!$this->confirmedChange($company,$key,$source,$move))return null;
             $base=$candidate;
         }

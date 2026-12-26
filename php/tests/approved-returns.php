@@ -30,8 +30,7 @@ $store=static function(string $key,array $claims)use($db){
  else $db->run('INSERT INTO records(company_id,kind,payload,updated) VALUES(1,?,?,?)',['sync_'.$key,json_encode($state),gmdate('c')]);
 };
 $statuses=['hepsiburada'=>'Accepted','n11'=>'APPROVED','idefix'=>'approved','pazarama'=>'8','koctas'=>'IN_PROGRESS','pttavm'=>'iade'];
-foreach(Omnigo\ReturnRequestList::PROVIDERS as $key=>$provider){
- if($key==='trendyol')continue; // Item-status ingestion is exercised end to end in trendyol-orders.php.
+foreach(array_intersect_key(Omnigo\ReturnRequestList::PROVIDERS,$statuses) as $key=>$provider){
  $order=$make($provider,'TEST-'.$key);$other=$make($provider,'OTHER-'.$key);$save($order);$save($other);$scope=['all',$provider,$month];
  $row=$db->one('SELECT * FROM delivery_orders WHERE company_id=1 AND provider=? AND external_id=?',[$provider,$order['externalId']]);
  $doc=(new DeliveryDocuments($db,$cipher,$orders))->create(1,1,['city'=>'Ankara','deliveryDate'=>date('Y-m-d'),'requestId'=>str_pad($key,32,'0'),'orders'=>[['id'=>(int)$row['id'],'version'=>(int)$row['version']]]]);
@@ -83,8 +82,7 @@ $mapped=Omnigo\KoctasReturnMapper::page(['data'=>[$rt]])['items'][0];check(Appro
 $rt['return_lines'][0]['compliance']=[['compliant'=>false]];$mapped=Omnigo\KoctasReturnMapper::page(['data'=>[$rt]])['items'][0];check(!ApprovedReturnIndex::approved('Koçtaş',$mapped),'Koçtaş uygunsuz iade kapanışı onay sayılmaz');
 $db->run("UPDATE shipment_entries SET row_status='completed'");
 $delivered=new Omnigo\DeliveredShipmentQueue($db,$cipher);
-foreach(Omnigo\ReturnRequestList::PROVIDERS as $provider){
- if($provider==='Trendyol')continue;
+foreach(array_intersect_key(Omnigo\ReturnRequestList::PROVIDERS,$statuses) as $provider){
  check($delivered->count(1,$provider,false)===2,$provider.' tamamen iade satırları teslim edilenler sayacından da çıkar');
  check(count($delivered->listing(1,'all',$provider,0,20,false)['items'])===2,$provider.' teslim edilenler sayfası ve sayacı eşit');
 }

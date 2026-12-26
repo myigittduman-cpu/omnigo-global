@@ -28,7 +28,7 @@ final class InventoryOrderLines
         }
         foreach($packages as $package){
             $products=$package['products']??[];
-            $result=$returns->lines(['details'=>['products'=>$products],...array_intersect_key($package,array_flip(['externalId','orderNumber']))]);
+            $result=$returns->lines(['details'=>['products'=>$products],...array_intersect_key($package,array_flip(['externalId','orderNumber']))],stockEvidence:true);
             foreach($result['issues'] as $issue)if($issue!=='Tamamlanmış iade taraması henüz yok.')throw new \DomainException($issue);
             foreach($products as $p){
                 $id=(string)($p['lineId']??'');$sku=trim((string)($p['sku']??''));
@@ -46,6 +46,8 @@ final class InventoryOrderLines
                 $fingerprint=json_encode([$sku,$q,$cancel,$returned,$open,$unknown],JSON_THROW_ON_ERROR);
                 if(isset($seen[$id])){if($seen[$id]!==$fingerprint)throw new \DomainException('Sipariş paketlerinde çelişkili ürün satırı var.');continue;}$seen[$id]=$fingerprint;
                 $delivery[$sku]??=['ordered'=>0,'cancelled'=>0,'returned'=>0,'open'=>0,'unknown'=>0];
+                $delivery[$sku]['confirmedReturn']=($delivery[$sku]['confirmedReturn']??0)+min($returned,$result['lines'][$id]['confirmedReturn']??0);
+                if($shipping==='undelivered')$delivery[$sku]['undelivered']=true;
                 $delivery[$sku]['ordered']+=$q;$delivery[$sku]['cancelled']+=$cancel;$delivery[$sku]['returned']+=$returned;$delivery[$sku]['open']+=$open;$delivery[$sku]['unknown']+=$unknown;
             }
         }
@@ -55,9 +57,12 @@ final class InventoryOrderLines
             if($d&&$d['ordered']!==$g['ordered'])throw new \DomainException('Sipariş ve teslimat ürün adetlerinin eşitlenmesi bekleniyor.');
             $cancel=max($g['cancelled'],$d['cancelled']??0);$returned=max($g['returned'],$d['returned']??0);
             $returned=min($returned,$g['ordered']-$cancel);
+            $evidence=[];
+            if(!empty($d['undelivered']))$evidence['undelivered']=true;
+            if(!empty($d['confirmedReturn']))$evidence['confirmedReturn']=$d['confirmedReturn'];
             $sellerCodes=$g['sellerCodes'];
             $sellerSku=count($sellerCodes)===1?(string)reset($sellerCodes):'';
-            $lines[]=['provider'=>$provider,'lineKey'=>hash('sha256',$provider.':'.$order['externalId'].':'.$sku),'sku'=>(string)$sku,'sellerStockCode'=>$sellerSku,'title'=>$g['title'],'orderNumber'=>(string)$order['externalId'],'placedAt'=>$order['createdAt'],'ordered'=>$g['ordered'],'cancelled'=>$cancel,'returned'=>$returned,'invoiceCents'=>$g['gross'],'openQuantity'=>$d['open']??0,'unknownQuantity'=>$d['unknown']??($g['ordered']-$cancel-$returned)];
+            $lines[]=[...$evidence,'provider'=>$provider,'lineKey'=>hash('sha256',$provider.':'.$order['externalId'].':'.$sku),'sku'=>(string)$sku,'sellerStockCode'=>$sellerSku,'title'=>$g['title'],'orderNumber'=>(string)$order['externalId'],'placedAt'=>$order['createdAt'],'ordered'=>$g['ordered'],'cancelled'=>$cancel,'returned'=>$returned,'invoiceCents'=>$g['gross'],'openQuantity'=>$d['open']??0,'unknownQuantity'=>$d['unknown']??($g['ordered']-$cancel-$returned)];
         }
         if(!$lines&&($order['orders']??0)>0)throw new \DomainException('Sipariş ürünleri eksik.');
         return $lines;

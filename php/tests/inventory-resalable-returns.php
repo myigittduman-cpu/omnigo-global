@@ -62,4 +62,16 @@ $pending=$pool->pending(2,$amazonCard);
 verify($pending['movements']['Amazon Türkiye']['restockRequired']===1,'Receipt must still require saleable stock.');
 $db->transaction(fn()=>$direct->received(2,'amazontr',[$claim]));
 verify($pending===$pool->pending(2,$amazonCard),'A repeated received claim must not restock twice.');
+$db->transaction(fn()=>$direct->received(2,'amazontr',[[...$claim,'quantity'=>3]]));
+verify($pending===$pool->pending(2,$amazonCard),'A receipt cannot exceed the remaining reservation.');
+$full=[...$claim,'quantity'=>2];
+$db->transaction(fn()=>$direct->received(2,'amazontr',[$full,$claim,$full]));
+$complete=$pool->pending(2,$amazonCard);
+verify($complete['movements']['Amazon Türkiye']['restockRequired']===2,'Only the additional unit should be restored.');
+$stored=json_decode($db->one('SELECT payload FROM recent_orders WHERE company_id=2 AND provider=? AND external_id=?',
+    ['amazontr',$order['externalId']])['payload'],true,64,JSON_THROW_ON_ERROR);
+verify($stored['stockReservations']['amz-line']['quantity']===0&&$stored['stockReturns'][hash('sha256',$claim['id'])]['quantity']===2,
+    'An older receipt must not undo the cumulative quantity.');
+$db->transaction(fn()=>$direct->apply(2,'amazontr',[...$order,'state'=>'CANCELLED'],$stored));
+verify($complete===$pool->pending(2,$amazonCard),'A cancellation after a complete receipt cannot release additional stock.');
 echo "Resalable return checks passed.\n";
