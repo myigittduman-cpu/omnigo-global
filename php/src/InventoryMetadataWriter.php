@@ -69,6 +69,10 @@ final class InventoryMetadataWriter
     }
     public function pending(int $company):int
     {
-        return (int)$this->db->one("SELECT COUNT(*) n FROM inventory_products p WHERE p.company_id=? AND (p.title LIKE 'Stok kodu:%' OR p.title=p.sku) AND EXISTS (SELECT 1 FROM inventory_listings l WHERE l.company_id=p.company_id AND l.product_key=p.product_key AND l.provider='Hepsiburada' AND l.source_quantity>0 AND JSON_EXTRACT(l.evidence,'$.saleActive')=1)",[$company])['n'];
+        [$where,$args]=InventoryMarketplaceFilter::listingWhere($this->db,$company,'hepsiburada','all');
+        return (int)$this->db->one("SELECT COUNT(*) n FROM inventory_products p
+            WHERE p.company_id=? AND (p.title LIKE 'Stok kodu:%' OR p.title=p.sku)
+            AND EXISTS (SELECT 1 FROM inventory_listings ml WHERE $where
+                AND ml.source_quantity>0 AND JSON_EXTRACT(ml.evidence,'$.saleActive')=1)",[$company,...$args])['n'];
     }
 }

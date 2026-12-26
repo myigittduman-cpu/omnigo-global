@@ -11,7 +11,7 @@ final class TransferSnapshot
         'inactive','not_configured','ready','running','missing_queue','waiting','probe','retry','error',
         'stale','no_records','manual','partial','unsupported','disabled','blocked','failed','pending',
         'no_listing','stock_only','price_only','price_closed','uncertain','checking','succeeded','queued',
-        'not_supported','unavailable','unverified','complete','catalog_running','external','delayed',
+        'not_supported','unavailable','unverified','complete','catalog_running','external','delayed','seller_panel','unused','updating',
     ];
 
     public static function collect(Database $db): array

@@ -13,6 +13,13 @@ $key=$cat->ingest(1,'Hepsiburada',$item);$other=$cat->ingest(2,'Hepsiburada',$it
 $db->run('INSERT INTO inventory_purchase_prices(company_id,product_key,amount_cents,actor_id,updated) VALUES(1,?,12345,1,?)',[$key,gmdate('c')]);
 $source=$db->one('SELECT source_quantity,observed_at FROM inventory_listings WHERE company_id=1');$writer=new InventoryMetadataWriter($db);
 check($writer->pending(1)===1,'Adsız stoklu ürün kontrol bekler');
+$db->pdo->beginTransaction();
+$db->run("INSERT INTO inventory_catalog_verified_passes VALUES(2,'hepsiburada',?,?)",[time()-100,time()]);
+$db->run("UPDATE inventory_listings SET observed_at=? WHERE company_id=2",[gmdate('c',time()-300)]);
+check($writer->pending(2)===1,'Unconfirmed empty pass cannot clear the queue');
+$cat->ingest(2,'Hepsiburada',[...$item,'id'=>'NEW','sku'=>'NEW','title'=>'New listing','sourceCatalogId'=>'HBNEW']);
+check($writer->pending(2)===0 && $writer->pending(1)===1,'Ignore stale listings only for the verified store');
+$db->pdo->rollBack();
 $queue=new InventoryMetadataQueue($db,new IntegrationVault($db,sys_get_temp_dir().'/unused-key'));$job=$queue->claim(1);check($job!==null&&$queue->claim(1)===null,'Tek kiralama ile aynı iş iki kez çalışmaz');
 $queue->commit(1,$job,$page);
 check($db->one('SELECT title FROM inventory_products WHERE company_id=1')['title']==='Gerçek ürün adı','Doğru stok satırının adı tamamlanır');

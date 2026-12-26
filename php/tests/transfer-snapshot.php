@@ -6,6 +6,11 @@ use Omnigo\{Database,Repository,TransferSnapshot};
 function expectSnapshot(bool $value,string $message): void {
     if (!$value) throw new RuntimeException($message);
 }
+$status = new ReflectionMethod(TransferSnapshot::class,'status');
+foreach (['seller_panel','unused','updating'] as $state) {
+    expectSnapshot($status->invoke(null,$state)===$state,'Known service state must survive the snapshot');
+}
+expectSnapshot($status->invoke(null,'untrusted')==='unknown','Reject unrecognized service states');
 $db = new Database(['dsn'=>'sqlite::memory:']);
 $db->pdo->exec(file_get_contents(__DIR__.'/schema.sqlite.sql'));
 $db->run('CREATE TABLE inventory_catalog_jobs(company_id INTEGER,provider TEXT,last_success INTEGER,error TEXT,attempts INTEGER)');
