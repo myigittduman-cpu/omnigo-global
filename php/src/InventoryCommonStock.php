@@ -80,7 +80,8 @@ final class InventoryCommonStock
         $product=$line['productKey'];
         $pending=$this->pending($company,$product,true);
         $provider=$line['provider'];
-        $from=$previous?$now-600:$placed;
+        // A seller timestamp ahead of the local clock must not hide subsequent catalogue evidence.
+        $from=$previous?$now-600:min($placed,$now);
         $open=$pending&&(int)$pending['next_run']!==PHP_INT_MAX&&!$this->completed($company,$pending)
             &&!$this->superseded($company,$pending);
         if(!$previous&&$placed<$now-self::RECENT_ORDER_WINDOW){
@@ -141,8 +142,12 @@ final class InventoryCommonStock
     /** @return array<string, array{delta: int, from: int}> */
     public function movements(array $pending): array
     {
-        if(isset($pending['movements']))return $pending['movements'];
-        return $pending['provider']===''?[]:[$pending['provider']=>['delta'=>(int)$pending['movement'],'from'=>(int)$pending['event_from']]];
+        $moves=$pending['movements']??($pending['provider']===''?[]:[$pending['provider']=>['delta'=>(int)$pending['movement'],'from'=>(int)$pending['event_from']]]);
+        // Repair the evidence window for existing revisions, including when a new order joins one.
+        foreach($moves as $provider=>$move){
+            $moves[$provider]['from']=min((int)$move['from'],(int)$pending['observed_after']);
+        }
+        return $moves;
     }
 
     public function sourceQuantity(int $company,array $pending): ?int
@@ -204,9 +209,11 @@ final class InventoryCommonStock
 
     private function observedMovement(int $company,string $provider,array $move,string $remote,int $quantity): bool
     {
-        $json="JSON_EXTRACT(CASE WHEN JSON_VALID(after_value) THEN after_value END,'$.listing')";
+        $payload='CASE WHEN JSON_VALID(after_value) THEN after_value END';
+        $json="JSON_EXTRACT($payload,'$.listing')";
         if($this->db->mysql())$json="JSON_UNQUOTE($json)";
         $rows=$this->db->all("SELECT after_value FROM audit WHERE company_id=? AND action=? AND created>=? AND $json=?
+            AND JSON_EXTRACT($payload,'$.changes.quantity') IS NOT NULL
             ORDER BY id DESC LIMIT 20",[$company,'catalog_observed:'.$provider,gmdate('c',$move['from']),$remote]);
         $wanted=$quantity-$move['delta'];
         $direction=$move['delta']<=>0;

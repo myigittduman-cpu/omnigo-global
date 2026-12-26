@@ -122,6 +122,35 @@ try{
     $manual=$common->pending(2,$card);
     $projection->apply(2,[...$sale,'lineKey'=>str_repeat('1',64),'placedAt'=>gmdate('c',$now-8400)],8);
     requireRecovery($common->pending(2,$card)===$manual,'A delayed sale cannot overwrite a later manual edit.');
+
+    // A seller clock three hours ahead must not move the proof window beyond the actual order import.
+    $future=gmdate('c',time()+10800);
+    $projection->apply(2,[...$sale,'lineKey'=>str_repeat('2',64),'placedAt'=>$future],9);
+    $fresh=$common->pending(2,$card);
+    requireRecovery((int)$fresh['event_from']===(int)$fresh['observed_after']
+        &&$fresh['movements']['n11']['from']===(int)$fresh['observed_after'],'Cap both persisted evidence timestamps.');
+    requireRecovery($db->one('SELECT placed_at FROM inventory_balances WHERE company_id=2 AND line_key=?',
+        [str_repeat('2',64)])['placed_at']===$future,'Preserve original seller order timestamps.');
+    $observed=time()-30;
+    $db->run("UPDATE inventory_listings SET source_quantity=3,observed_at=? WHERE company_id=2 AND provider='n11'",[gmdate('c',$observed+15)]);
+    $legacy=$fresh;
+    $legacy['observed_after']=$observed;
+    $legacy['event_from']=strtotime($future);
+    $legacy['movements']['n11']['from']=strtotime($future);
+    unset($legacy['detail_version']);
+    $record=static function(array $changes,int $at)use($db):void{
+        $db->run("INSERT INTO audit(company_id,action,after_value,created) VALUES(2,'catalog_observed:n11',?,?)",
+            [json_encode(['listing'=>'source-n11','changes'=>$changes],JSON_THROW_ON_ERROR),gmdate('c',$at)]);
+    };
+    $record(['quantity'=>['before'=>4,'after'=>3]],$observed-1);
+    requireRecovery($common->sourceQuantity(2,$legacy)===null,'A change before order observation is not valid proof for a skewed order.');
+    $record(['quantity'=>['before'=>4,'after'=>3]],$observed+5);
+    for($i=0;$i<25;$i++)$record(['title'=>['before'=>'A','after'=>'B']],$observed+10);
+    requireRecovery($common->sourceQuantity(2,$legacy)===3,'Unrelated content changes must not hide a verified stock movement.');
+    unset($legacy['movements']);
+    requireRecovery($common->sourceQuantity(2,$legacy)===3,'Recover older single-source rows without detail records.');
+    $record(['quantity'=>['before'=>6,'after'=>3]],$observed+15);
+    requireRecovery($common->sourceQuantity(2,$legacy)===null,'A newer conflicting quantity must still block automatic writes.');
 }finally{
     unlink($key);
 }
