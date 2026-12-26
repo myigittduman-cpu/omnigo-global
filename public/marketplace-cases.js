@@ -83,7 +83,7 @@ export async function openMarketplaceCases(state,source){
  let data;
  try{data=await api(url(),'GET',undefined,{signal:shell.signal});}catch(error){shell.fail(error);return;}
  if(!shell.active())return;
- const query={provider:'',status:'',kind:'',text:'',page:0};
+ const query={provider:'',status:'open',kind:'',text:'',page:0};
  function showList(){
   if(!shell.active())return;
   shell.title(title);
@@ -97,6 +97,7 @@ export async function openMarketplaceCases(state,source){
   const results=shell.body.querySelector('[data-results]');
   function paint(){
    const items=data.items.filter(item=>['provider','kind','status'].every(key=>!query[key]||item[key]===query[key])&&lower([item.ticket,item.orderNumber,item.subject].join(' ')).includes(lower(query.text.trim())));
+   query.page=Math.min(query.page,Math.max(0,Math.ceil(items.length/20)-1));
    const start=query.page*20;
    const rows=items.slice(start,start+20).map((item,i)=>html`<article class="panel support-card"><div class="support-card-meta"><span>${esc(data.providers[item.provider])} · ${t(kinds[item.kind])} · ${esc(item.ticket)}</span><strong>${t(states[item.status])}</strong></div>
    <button type="button" class="support-open" data-row="${i}"><strong>${esc(item.subject)}</strong><span>${esc(item.orderNumber||'—')} · ${stamp(item.date)}</span></button>
