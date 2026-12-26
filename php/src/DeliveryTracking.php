@@ -2,7 +2,7 @@
 declare(strict_types=1);
 namespace Omnigo;
 
-/** Return only allowlisted, masked fields on the Vizyona tracking page. */
+/** Return only allowlisted, masked fields on supported store tracking pages. */
 final class DeliveryTracking
 {
     public function __construct(private Database $db,private DeliveryCipher $cipher) {}
@@ -20,7 +20,7 @@ final class DeliveryTracking
         }
         $recipient=['name'=>implode(' ',$initials)];
         if($address!=='')$recipient['address']=(preg_match('/^(\p{L}{1,3})\p{L}/u',$address,$m)?$m[1]:'').'********';
-        if($phone!=='')$recipient['phone']=preg_match('/([0-9]{2})$/D',$phone,$m)?'*********'.$m[1]:'***********';
+        if($phone!=='')$recipient['phone']=preg_match('/[0-9]([0-9]{2})$/D',preg_replace('/[\s().-]/','',$phone),$m)?'*********'.$m[1]:'***********';
         $identity=trim((string)($details['identityNumber']??$details['tcKimlikNo']??$details['taxNumber']??''));
         if(($details['customerType']??'')!=='Kurumsal'&&preg_match('/^[1-9][0-9]{10}$/D',$identity)){
             $recipient['identity']='*********'.substr($identity,-2);
@@ -56,7 +56,7 @@ final class DeliveryTracking
                 }
             }
             $result=['code'=>$code,...DeliveryTrackingStatus::describe($orders),'checkedAt'=>gmdate('c')];
-            if($storeId===1)$result['summary']=self::summary($orders);
+            if(in_array($storeId,[1,2,4],true))$result['summary']=self::summary($orders);
             return $result;
         };
         return $this->db->pdo->inTransaction()?$read():$this->db->transaction($read);

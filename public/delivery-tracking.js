@@ -44,7 +44,7 @@ export function bindDeliveryTracking(root=document,request=globalThis.fetch.bind
  const store=stores.get(slug);
  if(store){
   const link=root.querySelector('.tracking-logo'),img=link.querySelector('img');
-  if(slug==='vizyona')root.querySelector('.tracking-note strong').textContent='Alıcı bilgileri maskelenerek gösterilir.';
+  root.querySelector('.tracking-note strong').textContent='Alıcı bilgileri maskelenerek gösterilir.';
   link.href='/'+slug;
   link.setAttribute('aria-label',store+' teslimat takibi');
   img.alt=store;
@@ -89,7 +89,7 @@ export function bindDeliveryTracking(root=document,request=globalThis.fetch.bind
    codeField.textContent=code;
    statusField.textContent=data.statusLabel;
    detail.textContent=Object.hasOwn(descriptions,data.status)?descriptions[data.status]:'Durum son teslimat kaydına göre gösterilir.';
-   showSummary(root,summary,slug==='vizyona'?data.summary:null);
+   showSummary(root,summary,store?data.summary:null);
    result.dataset.status=data.status;
    feedback.textContent='';
    result.returnValue='';

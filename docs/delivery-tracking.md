@@ -12,7 +12,7 @@ Müşteriye verilecek adres `https://takip.omnigoglobal.com/` olur. Bu alanın a
 
 `/delivery-tracking.html` oturum gerektirmeyen, masaüstü ve mobil uyumlu sorgulama ekranıdır. Sorgu yalnız Enter veya düğmeyle yapılır. Kod URL'ye, tarayıcı saklama alanına veya otomatik önerilere yazılmaz. `/api/delivery-tracking` yalnız JSON POST kabul eder; mevcut Host, Origin ve çapraz site denetimleri korunur. Her IP için iki portalın ortak veritabanında 15 dakikada en fazla 10 sorguya izin verilir.
 
-Genel sorguda sonuç yalnız teslimat kodu, mevcut durum etiketi ve sorgulama zamanıdır. İsim, telefon, adres, sipariş numarası, ürün, tutar, evrak veya şirket içi kimlik verilmez. Vizyona mağaza bağlantısında ayrıca sunucuda maskelenmiş alıcı bilgileri ve bu teslimata bağlı sipariş satırlarının ürün adları ve adetleri gösterilir. Durum mevcut pazaryeri aktarımı ve fiziksel sevkiyat kayıtlarından hesaplanır; GPS, araç konumu, yeni kargo firması entegrasyonu, SMS veya teslimat tarihi tahmini eklenmemiştir. Eksik/çelişkili kayıtta teslim edildi gibi bir sonuç üretilmez.
+Genel sorguda sonuç yalnız teslimat kodu, mevcut durum etiketi ve sorgulama zamanıdır. İsim, telefon, adres, sipariş numarası, ürün, tutar, evrak veya şirket içi kimlik verilmez. Vizyona, Fiesta Ankastre ve Terzioğlu Shop mağaza bağlantılarında ayrıca sunucuda maskelenmiş alıcı bilgileri ve bu teslimata bağlı sipariş satırlarının ürün adları ve adetleri gösterilir. Durum mevcut pazaryeri aktarımı ve fiziksel sevkiyat kayıtlarından hesaplanır; GPS, araç konumu, yeni kargo firması entegrasyonu, SMS veya teslimat tarihi tahmini eklenmemiştir. Eksik/çelişkili kayıtta teslim edildi gibi bir sonuç üretilmez.
 
 ## Kurulum ve yedek
 

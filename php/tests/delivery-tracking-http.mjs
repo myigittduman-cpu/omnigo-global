@@ -53,12 +53,18 @@ test('Takip HTTP: kod tahminini sınırlayan IP bütçesi iki portalda ortak kal
 test('Store tracking rejects foreign codes and unknown stores',async()=>{
  const f=await startDeliveryTrackingFixture({trackingOnly:true});
  try{
-  const lookup=slug=>f.request('/delivery-tracking/'+slug,{method:'POST',body:{code:'00123456',company_id:1}});
-  const response=await lookup('vizyona');
-  assert.equal(response.status,200);
-  const result=await response.json();
-  assert.deepEqual(result.summary,{recipient:{name:'G*** A***',phone:'*********00',address:'Giz********',identity:'*********01'},products:[{title:'Test ürünü',quantity:1}]});
-  assert.doesNotMatch(JSON.stringify(result),/PRIVATE|Gizli|Alıcı|05000000000|12345678901/);
-  for(const slug of ['fiestaankastre','terzioglushop','unknown'])assert.equal((await lookup(slug)).status,404);
+  const stores={vizyona:'00123456',terzioglushop:'00223456',fiestaankastre:'00423456'};
+  for(const [owner,code] of Object.entries(stores)){
+   for(const slug of Object.keys(stores)){
+    const response=await f.request('/delivery-tracking/'+slug,{method:'POST',body:{code,company_id:1}});
+    if(owner!==slug){assert.equal(response.status,404);continue;}
+    assert.equal(response.status,200);
+    assert.equal(response.headers.get('cache-control'),'no-store');
+    const result=await response.json();
+    assert.deepEqual(result.summary,{recipient:{name:'G*** A***',phone:'*********00',address:'Giz********',identity:'*********01'},products:[{title:'Test ürünü',quantity:1}]});
+    assert.doesNotMatch(JSON.stringify(result),/PRIVATE|Gizli|Alıcı|05000000000|12345678901/);
+   }
+  }
+  assert.equal((await f.request('/delivery-tracking/unknown',{method:'POST',body:{code:stores.vizyona}})).status,404);
  }finally{await f.close();}
 });

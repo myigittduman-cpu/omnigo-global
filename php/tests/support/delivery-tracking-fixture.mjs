@@ -31,18 +31,20 @@ export async function startDeliveryTrackingFixture({trackingOnly=false}={}){
    $db=new \\Omnigo\\Database((require ${literal(config)})['database']);
    $db->pdo->exec(file_get_contents(${literal(root+'/php/tests/schema.sqlite.sql')}));
    \\Omnigo\\DeliverySchema::install($db);\\Omnigo\\ShipmentSchema::install($db);
-   $db->run("INSERT INTO companies VALUES(1,'Örnek mağaza')");
-   $key=str_repeat('z',32);file_put_contents(${literal(runtime+'/storage/backup.key')},$key);
-   $cipher=\\Omnigo\\DeliveryCipher::withKey($key);
-   $value=['provider'=>'n11','externalId'=>'order:101','orderNumber'=>'PRIVATE-ORDER','city'=>'Ankara','district'=>'Çankaya',
-    'buyerName'=>'Gizli İsim','recipientName'=>'Gizli Alıcı','phone'=>'05000000000','address'=>'Gizli Adres','active'=>true,
-    'createdAt'=>'2026-12-02T00:00:00Z','status'=>'Sevkiyat bekliyor','products'=>[['sku'=>'PRIVATE-SKU','title'=>'Test ürünü','quantity'=>1]],
-    'details'=>['recipientName'=>'Gizli Alıcı','identityNumber'=>'12345678901','products'=>[['sku'=>'PRIVATE-SKU','title'=>'Test ürünü','quantity'=>1,'lineId'=>'line1','status'=>'Picking']]]];
-   $payload=$cipher->seal(1,'order:n11:order:101',$value);
-   $db->run('INSERT INTO delivery_orders(company_id,provider,external_id,city,active,payload,source_hash,version,updated) VALUES(?,?,?,?,?,?,?,?,?)',[1,'n11','order:101','Ankara',1,$payload,str_repeat('a',64),1,gmdate('c')]);
-   $value['id']=$db->insertId();
-   $db->run('INSERT INTO records(company_id,kind,payload,updated) VALUES(?,?,?,?)',[1,'sync_n11',json_encode(['returnRequests'=>['items'=>[]]]),gmdate('c')]);
-   (new \\Omnigo\\DeliveryTrackingCodes($db,fn()=>'00123456'))->attach(1,[$value]);`);
+   foreach([1=>'00123456',2=>'00223456',4=>'00423456'] as $company=>$code){
+    $db->run("INSERT INTO companies VALUES($company,'Örnek mağaza')");
+    $key=str_repeat('z',32);file_put_contents(${literal(runtime+'/storage/backup.key')},$key);
+    $cipher=\\Omnigo\\DeliveryCipher::withKey($key);
+    $value=['provider'=>'n11','externalId'=>'order:101','orderNumber'=>'PRIVATE-ORDER','city'=>'Ankara','district'=>'Çankaya',
+     'buyerName'=>'Gizli İsim','recipientName'=>'Gizli Alıcı','phone'=>'05000000000','address'=>'Gizli Adres','active'=>true,
+     'createdAt'=>'2026-12-02T00:00:00Z','status'=>'Sevkiyat bekliyor','products'=>[['sku'=>'PRIVATE-SKU','title'=>'Test ürünü','quantity'=>1]],
+     'details'=>['recipientName'=>'Gizli Alıcı','identityNumber'=>'12345678901','products'=>[['sku'=>'PRIVATE-SKU','title'=>'Test ürünü','quantity'=>1,'lineId'=>'line1','status'=>'Picking']]]];
+    $payload=$cipher->seal($company,'order:n11:order:101',$value);
+    $db->run('INSERT INTO delivery_orders(company_id,provider,external_id,city,active,payload,source_hash,version,updated) VALUES(?,?,?,?,?,?,?,?,?)',[$company,'n11','order:101','Ankara',1,$payload,str_repeat('a',64),1,gmdate('c')]);
+    $value['id']=$db->insertId();
+    $db->run('INSERT INTO records(company_id,kind,payload,updated) VALUES(?,?,?,?)',[$company,'sync_n11',json_encode(['returnRequests'=>['items'=>[]]]),gmdate('c')]);
+    (new \\Omnigo\\DeliveryTrackingCodes($db,fn()=>$code))->attach($company,[$value]);
+   }`);
   const seeded=spawnSync(php,[dir+'/seed.php'],{encoding:'utf8',windowsHide:true});if(seeded.status!==0)throw new Error(seeded.stderr);
   await fs.writeFile(path.join(dir,'router.php'),`<?php $path=parse_url($_SERVER['REQUEST_URI'],PHP_URL_PATH);if(str_starts_with($path,'/api/')){require ${literal(runtime+'/public/api.php')};return true;}return false;`);
   server=spawn(php,['-S','127.0.0.1:'+port,'-t',root+'/public',dir+'/router.php'],{env:{...process.env,OMNIGO_CONFIG:config,OMNIGO_TRACKING_PORTAL_ROOT:runtime},windowsHide:true,stdio:'ignore'});
