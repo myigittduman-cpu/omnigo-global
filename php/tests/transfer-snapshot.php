@@ -22,6 +22,7 @@ foreach ([$first,$last] as $id) {
 $db->run('INSERT INTO inventory_catalog_jobs VALUES(?,?,?,?,?)',[$first,'pazarama',$now,'PRIVATE',1]);
 foreach ([
     [$first,'Yaklaşan: Pazarama','pending',2,$now+300,'PRIVATE MER-2'],
+    [$first,'idefix Sorular','pending',1,$now+300,'PRIVATE'],
     [$first,'PRIVATE','failed',1,$now,'PRIVATE'],
     [$first,'n11 Hakediş','blocked',0,$now,null],
     [$last,'Pazarama','running',1,$now,null],
@@ -36,7 +37,9 @@ $db->pdo->rollBack();
 expectSnapshot($result['complete'] && count($result['stores']) === 21,'Pages');
 $a = $result['stores'][$first];
 $b = $result['stores'][$last];
-expectSnapshot($a['skippedLegacy'] === 1 && count($a['queueErrors']) === 2,'Legacy jobs excluded');
+expectSnapshot($a['skippedLegacy'] === 1 && count($a['queueErrors']) === 3,'Legacy jobs excluded');
+$questions=array_values(array_filter($a['queueErrors'],fn($job)=>$job['provider']==='idefix'));
+expectSnapshot(count($questions)===1 && $questions[0]['service']==='questions','Identify the failed question job separately from orders');
 expectSnapshot($a['channels']['pazarama']['mer2'] && !$b['channels']['pazarama']['mer2'],'MER-2 isolation');
 expectSnapshot($a['channels']['pazarama']['catalogFailure'] && !$b['channels']['pazarama']['catalogFailure'],'Catalog failure isolation');
 expectSnapshot($a['channels']['pazarama']['orders']['lastSuccessAt'] === gmdate('c',$now),'Observation time');

@@ -45,5 +45,25 @@ try{
  }
  $limited=new class implements FixedCadenceReadAdapter{public function nextDelay():int{return 60;}public function syncReadOnly(int $company,int $deadline):void{throw new SyncFailure(503,7200);}};
  $db->run("UPDATE jobs SET state='pending',next_run=?,attempts=99",[$now]);(new SyncQueue($db,['n11'=>$limited]))->runOne($now);check((int)$db->one('SELECT next_run FROM jobs')['next_run']>=$now+7200,'Kaynağın zorunlu bekleme süresi hiçbir zaman kısaltılmamalı');
+ $question=new class implements Omnigo\ReadOnlyAdapter {
+  public ?Throwable $failure=null;
+  public function syncReadOnly(int $companyId,int $deadline):void{if($this->failure)throw $this->failure;}
+ };
+ $queue=new SyncQueue($db,['idefix Sorular'=>$question]);
+ foreach([[new RuntimeException(),60],[new SyncFailure(0,750),750],[new SyncFailure(422),1800]] as [$failure,$delay]){
+  $db->run('DELETE FROM jobs');
+  $queue->enqueue(1,'idefix Sorular');
+  $question->failure=$failure;
+  $tick=time()+5;
+  check($queue->runOne($tick),'Question job was not claimed');
+  $next=(int)$db->one('SELECT next_run FROM jobs')['next_run'];
+  check($next===$tick+$delay,'Unexpected first question retry');
+  $queue->runOne($next);
+  $retry=(int)$db->one('SELECT next_run FROM jobs')['next_run'];
+  check($retry>=$next+1800,'Repeated failure must retain the cooldown');
+  $question->failure=null;
+  $queue->runOne($retry);
+  check((int)$db->one('SELECT attempts FROM jobs')['attempts']===0,'Question retry recovered');
+ }
  echo "Kesinti kurtarma: 60 günlük boşluksuz tarama, yarım sayfa, aynı sayfadan devam, üç tabloda tekrarsızlık, 1–2 dakikalık yeniden deneme ve Retry-After geçti.\n";
 }finally{unlink($path);}

@@ -107,6 +107,9 @@ final class SyncQueue
             $backoff = min(3600,30*(2**min(7,$job['attempts']-1))+random_int(0,15));
             if($transient&&$status!==429)$backoff=min(300,$backoff);
             if(!$transient)$backoff=max(1800,$backoff);
+            // Retry one unclassified Idefix question read at the same cursor before the long cooldown.
+            // Explicit HTTP errors keep their own policy and Retry-After is applied below.
+            if($job['provider']==='idefix Sorular' && $status===0 && (int)$job['attempts']===1)$backoff=60;
             // Recheck one rejected n11 forecast page before its scan expires.
             // A second rejection retains the normal validation cooldown.
             if($job['provider']===UpcomingPayoutAdapter::JOB && $status===422 && $job['attempts']===1)$backoff=60;

@@ -95,6 +95,7 @@ final class TransferSnapshot
             if ($mer2 && isset($stores[$id]['channels'][$key])) $stores[$id]['channels'][$key]['mer2'] = true;
             if (count($stores[$id]['queueErrors']) >= 160) { $complete = false; continue; }
             $stores[$id]['queueErrors'][] = [
+                ...($name==='idefix Sorular'?['service'=>'questions']:[]),
                 'provider'=>$key,'state'=>self::status($row['state']),'attempts'=>(int)$row['attempts'],'mer2'=>$mer2,
             ];
         }
