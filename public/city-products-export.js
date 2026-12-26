@@ -12,11 +12,12 @@ export async function exportCityProducts({format,state,city,orders,stillCurrent}
  const current=()=>stillCurrent()&&Number(state.company)===companyId;
  async function createFile(type){
   if(!current())throw new Error(t('Mağaza veya seçim değişti. Çıktıyı yeniden açın.'));
-  const logo=await cityProductsLogo(model.company);
+  const [logo,exporter]=await Promise.all([cityProductsLogo(model.company),
+   type==='xlsx'?import('./city-products-workbook.js'):import('./city-products-pdf.js')]);
   if(!current())throw new Error(t('Mağaza veya seçim değişti. Çıktıyı yeniden açın.'));
   const blob=type==='xlsx'
-   ?await (await import('./city-products-workbook.js')).cityProductsWorkbook(model,logo)
-   :(await import('./city-products-pdf.js')).cityProductsPdf(model,logo);
+   ?await exporter.cityProductsWorkbook(model,logo)
+   :exporter.cityProductsPdf(model,logo);
   if(!current())throw new Error(t('Mağaza veya seçim değişti. Çıktıyı yeniden açın.'));
   return {blob,filename:type==='xlsx'?model.excelName:model.pdfName};
  }

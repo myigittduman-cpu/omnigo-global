@@ -1,6 +1,6 @@
 import {jsPDF,autoTable} from './vendor/report-pdf-070.js';
 import font from './vendor/report-font-070.js';
-import {exportCompanyName,companyExportLogo} from './company-export-brand.js';
+import {exportCompanyName,companyExportLogo,drawCompanyPdfLogo} from './company-export-brand.js';
 import {drawReportTableHeading} from './report-table-heading.js';
 import {fileCenterPdfFilename} from './file-center-export-name.js';
 import {marketplaceBrand} from './marketplace-branding.js';
@@ -35,12 +35,6 @@ async function loadImage(path){
  finally{clearTimeout(timer);image.onload=null;image.onerror=null;}
 }
 
-function drawImage(doc,image,x,y,width,height){
- if(!image)return;
- const scale=Math.min(width/image.width,height/image.height);
- const w=image.width*scale,h=image.height*scale;
- doc.addImage(image.data,'PNG',x+(width-w)/2,y+(height-h)/2,w,h);
-}
 
 function marketLines(market){
  const lines=[statusLabel(market?.status)];
@@ -110,7 +104,7 @@ export async function createFileCenterPdf(data,company,date=now()){
    const y=row.section==='head'?cell.y+1.5:cell.y+(cell.height-height)/2;
    doc.setFillColor(255,255,255);
    doc.roundedRect(x,y,10.5,height,1,1,'F');
-   drawImage(doc,image,x+.7,y+.7,9.1,height-1.4);
+   drawCompanyPdfLogo(doc,image,x+.7,y+.7,9.1,height-1.4);
   },
  });
  return {blob:doc.output('blob'),filename:fileCenterPdfFilename(company,date)};

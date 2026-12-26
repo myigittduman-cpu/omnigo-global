@@ -1,5 +1,6 @@
 import {api} from './api.js';
 import {pageSnapshot} from './workspace-page-cache.js';
+import {takeNavigationRead} from './navigation-prefetch.js';
 import {cityProductChooser,cityProductRows,cityProductsMessage,cityProductsPager} from './city-products-view.js';
 import {bindCityProductOutputs} from './city-products-output-actions.js';
 import {bindCityProductFilters} from './city-products-filters.js';
@@ -58,7 +59,9 @@ export function bindCityProducts(app,state){
   if(city)query.set('city',city);
   if(background&&model.data?.revision&&city===model.city&&sort===model.sort&&page===model.page&&pageSize===model.pageSize)query.set('ifRevision',model.data.revision);
   try{
-   const data=await api('/city-products?'+query,'GET',undefined,{signal:request.signal});
+   const path='/city-products?'+query;
+   const preview=!model.data&&!manual&&!background&&takeNavigationRead(state,'cityProducts',path);
+   const data=await (preview||api(path,'GET',undefined,{signal:request.signal}));
    if(!request.active())return false;
    if(!customerCan(state,'cityProducts')){model.data=null;outputs.reset();paint(null,'Bu tabloyu görüntüleme yetkiniz yok.');return false;}
    if(data.unchanged&&query.has('ifRevision')){

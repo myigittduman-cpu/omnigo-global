@@ -41,5 +41,18 @@ export function bindDocumentShare(container,{current,createFile,sharePdfOnOpen=f
   if(type!=='pdf')chosen=true;
   await prepare(button);
  });
- const ready=Promise.allSettled(buttons.map(prepare));return {ready};
+ // Give the requested PDF priority over the optional workbook on automatic share.
+ // Keep both exports on the same snapshot and skip background work after closing.
+ const primary=sharePdfOnOpen&&buttons.find(button=>button.dataset.prepareShare==='pdf');
+ if(!primary)return {ready:Promise.allSettled(buttons.map(prepare))};
+ const secondary=buttons.filter(button=>button!==primary);
+ for(const button of secondary)preparing.add(button.dataset.prepareShare);
+ const ready=prepare(primary).then(()=>{
+  if(!current())return [];
+  return Promise.allSettled(secondary.map(button=>{
+   preparing.delete(button.dataset.prepareShare);
+   return prepare(button);
+  }));
+ });
+ return {ready};
 }

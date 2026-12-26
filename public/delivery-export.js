@@ -5,9 +5,10 @@ import {deliveryExportCompany} from './company-export-brand.js';
 export async function createDeliveryFile(snapshot,type='pdf',context={}){
  const company=deliveryExportCompany(snapshot,context);
  const filename=deliveryFilename(snapshot.cities||snapshot.city,type,{provider:snapshot.provider||'all',...context,company});
- const logos=await deliveryLogos(snapshot,context);
+ const [logos,exporter]=await Promise.all([deliveryLogos(snapshot,context),
+  type==='xlsx'?import('./delivery-workbook.js'):import('./delivery-pdf.js')]);
  const document={...snapshot,company};
- const blob=type==='xlsx'?await (await import('./delivery-workbook.js')).createDeliveryWorkbook(document,logos):(await import('./delivery-pdf.js')).createDeliveryPdf(document,logos);
+ const blob=type==='xlsx'?await exporter.createDeliveryWorkbook(document,logos):exporter.createDeliveryPdf(document,logos);
  return {blob,filename};
 }
 export async function downloadDelivery(snapshot,isCurrent,destination=null,type='pdf',context={},onFileReady){

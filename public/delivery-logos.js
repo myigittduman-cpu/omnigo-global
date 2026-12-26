@@ -33,11 +33,14 @@ export async function loadDeliveryCarrierLogos(orders){
 }
 export async function deliveryLogos(snapshot,context={}){
  const company=deliveryExportCompany(snapshot,context);
- const images={};
- for(const provider of new Set(snapshot.orders.map(order=>order.provider))){
-  const file=deliveryLogoFiles[provider]||marketplaceBrand(provider)?.file;if(!file)throw new Error(i18nT('Pazaryeri logosu bulunamadı.'));
-  images[provider]=await loadImage('/assets/'+file,provider);
- }
- [images.sender,images.carriers]=await Promise.all([companyExportLogo(company),loadDeliveryCarrierLogos(snapshot.orders)]);
- return images;
+ const providers=[...new Set(snapshot.orders.map(order=>order.provider))];
+ const [sender,carriers,markets]=await Promise.all([
+  companyExportLogo(company),loadDeliveryCarrierLogos(snapshot.orders),
+  Promise.all(providers.map(async provider=>{
+   const image=await deliveryMarketplaceLogo(provider);
+   if(!image)throw new Error(i18nT('Pazaryeri logosu bulunamadı.'));
+   return [provider,image];
+  }))
+ ]);
+ return {...Object.fromEntries(markets),sender,carriers};
 }

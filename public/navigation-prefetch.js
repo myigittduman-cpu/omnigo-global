@@ -27,8 +27,8 @@ export function navigationRead(state,view,today=now()){
   return {model,path:prefix+'/returns?'+new URLSearchParams({company,page:model.page,pageSize:model.pageSize,...model})};
  }
  if(view==='cityProducts'){
-  const model={city:'all',sort:'newest',page:0};
-  return {model,path:'/city-products?'+new URLSearchParams({company,...model,group:'order'})};
+  const model={city:'all',sort:'newest',page:0,pageSize:10};
+  return {model,path:'/city-products?'+new URLSearchParams({company,page:model.page,pageSize:model.pageSize,sort:model.sort,group:'order',city:model.city})};
  }
  if(view==='fileCenter'&&prefix&&!state.demo){
   const setup=state.data?.workspaceAccess?.setupOptions;
@@ -65,7 +65,7 @@ export function createNavigationPrefetch({state,request,canOpen}){
   let preview;
   try{
    preview={key,path:plan.path,read:request(plan.path)};
-   if(view!=='cityProducts')previews.set(state,preview);
+   previews.set(state,preview);
    const data=await preview.read;
    if(!sameWorkspace(state,token)||key!==previewKey(state,view)||state.view===view||!canOpen(view)||state.data?.workspaceAccess?.version!==access||snapshot.available())return false;
    snapshot.save({...plan.model,data});warmed.set(key,Date.now());
@@ -79,9 +79,29 @@ export function createNavigationPrefetch({state,request,canOpen}){
 }
 export function bindNavigationPrefetch(doc,options){
  const warm=createNavigationPrefetch(options);let timer;
- const selected=event=>event.target?.closest?.('button[data-nav]')?.dataset.nav;
- doc.addEventListener('pointerover',event=>{const view=selected(event);clearTimeout(timer);if(view)timer=setTimeout(()=>void warm(view),90);},{passive:true});
- doc.addEventListener('focusin',event=>{const view=selected(event);if(view)void warm(view);});
- doc.addEventListener('pointerout',event=>{if(selected(event)!==selected({target:event.relatedTarget}))clearTimeout(timer);},{passive:true});
- doc.addEventListener('pointerdown',event=>{clearTimeout(timer);const view=selected(event);if(view&&event.isPrimary&&event.button===0)void warm(view);},{passive:true});
+ const cancel=()=>{if(timer!==undefined){clearTimeout(timer);timer=undefined;}};
+ const button=target=>target?.closest?.('button[data-nav]:enabled:not([aria-disabled="true"])');
+ doc.addEventListener('pointerover',event=>{
+  const target=button(event.target);
+  // Moving from the card icon to its caption is still the same navigation intent.
+  if(!target||target===button(event.relatedTarget))return;
+  cancel();
+  timer=setTimeout(()=>{
+   timer=undefined;
+   if(target.isConnected&&button(target)===target)void warm(target.dataset.nav);
+  },60);
+ },{passive:true});
+ doc.addEventListener('focusin',event=>{
+  cancel();
+  const view=button(event.target)?.dataset.nav;
+  if(view)void warm(view);
+ });
+ doc.addEventListener('pointerout',event=>{
+  if(timer!==undefined&&button(event.target)!==button(event.relatedTarget))cancel();
+ },{passive:true});
+ doc.addEventListener('pointerdown',event=>{
+  cancel();
+  const view=button(event.target)?.dataset.nav;
+  if(view&&event.isPrimary&&event.button===0)void warm(view);
+ },{passive:true});
 }

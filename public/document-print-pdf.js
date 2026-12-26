@@ -12,10 +12,16 @@ function loadPrintStyles(){
  return printStyles;
 }
 
+export async function preparePrintResources(){
+ const [lib]=await Promise.all([import('./vendor/document-pdf-6.4.299.js'),loadPrintStyles()]);
+ lib.GlobalWorkerOptions.workerSrc='/vendor/document-pdf-worker-6.4.299.js';
+ return lib;
+}
+
 export async function openPdfPrintJob(blob,current){
- await loadPrintStyles();
- const lib=await import('./vendor/document-pdf-6.4.299.js');lib.GlobalWorkerOptions.workerSrc='/vendor/document-pdf-worker-6.4.299.js';
- const task=lib.getDocument({data:new Uint8Array(await blob.arrayBuffer()),BinaryDataFactory:LocalPdfResources,useWorkerFetch:false,useWasm:false,disableFontFace:true,enableXfa:false,disableWorkerRendering:true,isEvalSupported:false});
+ const [lib,bytes]=await Promise.all([preparePrintResources(),blob.arrayBuffer()]);
+ if(!current())throw new Error(t('Rapor kapatıldı.'));
+ const task=lib.getDocument({data:new Uint8Array(bytes),BinaryDataFactory:LocalPdfResources,useWorkerFetch:false,useWasm:false,disableFontFace:true,enableXfa:false,disableWorkerRendering:true,isEvalSupported:false});
  const root=document.createElement('section');root.className='document-print-pages';root.setAttribute('aria-hidden','true');document.body.append(root);
  let renderTask,disposed=false;
  const dispose=()=>{

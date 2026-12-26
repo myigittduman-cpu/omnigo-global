@@ -94,8 +94,10 @@ export function profitabilityDocumentTable(rows,channel){
 export async function exportProfitabilityDocument(action,{company,filters,current}){
  const excel=action==='excel',filename=brandedDocumentFilename(company,'Kârlılık Analizi',excel?'xlsx':'pdf');
  const createFile=async(alive=current)=>{
-  const rows=await profitabilityDocumentRows({company,filters,current:alive});
-  const [exporter,logo]=await Promise.all([import(excel?'./profitability-workbook.js':'./report-pdf.js'),companyExportLogo(company)]);
+  const [rows,exporter,logo]=await Promise.all([
+   profitabilityDocumentRows({company,filters,current:alive}),
+   import(excel?'./profitability-workbook.js':'./report-pdf.js'),companyExportLogo(company)
+  ]);
   if(!alive())throw changed();
   const report={company,from:filters.from,to:filters.to,title:t('Kârlılık Analizi'),generatedAt:new Date().toISOString(),footerNote:t('Pazaryeri sipariş ve ekstre kayıtları · Tutarlar TL cinsindendir.')};
   const blob=excel?await exporter.createProfitabilityWorkbook(report,rows,filters.channel,logo)

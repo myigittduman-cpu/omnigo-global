@@ -35,5 +35,6 @@ export function drawCompanyPdfLogo(doc,logo,x,y,width,height){
  if(!logo?.width||!logo?.height)return;
  const scale=Math.min(width/logo.width,height/logo.height);
  const w=logo.width*scale,h=logo.height*scale;
- doc.addImage(logo.data,'PNG',x+(width-w)/2,y+(height-h)/2,w,h);
+ // Keep PNG pixels lossless without jsPDF's expensive default SLOW filter search.
+ doc.addImage(logo.data,'PNG',x+(width-w)/2,y+(height-h)/2,w,h,undefined,'FAST');
 }

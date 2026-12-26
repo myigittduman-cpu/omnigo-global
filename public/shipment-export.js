@@ -34,8 +34,9 @@ function scopeDescription(data){
 }
 import {activeShipmentExport} from './shipment-export-rows.js';
 async function createCargoReceipt(data,type){
- const {shipmentPackageLabels}=await import('./shipment-cargo-slip.js');
- const {deliveryLogos}=await import('./delivery-logos.js');
+ const [{shipmentPackageLabels},{deliveryLogos}]=await Promise.all([
+  import('./shipment-cargo-slip.js'),import('./delivery-logos.js')
+ ]);
  const groups=new Map();
  for(const [index,row] of data.items.entries()){
   const billing=shipmentInvoiceFields(row);
@@ -64,10 +65,11 @@ async function createCargoReceipt(data,type){
   };
  });
  const snapshot={companyId:data.companyId,company:data.company,sender:data.sender,city:shipmentCityLabel(data.city),orders,cargoReceipt:true};
- const logos=await deliveryLogos(snapshot,{company:data.company});
- return type==='xlsx'
-  ?(await import('./delivery-workbook.js')).createDeliveryWorkbook(snapshot,logos)
-  :(await import('./delivery-pdf.js')).createDeliveryPdf(snapshot,logos);
+ const [logos,exporter]=await Promise.all([
+  deliveryLogos(snapshot,{company:data.company}),
+  type==='xlsx'?import('./delivery-workbook.js'):import('./delivery-pdf.js')
+ ]);
+ return type==='xlsx'?exporter.createDeliveryWorkbook(snapshot,logos):exporter.createDeliveryPdf(snapshot,logos);
 }
 export async function createShipmentWorkbook(input){
  const data=activeShipmentExport(input);

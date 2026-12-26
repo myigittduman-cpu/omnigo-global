@@ -1,4 +1,34 @@
+// Hint static modules only on actual output controls. No store requests or document data.
+function bindOutputResources(root){
+ if(!root.head||root.defaultView?.navigator?.connection?.saveData)return;
+ const pending=new Set();
+ function hint(path){
+  if(pending.has(path))return;
+  const link=root.createElement('link');
+  link.rel='modulepreload';
+  link.href=new URL(path,import.meta.url).href;
+  link.fetchPriority='low';
+  link.onerror=()=>{link.remove();pending.delete(path);};
+  pending.add(path);root.head.append(link);
+ }
+ function prepare(event){
+  const button=event.target.closest?.('button[data-output-kind]:not(:disabled)');
+  if(!button)return;
+  const kind=button.dataset.outputKind;
+  if(kind==='print')hint('./vendor/document-pdf-6.4.299.js');
+  if(button.matches('[data-archive-print],[data-archive-share],[data-file-center-download],[data-document-share],[data-document-print],[data-document-pdf]'))return;
+  if(button.hasAttribute('data-table-page-output'))hint('./table-page-output.js');
+  if(kind==='excel')hint('./vendor/report-xlsx-070.js');
+  else{
+   hint('./vendor/report-pdf-070.js');
+   hint('./vendor/report-font-070.js');
+  }
+ }
+ for(const event of ['pointerover','pointerdown','focusin'])root.addEventListener(event,prepare,{passive:true,capture:true});
+}
+
 export function bindDocumentDownloadMenu(root){
+ bindOutputResources(root);
  let active;
  const position=()=>{
   if(!active)return;

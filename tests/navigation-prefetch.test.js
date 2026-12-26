@@ -1,10 +1,49 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createNavigationPrefetch,navigationRead,takeNavigationRead} from '../public/navigation-prefetch.js';
+import {bindNavigationPrefetch,createNavigationPrefetch,navigationRead,takeNavigationRead} from '../public/navigation-prefetch.js';
 import {clearPageSnapshots,pageSnapshot,stagePagePosition} from '../public/workspace-page-cache.js';
 import {paginationNumbers,paginationButtons} from '../public/pagination-controls.js';
 import {fileCenterListPath} from '../public/file-center.js';
 const state=()=>({user:{id:1,role:'admin'},company:1,contextRevision:0,view:'overview',month:'2026-11',data:{workspaceAccess:{version:1}}});
+test('Kart içindeki geçişler ilk okuma süresini uzatmaz, ayrılınca yükleme başlamaz',t=>{
+ clearPageSnapshots();
+ t.mock.timers.enable({apis:['setTimeout']});
+ const events={},calls=[];
+ const button={isConnected:true,dataset:{nav:'orders'},closest(){return this;}};
+ const icon={closest:()=>button},caption={closest:()=>button};
+ bindNavigationPrefetch({addEventListener:(type,fn)=>{events[type]=fn;}},{
+  state:state(),canOpen:()=>true,request:path=>{calls.push(path);return new Promise(()=>{});}
+ });
+ events.pointerover({target:icon});
+ events.pointerout({target:icon,relatedTarget:null});
+ t.mock.timers.tick(100);
+ assert.equal(calls.length,0);
+ events.pointerover({target:icon});
+ t.mock.timers.tick(40);
+ events.pointerout({target:icon,relatedTarget:caption});
+ events.pointerover({target:caption,relatedTarget:icon});
+ t.mock.timers.tick(20);
+ assert.equal(calls.length,1);
+ events.pointerdown({target:caption,isPrimary:true,button:0});
+ events.focusin({target:caption});
+ assert.equal(calls.length,1);
+});
+test('Şehir dışı ürünlerde ilk açılış aynı sayfa ve mağazanın isteğini devralır',async()=>{
+ clearPageSnapshots();
+ const s=state(),calls=[];
+ let finish;
+ const pending=new Promise(resolve=>{finish=resolve;});
+ const warm=createNavigationPrefetch({state:s,canOpen:()=>true,request:path=>{calls.push(path);return pending;}});
+ const work=warm('cityProducts');
+ const path='/city-products?company=1&page=0&pageSize=10&sort=newest&group=order&city=all';
+ assert.deepEqual(calls,[path]);
+ s.view='cityProducts';
+ assert.equal(takeNavigationRead(s,s.view,path.replace('city=all','city=Ankara')),null);
+ assert.equal(takeNavigationRead(s,s.view,path),pending);
+ assert.equal(takeNavigationRead(s,s.view,path),null);
+ finish({items:[]});
+ assert.equal(await work,false);
+});
 test('Ön yükleme bir salt okuma isteğiyle sınırlıdır, şirket değişince eski yanıt saklanmaz',async()=>{
  clearPageSnapshots();const s=state(),paths=[];let complete;
  const warm=createNavigationPrefetch({state:s,canOpen:()=>true,request:path=>{paths.push(path);return new Promise(resolve=>complete=resolve);}});

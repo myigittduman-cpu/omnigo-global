@@ -3,6 +3,8 @@
 html:not(.omnigo-desktop-shell):has(.workspace),
 html.omnigo-desktop-shell #app:has(.workspace){scrollbar-gutter:stable}
 .mobile-nav {backdrop-filter:none;-webkit-backdrop-filter:none}
+/* Remove double-tap recognition latency on controls, preserving scrolling and pinch zoom. */
+:where(#app,dialog) :where(button,[role="button"],a.btn){touch-action:manipulation}
 @supports not (scrollbar-gutter:stable){
  html:not(.omnigo-desktop-shell):has(.workspace),
  html.omnigo-desktop-shell #app:has(.workspace){overflow-y:scroll}

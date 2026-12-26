@@ -30,9 +30,10 @@ export function openDocumentPrint({current,createFile,onClose=()=>{},signal}){
 
  async function prepare(){
   try{
-   const file=await createFile('pdf');
-   if(!alive()){finish();return;}
-   const {openPdfPrintJob}=await import('./document-print-pdf.js');
+   const [file,{openPdfPrintJob}]=await Promise.all([
+    createFile('pdf'),
+    import('./document-print-pdf.js').then(async module=>{await module.preparePrintResources();return module;})
+   ]);
    if(!alive()){finish();return;}
    job=await openPdfPrintJob(file.blob,alive);
    if(!alive()){job.dispose();finish();return;}

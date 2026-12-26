@@ -65,16 +65,16 @@ async function loadLogo(source,{trim=false}={}){
  finally{clearTimeout(timer);image.onload=null;image.onerror=null;}
 }
 
-function fitLogo(doc,logo,x,y,width,height){
- if(!logo)return;
- const scale=Math.min(width/logo.width,height/logo.height);
- const w=logo.width*scale,h=logo.height*scale;
- doc.addImage(logo.data,'PNG',x+(width-w)/2,y+(height-h)/2,w,h);
-}
 
+const marketLogos=new Map();
 function loadMarketLogo(name){
  const file=marketplaceBrand(name)?.file;
- return file?loadLogo('/assets/'+file,{trim:true}):null;
+ if(!file)return null;
+ if(!marketLogos.has(file))marketLogos.set(file,loadLogo('/assets/'+file,{trim:true}).then(image=>{
+  if(!image)marketLogos.delete(file);
+  return image;
+ }));
+ return marketLogos.get(file);
 }
 
 function drawArrow(doc,start,end,y){
@@ -152,7 +152,7 @@ function drawMarketplace(doc,market,entries,logo,y,amountWidth,colors){
  if(logo){
   doc.setFillColor(...colors.white);
   doc.roundedRect(columns.brand,firstLineY-5.3,16,10.6,1.4,1.4,'F');
-  fitLogo(doc,logo,columns.brand+1,firstLineY-4.3,14,8.6);
+  drawCompanyPdfLogo(doc,logo,columns.brand+1,firstLineY-4.3,14,8.6);
  }
  doc.setFontSize(11.5);doc.setTextColor(...colors.softGold);
  const nameX=columns.brand+(logo?20:0);

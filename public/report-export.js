@@ -3,7 +3,14 @@ import {t as i18nT,text as i18nText,html as i18nHtml} from './i18n.js';
 import {companyExportLogo} from './company-export-brand.js';
 import {reportTables} from './report-export-data.js';
 import {prepareReportSave,saveReportFile} from './report-download.js';
-export async function imageData(url){
+let publicLogo;
+export function imageData(url){
+ if(url!=='/assets/omnigo-logo.png')return readImage(url);
+ // Reuse only the public brand graphic, never a selected store's private assets.
+ publicLogo??=readImage(url).catch(error=>{publicLogo=undefined;throw error;});
+ return publicLogo;
+}
+async function readImage(url){
  const parsed=new URL(url,location.origin);if(parsed.origin!==location.origin)throw new Error(i18nT('Logo kaynağı geçersiz.'));
  const response=await fetch(parsed,{credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(15000)});
  if(!response.ok)throw new Error(i18nT('Rapor logosu yüklenemedi. Lütfen yeniden deneyin.'));
@@ -14,11 +21,12 @@ export async function imageData(url){
  return {data:canvas.toDataURL('image/png'),width:canvas.width,height:canvas.height};
 }
 export async function createReportFile(report,type){
- const logo=await companyExportLogo(report.company);
+ if(type!=='pdf'&&type!=='xlsx')throw new Error(i18nT('Rapor biçimi desteklenmiyor.'));
+ const [logo,exporter]=await Promise.all([companyExportLogo(report.company),
+  type==='pdf'?import('./report-pdf.js'):import('./report-xlsx.js')]);
  const tables=reportTables(report);let blob;
- if(type==='pdf'){const {createPdf}=await import('./report-pdf.js');blob=await createPdf(report,tables,[null,logo],{titleInHeader:true});}
- else if(type==='xlsx'){const {createWorkbook}=await import('./report-xlsx.js');blob=await createWorkbook(report,tables,logo?[logo]:[]);}
- else throw new Error(i18nT('Rapor biçimi desteklenmiyor.'));
+ if(type==='pdf'){const {createPdf}=exporter;blob=await createPdf(report,tables,[null,logo],{titleInHeader:true});}
+ else{const {createWorkbook}=exporter;blob=await createWorkbook(report,tables,logo?[logo]:[]);}
  return {blob,filename:reportFilename(report,type)};
 }
 

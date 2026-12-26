@@ -20,15 +20,17 @@ export async function runTablePageOutput(action,{company,title,view,tables,curre
  const day=date.toLocaleDateString('tr-TR',{timeZone:'Europe/Istanbul'});
  const report={company,title,from:dateRange?.from??day,to:dateRange?.to??day,previousFrom:'—',previousTo:'—',generatedAt:date.toISOString(),footerNote:t(summary?.rows.length?'Ekranda görünen dönem özeti ve tablo kayıtları':'Ekranda görünen tablo kayıtları')};
  const createFile=async(alive=current)=>{
-  const logo=await companyExportLogo(company).catch(()=>null);
+  const [logo,exporter,omnigo]=await Promise.all([
+   companyExportLogo(company).catch(()=>null),
+   format==='xlsx'?import('./report-xlsx.js'):import('./report-pdf.js'),
+   format==='xlsx'||titleInHeader?null:imageData('/assets/omnigo-logo.png').catch(()=>null)
+  ]);
   if(!alive())throw new Error(t('Rapor kapatıldı.'));
   if(format==='xlsx'){
-   const {createWorkbook}=await import('./report-xlsx.js');
+   const {createWorkbook}=exporter;
    return {blob:await createWorkbook(report,data,[logo]),filename};
   }
-  const {createPdf}=await import('./report-pdf.js');
-  const omnigo=titleInHeader?null:await imageData('/assets/omnigo-logo.png').catch(()=>null);
-  if(!alive())throw new Error(t('Rapor kapatıldı.'));
+  const {createPdf}=exporter;
   return {blob:await createPdf(report,data,[omnigo,logo],{titleInHeader}),filename};
  };
  if(action==='print'){

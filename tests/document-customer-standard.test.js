@@ -45,6 +45,6 @@ test('Teslimat çıktısı seçili mağaza adını gösterirken gönderici bilgi
  for(const [w,h,expected] of [[200,200,[22,6,18,18]],[400,100,[10,9.75,42,10.5]],[100,400,[28.75,6,4.5,18]]]){
   const calls=[];
   drawCompanyPdfLogo({addImage:(...values)=>calls.push(values)},{data:'example',width:w,height:h},10,6,42,18);
-  assert.deepEqual(calls,[['example','PNG',...expected]]);
+  assert.deepEqual(calls,[['example','PNG',...expected,undefined,'FAST']]);
  }
 });
