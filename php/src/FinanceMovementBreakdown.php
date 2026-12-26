@@ -92,6 +92,14 @@ final class FinanceMovementBreakdown
         }
         if(($p['connection']??null)!==$connection)return null;
         $data=$p[$provider==='n11'?'settlementTotals':'transactionTotals']??null;
+        $history=$state['history']??[];
+        if($provider==='hepsiburada' && ($data['version']??null)===1 && ($history['connection']??null)===$connection
+            && $history['to']===(new \DateTimeImmutable($data['from']))->modify('-1 day')->format('Y-m-d')){
+            $data['from']=$history['from'];
+            $data['days']+=$history['days'];
+            $data['skipped']+=$history['skipped'];
+            if(isset($state['historyError']))$data['skipped']++;
+        }
         return ($data['version']??null)===1?$data:null;
     }
 

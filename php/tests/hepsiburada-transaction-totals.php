@@ -39,9 +39,12 @@ try{
         $row('other','Unknown text',-7),$row('other2','Unknown identifier',8),
         [...$row('bad','Commission',-10),'isIncome'=>true],$row('commission','Commission',-20)];
     for($i=0;$i<100;$i++)$rows[]=$row('fee-'.$i,'ProcessingFeeExpense',-1);
-    $reader=new FinanceClient(static function(string $method,string $url)use(&$rows,$date):array{
+    $past=$today->modify('-12 days')->format('Y-m-d');
+    $transfer=[...$row('past','TotalPayment',-95),'isIncome'=>true,'dueDate'=>$past.'T12:00:00+03:00'];
+    $reader=new FinanceClient(static function(string $method,string $url)use(&$rows,$date,$past,$transfer):array{
         parse_str(parse_url($url,PHP_URL_QUERY),$query);
         $data=$query['DueDateStart']<=$date&&$query['DueDateEnd']>=$date?$rows:[];
+        if($query['DueDateStart']<=$past&&$query['DueDateEnd']>=$past)$data[]=$transfer;
         return ['status'=>200,'body'=>json_encode(['count'=>count($data),
             'items'=>array_slice($data,(int)$query['Offset'],100)],JSON_THROW_ON_ERROR)];
     });
@@ -69,6 +72,10 @@ try{
         verify(!str_contains($json,$forbidden),'Raw metadata escaped');
     }
     $step();$step();$step();
+    verify($state()['history']['days'][$past]['Paid']['TotalPayment']['amountCents']===-9500,'Seller transfer missing');
+    verify($state()['published']['days']===[$due=>15000],'Historical transfer affected forecast');
+    $report=(new \Omnigo\FinanceMovementBreakdown($db))->read($company,['Hepsiburada'],$past,$past);
+    verify(array_column($report,'amountCents')===[-9500],'History report missing or duplicated');
     verify($state()['published']['transactionTotals']===$totals,'Repeated snapshot accumulated');
     verify(!$db->one("SELECT id FROM records WHERE kind='payments'"),'Manual payments changed');
     echo "Hepsiburada statement totals OK\n";

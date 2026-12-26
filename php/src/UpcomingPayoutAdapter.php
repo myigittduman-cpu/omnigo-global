@@ -80,6 +80,14 @@ final class UpcomingPayoutAdapter implements ScheduledReadAdapter
         $before = $finance->state($companyId,self::stateKey($this->provider));
         $payload = json_decode($before['payload'] ?? '{}',true,64,JSON_THROW_ON_ERROR);
         $scan = $payload['scan'] ?? [];
+        if ($groupByTuesday && !$scan && !empty($payload['historyScan'])
+            && ($payload['published']['connection'] ?? null) === $connection
+            && ($payload['published']['transactionTotals']['from'] ?? null) === $first->format('Y-m-d')
+            && $payload['published']['checkedAt'] + self::REFRESH_INTERVAL > time()) {
+            $this->historyPage($payload,$settings,$deadline);
+            $this->save($store,$finance,$companyId,$before,$connection,$payload);
+            return;
+        }
         $pazarama = $this->provider === 'pazarama';
         $windowDays = $pazarama ? 14 : 30;
         if (($scan['connection'] ?? null) !== $connection || ($scan['today'] ?? '') !== $start
@@ -138,8 +146,19 @@ final class UpcomingPayoutAdapter implements ScheduledReadAdapter
                 ksort($scan['transactions']['days']);
                 $payload['published']['transactionTotals'] = ['version'=>1,'from'=>$first->format('Y-m-d'),
                     'to'=>$limit,'days'=>$scan['transactions']['days'],'skipped'=>$scan['transactions']['skipped']];
+                $stop = $first->modify('-1 day')->format('Y-m-d');
+                $startDay = $today->modify('first day of last month')->format('Y-m-d');
+                foreach (['historyScan','history'] as $slot) {
+                    $saved=$payload[$slot]??[];
+                    if (($saved['connection']??null)!==$connection || ($saved['to']??null)!==$stop
+                        || ($saved['from']??null)!==$startDay) unset($payload[$slot]);
+                }
+                if (($payload['history']['checkedAt']??0)+21600 < time()) {
+                    $payload['historyScan'] ??= ['connection'=>$connection,'from'=>$startDay,'to'=>$stop,
+                        'window'=>$startDay,'offset'=>0,'seen'=>[],'days'=>[],'skipped'=>0,'startedAt'=>time()];
+                }
             }
-            $this->delay = self::REFRESH_INTERVAL;
+            $this->delay = $groupByTuesday && isset($payload['historyScan']) ? 60 : self::REFRESH_INTERVAL;
         } else {
             if ($next === null) {
                 $scan['window'] = $following ?? (new \DateTimeImmutable($through))->modify('+1 day')->format('Y-m-d');
@@ -254,6 +273,40 @@ final class UpcomingPayoutAdapter implements ScheduledReadAdapter
         if (count($scan['seen']) > 10000) throw new SyncFailure(422);
     }
 
+    /** Use idle leases between forecasts. Never feed past entries back into the Tuesday calendar. */
+    private function historyPage(array &$payload,array $settings,int $deadline):void
+    {
+        $scan=$payload['historyScan'];
+        $remaining=max(60,$payload['published']['checkedAt']+self::REFRESH_INTERVAL-time());
+        try {
+            if ($scan['startedAt']+21600<time()) throw new SyncFailure(409);
+            $from=$scan['window'];
+            $to=min($scan['to'],(new \DateTimeImmutable($from))->modify('+29 days')->format('Y-m-d'));
+            $page=$this->page($settings,$from,$to,$scan['offset'],$deadline);
+            if (($scan['count']??$page['count'])!==$page['count']) throw new SyncFailure(409);
+            self::collectMovements($scan,$page['movements'],$from,$to);
+            if ($page['cursor']!==null) {
+                $scan['offset']=$page['cursor'];
+                $scan['count']=$page['count'];
+            } elseif ($to<$scan['to']) {
+                $scan['window']=(new \DateTimeImmutable($to))->modify('+1 day')->format('Y-m-d');
+                $scan['offset']=0;
+                unset($scan['count']);
+            } else {
+                $payload['history']=array_intersect_key($scan,array_flip(['connection','from','to','days','skipped']))+['checkedAt'=>time()];
+                unset($payload['historyScan'],$payload['historyError']);
+                $this->delay=$remaining;
+                return;
+            }
+            $payload['historyScan']=$scan;
+        } catch (SyncFailure $error) {
+            if ($error->httpStatus===429) throw $error;
+            unset($payload['historyScan']);
+            $payload['historyError']=['at'=>time(),'status'=>$error->httpStatus];
+            $this->delay=$remaining;
+        }
+    }
+
     /** Keep signed statement components distinct from transfers and from the Tuesday forecast. */
     private static function collectMovements(array &$scan,array $movements,string $from,string $through):void
     {
@@ -263,8 +316,10 @@ final class UpcomingPayoutAdapter implements ScheduledReadAdapter
             $status = $movement['status'];
             $amount = $movement['amountCents'];
             $type = $movement['type'];
+            // TotalPayment is seller income but a debit on the marketplace ledger.
+            $transfer = $type === 'TotalPayment' && $status === 'Paid' && $amount <= 0;
             if (isset($scan['seen'][$key]) || $day < $from || $day > $through || !is_int($amount)
-                || ($movement['income'] ? $amount < 0 : $amount > 0) || !is_string($type) || trim($type) === '') {
+                || (!$transfer && ($movement['income'] ? $amount < 0 : $amount > 0)) || !is_string($type) || trim($type) === '') {
                 $scan['skipped']++;
                 continue;
             }
