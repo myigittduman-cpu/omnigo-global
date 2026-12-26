@@ -137,8 +137,8 @@ html:root body dialog#dialog.cargo-label-dialog[open]{
 html:root body #dialog.cargo-label-dialog>.dialog-head{padding:12px 18px;flex:none}
 html:root body #dialog.cargo-label-dialog>.dialog-body{display:block;min-height:0;padding:14px 20px;overflow:auto;overflow-wrap:anywhere}
 #dialog.cargo-label-dialog .shipment-document-preview{margin:0;max-width:100%}
-#dialog.cargo-label-dialog .shipment-preview-page{border-radius:9px;max-height:max(240px,calc(100dvh - var(--desktop-bar-height,0px) - 256px));background:#202c3e}
-#dialog.cargo-label-dialog .shipment-preview-page canvas{background:#202c3e}
+#dialog.cargo-label-dialog .shipment-preview-page{border-radius:9px;max-height:max(240px,calc(100dvh - var(--desktop-bar-height,0px) - 256px));background:#fff}
+#dialog.cargo-label-dialog .shipment-preview-page canvas{background:#fff}
 #dialog.cargo-label-dialog .shipment-preview-toolbar{justify-content:flex-end;gap:8px;align-items:center;margin-bottom:10px}
 #dialog.cargo-label-dialog .shipment-preview-toolbar [data-preview-page]{margin-right:auto;flex:1 1 auto;width:auto}
 #dialog.cargo-label-dialog .shipment-preview-toolbar .btn{min-height:34px;padding:5px 10px;flex:0 1 auto}
@@ -154,6 +154,7 @@ html:root body :is(.shipment-label-toolbar button.btn[data-label-batch],.shipmen
  border-color:#f7dfa2!important;color:#182234!important;
  box-shadow:0 1px 5px #e5be6926,inset 0 1px 0 #fff6!important;
 }
+.shipment-cargo-slip button.btn[data-cargo-label]{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding-inline:8px;box-sizing:border-box}
 html:root body :is(.shipment-cargo-slip [data-cargo-label],#dialog.cargo-label-dialog [data-label-print]):enabled:hover{filter:brightness(1.06)}
 .shipment-label-toolbar,.shipment-label-choice{display:flex;align-items:center;gap:8px}
 .shipment-label-toolbar{flex-wrap:wrap;justify-content:flex-end;margin-block-start:10px}

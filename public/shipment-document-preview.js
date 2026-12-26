@@ -9,7 +9,7 @@ export class LocalPdfResources{
  }
 }
 /** Render one page at a time; documents never leave this application. */
-export async function renderShipmentDocument(container,data,{current=()=>true,signal,fit=false,paintPage}={}){
+export async function renderShipmentDocument(container,data,{current=()=>true,signal,fit=false,highDefinition=false}={}){
  let disposed=false,task,renderTask,pdf,bitmap,observer,page=1,zoom=1,rendering=false,widthUsed,heightUsed;
  const active=()=>!disposed&&!signal?.aborted&&current()&&container.isConnected;
  const dispose=()=>{
@@ -63,8 +63,10 @@ export async function renderShipmentDocument(container,data,{current=()=>true,si
    const baseScale=Math.min(scaleToWidth,scaleToHeight);
    const zoomScale=fit&&zoom>1?Math.max(baseScale*zoom,Math.max(560,available*1.45)/original.width):baseScale*zoom;
    const scale=Math.min(zoomScale,2400/Math.max(original.width,original.height));
-   const ratio=Math.min(devicePixelRatio||1,2,Math.sqrt(4000000/(original.width*original.height*scale*scale)));
-   canvas.width=Math.max(1,Math.floor(original.width*scale*ratio));
+   const density=Math.min(devicePixelRatio||1,2);
+   const target=highDefinition?(zoom>1?2304:1920)/(original.width*scale):0;
+   const ratio=Math.min(Math.max(density,target),Math.sqrt(4000000/(original.width*original.height*scale*scale)));
+   canvas.width=Math.max(1,Math.round(original.width*scale*ratio));
    canvas.height=Math.max(1,Math.floor(original.height*scale*ratio));
    canvas.classList.toggle('is-zoomed',zoom>1);
    if(fit){
@@ -76,7 +78,6 @@ export async function renderShipmentDocument(container,data,{current=()=>true,si
     renderTask=pdfPage.render({canvasContext:context,viewport:pdfPage.getViewport({scale}),transform:ratio===1?null:[ratio,0,0,ratio,0,0]});
     await renderTask.promise;
     pdfPage.cleanup();
-    if(active())paintPage?.(context);
    }
    else{context.fillStyle='#fff';context.fillRect(0,0,canvas.width,canvas.height);context.drawImage(bitmap,0,0,canvas.width,canvas.height);}
    if(active()){

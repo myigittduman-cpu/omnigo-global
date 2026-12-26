@@ -4,6 +4,11 @@ import {shipmentTable} from '../public/shipments-view.js';
 import {shipmentCapabilities} from '../public/shipment-permissions.js';
 import {features} from '../public/feature-visits.js';
 
+test('Label buttons do not receive a new feature badge',()=>{
+ const [,selector]=features.find(([id])=>id==='shipping-label');
+ assert.doesNotMatch(selector,/data-cargo-label|data-label-print|data-label-batch/);
+});
+
 const advertised=features.find(([id])=>id==='shipping-label')[3];
 const render=state=>shipmentTable({...shipmentCapabilities(state),layout:'invoice',month:'2026-12',
  provider:'all',city:'all',filters:{},draftChanges:[],selectedIds:new Set(),

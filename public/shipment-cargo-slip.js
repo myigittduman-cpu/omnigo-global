@@ -203,44 +203,6 @@ export function deliveryLabelSnapshot(data){
  return {companyId,sender,city:first.province,provider:first.provider,orders:[order]};
 }
 
-// Remove paper connected to the page edge, keeping enclosed white logo lettering.
-function tintLogoPaper(pixels,width,height){
- const size=width*Math.ceil(height*.13);
- const queue=new Uint32Array(size);
- let head=0,tail=0;
- function visit(index){
-  const i=index*4;
-  if(pixels[i]<220||pixels[i+1]<220||pixels[i+2]<220)return;
-  pixels[i]=32;pixels[i+1]=44;pixels[i+2]=62;
-  queue[tail++]=index;
- }
- for(let x=0;x<width;x++)visit(x);
- while(head<tail){
-  const index=queue[head++];
-  if(index%width)visit(index-1);
-  if(index%width!==width-1)visit(index+1);
-  if(index>=width)visit(index-width);
-  if(index+width<size)visit(index+width);
- }
-}
-
-// Tint only the preview canvas. The PDF keeps the original white paper.
-function paintReceipt(context,hasLogo){
- const {width,height}=context.canvas;
- const image=context.getImageData(0,0,width,height),pixels=image.data;
- for(let y=0;y<height;y++){
-  for(let x=0;x<width;x++){
-   if(y<height*0.13&&((hasLogo&&x<width*.195)||x>width*.705))continue;
-   const i=(y*width+x)*4;
-   if(Math.max(pixels[i],pixels[i+1],pixels[i+2])-Math.min(pixels[i],pixels[i+1],pixels[i+2])>40)continue;
-   const a=1-pixels[i]/255;
-   pixels[i]=32+214*a;pixels[i+1]=44+204*a;pixels[i+2]=62+192*a;
-  }
- }
- tintLogoPaper(pixels,width,height);
- context.putImageData(image,0,0);
-}
-
 export function checkedBatchReceipt(groups,data,companyId){
  const changed=()=>new Error(t('Seçilen siparişler değişti. Listeyi yenileyip tekrar seçin.'));
  if(!groups.length||!Array.isArray(data?.items)||data.items.length!==groups.flat().length)throw changed();
@@ -293,7 +255,7 @@ export async function openShippingLabel(rows,current,print,{state,refresh,compan
     ?(await (await import('./delivery-export.js')).createDeliveryFile(deliveryLabelSnapshot(snapshot),'pdf',{company:data.company})).blob
     :await createShipmentPdf(snapshot);
    if(!active())throw changed();
-   await renderShipmentDocument(box,blob,{current:active,signal:shell.signal,paintPage:ctx=>paintReceipt(ctx,data.company.hasLogo)});
+   await renderShipmentDocument(box,blob,{current:active,signal:shell.signal,highDefinition:true});
    if(canPrint&&active()&&box.querySelector('canvas')?.width){
     file={blob,filename:'Kargo-etiketi.pdf'};
     signature=JSON.stringify([data.company,data.sender,data.items]);
