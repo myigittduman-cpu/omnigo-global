@@ -66,7 +66,14 @@ final class MarketplaceCases
         $providers=ReturnRequestList::PROVIDERS;
         unset($providers['shopify']);
         return ['items'=>$items,'providers'=>$providers,'create'=>$this->policy->allows($user,'support','create'),
-            'reply'=>$this->policy->allows($user,'support','reply'),'status'=>$user['role']==='admin'&&$this->policy->allows($user,'support','status')];
+            'reply'=>$this->policy->allows($user,'support','reply'),'status'=>$this->canSetTracking($user),'allowWaiting'=>$user['role']==='admin'];
+    }
+
+    private function canSetTracking(array $user):bool
+    {
+        if($user['role']==='admin')return $this->policy->allows($user,'support','status');
+        return $user['role']==='client'&&(int)($user['company_id']??0)===$this->company
+            &&$this->policy->allows($user,'support','reply');
     }
 
     public function save(array $user,array $data,bool $reply):array
@@ -99,14 +106,14 @@ final class MarketplaceCases
             $base=$this->imported($user,[$kind,'support'],$provider)[$key]??null;
             if(!$base)Http::fail(404,'Talep bulunamadı. Listeyi yenileyin.');
         }
-        $canChange=$user['role']==='admin'&&$this->policy->allows($user,'support','status');
+        $canChange=$this->canSetTracking($user);
         $event=Validation::choice($data['event']??'note',['note','response']);
         return TransactionRetry::run($this->db,function()use($user,$version,$key,$base,$status,$fields,$note,$event,$canChange){
             $this->db->one('SELECT id FROM companies WHERE id=?'.$this->db->lock(),[$this->company]);
             $row=$this->db->one('SELECT preference_value,version FROM application_preferences WHERE preference_key=?'.$this->db->lock(),[$key]);
             if((int)($row['version']??0)!==$version)Http::fail(409,'Talep zaten kaydedilmiş veya güncellenmiş. Listeyi yenileyin.');
             $item=$row?$this->cipher->open($this->company,$key,$row['preference_value']):$base;
-            if(!$canChange&&$status!==($item['status']??'open'))Http::fail(403,'Durum değiştirme yetkiniz yok.');
+            if($status!==($item['status']??'open')&&(!$canChange||($status==='waiting'&&$user['role']!=='admin')))Http::fail(403,'Durum değiştirme yetkiniz yok.');
             $now=gmdate('c');
             $item=array_replace($item,$fields,['version'=>$version+1,'updated'=>$now,'status'=>$status]);
             $item['history'][]=['date'=>$now,'note'=>$note,'event'=>$event,'status'=>$status,'author'=>$user['name']??'Omnigo'];

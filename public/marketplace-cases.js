@@ -65,8 +65,9 @@ export function caseDetail(data,item){
  const summary=fresh?'':html`<article class="support-message"><strong>${esc(data.providers[item.provider])} · ${esc(item.ticket)} · ${stamp(item.date)}</strong><p>${esc(item.subject)}</p><p>Sipariş no ${esc(item.orderNumber||'—')} · ${t(states[item.status])}</p>${item.sourceStatus?html`<p>Pazaryeri durumu · ${esc(item.sourceStatus)} ${esc(item.reason)}</p>`:''}</article>`;
  const setup=html`<label>Pazaryeri<select name="provider" required><option value="">Seçin</option>${option(data.providers)}</select></label><label>Talep tarihi<input type="date" name="date" required></label><label>Talep no<input name="ticket" maxlength="100" required></label><label>Sipariş no<input name="orderNumber" maxlength="100"></label><label class="full-width">Konu<input name="subject" required maxlength="200"></label>`;
  const content=fresh?setup:item.kind==='support'?'':fields(item);
+ const choices=data.allowWaiting===false&&item?.status!=='waiting'?{open:states.open,closed:states.closed}:states;
  const form=canEdit?html`<form class="form-grid">${content}
- <label>Takip durumu<select name="status" ${data.status?'':'disabled'}>${option(states,item?.status||'open')}</select></label>
+ <label>Takip durumu<select name="status" ${data.status?'':'disabled'}>${option(choices,item?.status||'open')}</select></label>
  <label>İşlem<select name="event"><option value="note">Not ekle</option><option value="response">Pazaryeri yanıtını kaydet</option></select></label>
  <label class="full-width">Açıklama<textarea rows="3" required name="note" maxlength="2400"></textarea></label>
  <p class="form-help full-width">Yetkili mağaza kullanıcıları ve Omnigo ekibi bu kaydı görebilir. Pazaryerine mesaj gönderilmez.</p>
@@ -120,10 +121,18 @@ export async function openMarketplaceCases(state,source){
   let changed=false,saving=false;
   shell.body.querySelector('[data-back-list]').onclick=()=>{if(!saving&&(!changed||window.confirm(t('Kaydedilmemiş değişikliklerden vazgeçilsin mi?'))))showList();};
   if(!form)return;
+  const {status:tracking,event:operation,note}=form.elements;
+  const statusOnly=()=>item&&data.status&&tracking.value!==item.status&&operation.value==='note';
   form.oninput=()=>{changed=true;};
+  form.onchange=()=>{
+   changed=true;
+   note.required=!statusOnly();
+   note.placeholder=note.required?'':t('Durum değişikliği için açıklama isteğe bağlıdır.');
+  };
   form.onsubmit=async event=>{
    event.preventDefault();if(saving||!shell.active())return;
    const body={kind:item?.kind||'support',status:item?.status||'open',ref:item?.ref||'',provider:item?.provider||'',version:item?.version||0,...Object.fromEntries(new FormData(form))};
+   if(statusOnly()&&!body.note.trim())body.note=t('Takip durumu')+' · '+t(states[item.status])+' → '+t(states[body.status]);
    saving=true;form.querySelector('[type=submit]').disabled=true;
    try{
     const saved=await api(url(Boolean(body.version)),'POST',body);

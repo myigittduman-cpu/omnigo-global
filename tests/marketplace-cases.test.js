@@ -32,3 +32,15 @@ test('store mailbox preview requires an exact ticket and matching sender domain'
  for(const invalid of [{kind:'return'},{ticket:'001" OR is:unread'},{provider:'unknown'}])
   assert.equal(matchingCaseMail({...item,...invalid},mail),false);
 });
+
+test('Tracking editors can close or reopen their store cases and preserve earlier waiting states',()=>{
+ const editor={...data,reply:true,status:true,allowWaiting:false};
+ for(const status of ['open','closed','waiting']){
+  const markup=caseDetail(editor,{...row,status});
+  assert.doesNotMatch(markup,/name="status" disabled/);
+  assert.match(markup,/value="open"/);
+  assert.match(markup,/value="closed"/);
+  assert.equal(markup.includes('value="waiting"'),status==='waiting');
+ }
+ assert.match(caseDetail({...editor,allowWaiting:true},{...row,status:'open'}),/value="waiting"/);
+});
