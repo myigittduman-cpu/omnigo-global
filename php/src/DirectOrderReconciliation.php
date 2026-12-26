@@ -45,9 +45,16 @@ final class DirectOrderReconciliation
             if($check['from']<=$issue['from']&&$check['through']>=$issue['through'])unset($open[$key]);
         }
         if($check['total']>0){
-            // One pending range per day, retaining its earliest unresolved boundary.
+            // A later same-day scan can include a new discrepancy outside the first window.
+            $open[$check['from']]=$check;
+            // Keep both edges of overlapping seven-day windows. Never compact disjoint ranges.
             $day=substr($check['from'],0,10);
-            if(!array_filter($open,static fn($item)=>substr($item['from'],0,10)===$day))$open[$check['from']]=$check;
+            $windows=array_filter($open,static fn($item)=>substr($item['from'],0,10)===$day
+                &&strtotime($item['through'])-strtotime($item['from'])===self::WINDOW);
+            if(count($windows)>2){
+                ksort($windows);
+                foreach(array_slice(array_keys($windows),1,-1) as $key)unset($open[$key]);
+            }
         }
         unset($state['rechecking'],$state['lastCurrent'],$state['retryRange'],$state['openRanges']);
         $state['lastThrough']=strtotime($last['through']);

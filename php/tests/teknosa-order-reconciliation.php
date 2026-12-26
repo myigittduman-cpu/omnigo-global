@@ -96,3 +96,17 @@ checkTeknosa($state['comparison']['total']===1,'A clean new week cannot clear a 
 $state['rechecking']=true;
 DirectOrderReconciliation::record($state,array_replace($failed,['state'=>'healthy','total'=>0]));
 checkTeknosa(!isset($state['openRanges'])&&$state['comparison']['through']===$newer['through']&&$state['comparison']['total']===0,'Recheck preserves live watermark');
+
+$state=[];
+foreach(['00','06','12'] as $hour){
+    $shifted=array_replace($failed,['from'=>"2026-01-01T{$hour}:00:00+00:00",'through'=>"2026-01-08T{$hour}:00:00+00:00"]);
+    DirectOrderReconciliation::record($state,$shifted);
+}
+checkTeknosa(count($state['openRanges'])===2,'Keep both boundaries of same-day issues');
+$state['rechecking']=true;
+DirectOrderReconciliation::record($state,array_replace($failed,['state'=>'healthy','total'=>0]));
+DirectOrderReconciliation::record($state,$newer);
+checkTeknosa($state['comparison']['from']===$shifted['from']&&$state['comparison']['total']===1,'A later same-day issue must stay visible');
+$state['rechecking']=true;
+DirectOrderReconciliation::record($state,array_replace($shifted,['state'=>'healthy','total'=>0]));
+checkTeknosa(!isset($state['openRanges'])&&$state['comparison']['through']===$newer['through'],'Remove only after both boundaries are covered');
