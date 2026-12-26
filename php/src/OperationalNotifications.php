@@ -56,6 +56,7 @@ final class OperationalNotifications
         if(!$row)Http::fail(404,'İşlem bildirimi bulunamadı.');
         $cipher=$this->cipher??new DeliveryCipher(dirname(__DIR__).'/storage/backup.key');
         $detail=[...$cipher->open($company,'operation-mail:'.$summary['auditId'],$row['after_value']),...array_intersect_key($summary,['buyerName'=>true]),'createdAt'=>$row['created']];
+        if(($reason=ActivityNotification::stockReason($detail))!==null)$detail['stockReasonLabel']=$reason;
         return (new OperationOrderDetails($this->db,$cipher))->enrich($company,(int)$row['record_id'],$detail);
     }
     public static function presentation(string $type,array $detail): array

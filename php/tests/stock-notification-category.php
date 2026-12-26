@@ -21,3 +21,19 @@ check($feed->listing(1,1,0,'all','marketplaces')['counts']===$market['counts']&&
 $state->undo(1,1,$batch,'marketplaces');check($feed->listing(1,1,0,'all','stocks')['counts']['all']===1,'Yanlış kategori stok kayıtlarını geri getirmez.');
 $state->undo(1,1,$batch,'stocks');check($feed->listing(1,1,0,'all','stocks')['counts']['all']===33,'Stok temizliği güvenli biçimde geri alınır.');
 echo "Stok kategorisi: sayfalama, sayaç, okundu/temizleme kapsamı, yeni olay, geri alma ve rol/firma sınırı geçti.\n";
+
+foreach(['horoz_sale'=>'Mağaza satışı','horoz_return'=>'Mağaza satış iadesi','horoz_add'=>'Elle stok girişi',
+    'horoz_subtract'=>'Elle stok düşümü','horoz_set'=>'Elle stok düzeltmesi','manual_create'=>'Başlangıç stoğu elle girildi',
+    'horoz_initialize'=>'Başlangıç stoğu elle girildi','secret'=>'Değişiklik nedeni kaydedilmemiş'] as $kind=>$reason){
+    $data=['events'=>['inventory_adjusted'],'movementKind'=>$kind,'delta'=>-1,'actorName'=>'secret','productTitle'=>'secret','note'=>'secret'];
+    $clientMessage=\Omnigo\ClientNotice::summary('operation',$data,1)['message'];
+    check(str_contains($clientMessage,$reason)&&!str_contains($clientMessage,'secret'),'Only allowlisted stock reasons reach clients');
+    foreach([0,5] as $difference){
+        $message=\Omnigo\ActivityNotification::message($data+['stockDifference'=>$difference,'quantity'=>3,'marketplaceQuantity'=>8]);
+        check(str_contains($message,$reason),'Movement reason survives stock differences');
+    }
+}
+$change=['events'=>['marketplace_product_changed'],'marketplaceChange'=>['status'=>'changed','fields'=>['Stok adedi']]];
+check(str_contains(\Omnigo\ActivityNotification::message($change),'Pazaryerinde stok değişti'),'Marketplace stock observation');
+$change['marketplaceChange']['fields']=['Stok kodu'];
+check(\Omnigo\ActivityNotification::stockReason($change)===null,'SKU edit is not a stock movement');

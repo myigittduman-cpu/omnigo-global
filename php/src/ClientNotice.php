@@ -43,6 +43,9 @@ final class ClientNotice
         $code=self::code($type,$detail);
         if(!$code)return null;
         [, $view,$message]=self::RULES[$code];
+        if($type==='operation'&&($reason=ActivityNotification::stockReason($detail))!==null){
+            $message=rtrim($message,'.').' · '.$reason;
+        }
         return ['clientSummary'=>true,'category'=>NotificationCategory::forEvent($type,$detail),'companyId'=>$company,'message'=>$message,'view'=>$view];
     }
 

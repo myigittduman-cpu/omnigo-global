@@ -43,3 +43,9 @@ test('Fiyat bildirimi ürün ve kullanıcı bilgisiyle kurumsal alanlar açar',(
  assert.match(html,/&lt;Ürün&gt;/);assert.match(html,/Ayşe/);assert.match(html,/30\.611,22/);assert.doesNotMatch(html,/Sipariş numarası/);
  assert.match(inventoryModeSetting('horoz'),/value="horoz" selected/);
 });
+
+test('Stock detail shows the verified reason and keeps missing origins explicit',()=>{
+ const event={events:['inventory_adjusted'],quantity:2,delta:-1,createdAt:'2026-12-26T12:00:00Z'};
+ assert.match(inventoryNotificationDetail({...event,stockReasonLabel:'Mağaza satışı'}),/Mağaza satışı/);
+ assert.match(inventoryNotificationDetail(event),/kaydedilmemiş/);
+});

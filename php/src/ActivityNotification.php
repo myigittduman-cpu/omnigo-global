@@ -9,7 +9,35 @@ final class ActivityNotification
     {
         return mb_substr(trim(preg_replace('/[\p{C}\p{Z}]+/u',' ',(string)$value)??''),0,120);
     }
+    /** Only fixed labels may appear in customer summaries. Never infer a sale from a negative delta. */
+    public static function stockReason(array $detail): ?string
+    {
+        $event=$detail['events'][0]??null;
+        if($event===MarketplaceChangeNotice::EVENT){
+            $change=$detail['marketplaceChange']??[];
+            if(($change['status']??'')!=='changed'||!in_array('Stok adedi',$change['fields']??[],true))return null;
+            return 'Pazaryerinde stok değişti, işlem nedeni bildirilmedi';
+        }
+        if(!in_array($event,['inventory_adjusted','inventory_low','inventory_restocked'],true))return null;
+        return match($detail['movementKind']??null){
+            'horoz_sale'=>'Mağaza satışı',
+            'horoz_return'=>'Mağaza satış iadesi',
+            'horoz_add'=>'Elle stok girişi',
+            'horoz_subtract'=>'Elle stok düşümü',
+            'horoz_set'=>'Elle stok düzeltmesi',
+            'horoz_initialize','manual_create'=>'Başlangıç stoğu elle girildi',
+            default=>'Değişiklik nedeni kaydedilmemiş',
+        };
+    }
+
     public static function message(array $detail): ?string
+    {
+        $message=self::description($detail);
+        $reason=self::stockReason($detail);
+        return $message!==null&&$reason!==null?rtrim($message,'.').' · '.$reason:$message;
+    }
+
+    private static function description(array $detail): ?string
     {
         $events=$detail['events']??[];$actor=self::clean($detail['actorName']??'Kullanıcı');
         if(in_array('inventory_review',$events,true))return self::clean($detail['productTitle']??'Ürün').' · '.(!empty($detail['negative'])?'Hesaplanan stok eksiye düştü.':'Stok hareketleri doğrulanamadı.').' Ortak stoğu kontrol edin.';
