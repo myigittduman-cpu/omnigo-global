@@ -21,7 +21,11 @@ $combined=IdefixOrderMapper::combine($packages);check(count($combined)===1&&$com
 $emptySplit=array_replace($split,['items'=>[],'discountedTotalPrice'=>0,'totalPrice'=>0]);
 $parent=IdefixOrderMapper::map($emptySplit);
 check($parent['order']['orders']===0&&$parent['delivery']['shipmentItems']===[]&&IdefixOrderMapper::combine([$packages[0],$packages[1],$parent['order']])===$combined,'Empty split parent must not change sales');
-foreach([['status'=>'created'],['discountedTotalPrice'=>1]] as $change){
+foreach([null,''] as $missing){
+    $parent=IdefixOrderMapper::map(array_replace($emptySplit,['items'=>$missing]));
+    check($parent['order']['orders']===0&&$parent['order']['products']===[],'Missing split items');
+}
+foreach([['status'=>'created'],['discountedTotalPrice'=>1],['totalPrice'=>1],['items'=>false]] as $change){
     try{IdefixOrderMapper::map(array_replace($emptySplit,$change));throw new RuntimeException('Unverified empty package');}
     catch(SyncFailure $e){check($e->httpStatus===422,'Invalid package');}
 }

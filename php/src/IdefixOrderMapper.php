@@ -15,7 +15,13 @@ final class IdefixOrderMapper
         if(!ctype_digit($package)||!isset(self::STATES[$status])||!is_string($date)||!preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/D',$date))throw new SyncFailure(422);
         try{$created=new \DateTimeImmutable($date);}catch(\Throwable){throw new SyncFailure(422);}
         if(\DateTimeImmutable::getLastErrors()!==false)throw new SyncFailure(422);
-        $items=$raw['items']??null;if(!is_array($items)||!array_is_list($items)||(!$items&&$status!=='shipment_split')||count($items)>1000)throw new SyncFailure(422);
+        $items=$raw['items']??null;
+        // A superseded source package may omit its item list. Its children carry the sale.
+        if($status==='shipment_split'&&in_array($items,[null,'',[]],true)){
+            if(KoctasOrderMapper::cents($raw['totalPrice']??0)!==0)throw new SyncFailure(422);
+            $raw['items']=$items=[];
+        }
+        if(!is_array($items)||!array_is_list($items)||(!$items&&$status!=='shipment_split')||count($items)>1000)throw new SyncFailure(422);
         $products=[];$sourceProducts=[];$seen=[];$gross=0;$cancel=0;
         foreach($items as $item){
             $line=self::text($item['id']??'',30);if(!ctype_digit($line)||isset($seen[$line])||!in_array($item['currency']??null,['TL','TRY'],true))throw new SyncFailure(422);$seen[$line]=true;
