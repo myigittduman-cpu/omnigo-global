@@ -57,6 +57,7 @@ foreach([3,4,5] as $company){
     }
 }
 $templates=new InventoryChannelTemplates($db);
+check(!in_array('pazarama',array_column($templates->visibleChannels(4),'id'),true),'A hidden connection cannot appear in the category picker.');
 $eligible=fn(int $company)=>array_values(array_column(array_filter($templates->channels($company),
     static fn(array $row)=>!empty($row['categoryMapping'])),'id'));
 check($eligible(4)===['n11']&&!$eligible(3)&&!$eligible(5),'Yalnız görünür, bağlı ve kategoriyle yayınlanan Fiesta kanalı seçilebilmeli.');
@@ -71,6 +72,8 @@ $category=$categories->save(4,$new);
 $db->run("INSERT INTO inventory_products(company_id,product_key,title,sku,barcode,image_url,quantity,updated) VALUES (4,?,'Kart','SKU-1','','',7,?)",[$rootKey,$when]);
 $categories->assign(4,['productKey'=>$rootKey,'categoryId'=>$category['id'],'version'=>0]);
 $mapping=fn()=>array_column($templates->preview(4,$rootKey,array_fill(0,6,'')),'categoryId','id');
+check(!in_array('pazarama',array_column($templates->visibleChannels(4,$templates->preview(4,$rootKey,array_fill(0,6,''))),'id'),true),'Product previews must omit hidden providers.');
+check(!in_array('pazarama',array_column($templates->list(4,$category['id']),'id'),true),'Templates must omit hidden providers.');
 check($mapping()['n11']==='00055'&&$categories->list(4)[0]['terms']===$new['terms'],'Kategori kodu yalnız ilgili kart ve kanalda metin olarak önerilmeli.');
 $db->run("DELETE FROM records WHERE company_id=4 AND kind='integration_n11'");
 check($mapping()['n11']===''&&!isset($categories->list(4)[0]['terms']),'Bağlantı kesilince kayıtlı kod görünmemeli veya önerilmemeli.');

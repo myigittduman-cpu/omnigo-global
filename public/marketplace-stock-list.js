@@ -10,6 +10,7 @@ import {workspaceToken,sameWorkspace} from './workspace-context.js';
 import {markPageUpdated} from './page-refresh.js';
 import {scrollTableStart} from './table-page-scroll.js';
 import {hasTableTextSelection} from './table-text-selection.js';
+import {storeMarketplaces} from './marketplace-visibility.js';
 
 export function bindMarketplaceStockList(app,state){
  const root=app.querySelector('[data-stock-listings]');
@@ -20,6 +21,13 @@ export function bindMarketplaceStockList(app,state){
  const model={query:'',provider:'',page:0,pageSize:15,data:null};
  const snapshot=pageSnapshot(state,marketplaceStockPage,['query','provider','page','pageSize','data']);
  snapshot.restore(model);
+ const allowed=new Set(storeMarketplaces(state));
+ const scoped=Array.isArray(state.data?.storeMarketplaces)||allowed.size>0;
+ const permitted=name=>!scoped||allowed.has(name);
+ if(model.data?.providers?.some(name=>!permitted(name)))model.data=null;
+ if(model.provider&&(!permitted(model.provider)||!model.data?.providers?.includes(model.provider))){
+  Object.assign(model,{provider:'',page:0,data:null});
+ }
  root.innerHTML=stockListingsShell(model);
  const form=root.querySelector('form'),body=root.querySelector('tbody'),status=root.querySelector('[data-stock-list-status]');
  const pager=root.querySelector('[data-stock-list-pager]'),frame=root.querySelector('[data-stock-list-frame]');
@@ -31,7 +39,7 @@ export function bindMarketplaceStockList(app,state){
   const data=model.data;
   paintContent(body,data?stockListingRows(data.items):'');
   paintContent(pager,data?stockListingPages(data):'');
-  if(data)providers=data.providers;
+  if(data)providers=data.providers.filter(permitted);
   paintContent(form.elements.provider,stockProviderOptions(providers,model.provider));
   status.textContent=!data?'Pazaryeri stokları yükleniyor…':data.total?data.total.toLocaleString('tr-TR')+' stok kartı':'Bu filtrelere uygun doğrulanmış aktif ilan bulunamadı.';
  }
@@ -44,6 +52,10 @@ export function bindMarketplaceStockList(app,state){
    const data=await api('/inventory/active-marketplace-listings?'+params,'GET',undefined,{signal:read.signal});
    if(!read.active())return;
    if(background&&edits.busy())return;
+   if(model.provider&&!data.providers.includes(model.provider)){
+    Object.assign(model,{provider:'',page:0,data:null});
+    return refresh({scroll});
+   }
    model.page=data.page;model.data=data;snapshot.save(model);paint();markPageUpdated();
    if(scroll)scrollTableStart(root,'[data-stock-list-frame]');
   }catch(failure){

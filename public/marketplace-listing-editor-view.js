@@ -1,7 +1,9 @@
 import {esc,platform} from './ui.js';
 import {displayMoneyAmount} from './money-value.js';
 
-const providers=['Hepsiburada','n11','idefix','PTT AVM','Pazarama','Koçtaş','Trendyol','Amazon Türkiye','Çiçeksepeti','MediaMarkt Türkiye'];
+function marketplaceLines(lines){
+ return [...new Map(lines.filter(line=>line.provider&&line.provider!=='Shopify').map(line=>[line.provider,line])).values()];
+}
 const descriptions={
  unsupported:'Stok ve fiyat gönderimi desteklenmiyor',loading:'Kontrol ediliyor',waiting:'Sırası bekleniyor',sending:'Aktarılıyor',skipped:'Gönderim seçilmedi',
  approval_required:'Test ortamı ve gönderim yetkisi doğrulaması bekleniyor',
@@ -90,10 +92,7 @@ export function listingOverviewLines(lines,purchasePriceCents){
   '<tr><td colspan="4">Bu ürün için pazaryeri ilanı bulunamadı.</td></tr>';
 }
 export function listingEditorLines(lines=[],purchasePriceCents=null){
- const byProvider=new Map(lines.map(line=>[line.provider,line]));
- const channels=byProvider.has('Teknosa')?[...providers,'Teknosa']:providers;
- const rows=channels.map(provider=>byProvider.get(provider)??{provider,state:lines.length?'unconnected':'loading'});
- return orderedListingLines(rows).map(line=>{
+ return orderedListingLines(marketplaceLines(lines)).map(line=>{
   const editable=canEditListingField(line,'priceCents')||canEditListingField(line,'quantity');
   const editor=(field,label,value)=>canEditListingField(line,field)
    ?`<span data-listing-availability="${field}" hidden></span>${remoteControl(line,field,label,value)}`
@@ -107,9 +106,8 @@ export function listingEditorLines(lines=[],purchasePriceCents=null){
 }
 
 export function listingTransferLines(lines=[],purchasePriceCents=null,{localProviders}={}){
- const byProvider=new Map(lines.map(line=>[line.provider,line]));
- return providers.map(provider=>{
-  const line=byProvider.get(provider)??{provider,state:'loading'};
+ return marketplaceLines(lines).map(line=>{
+  const {provider}=line;
   return `<tr class="listing-transfer-line" data-channel="${esc(provider)}" data-state="${esc(line.state)}">
    <th scope="row">${platform(provider)}</th>
    <td data-listing-cost>${esc(displayMoneyAmount(purchasePriceCents)||'—')}</td>

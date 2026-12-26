@@ -30,13 +30,16 @@ final class FinanceRefundsReport
         if (!in_array($pageSize, [10, 20, 50, 100], true)) Http::fail(400, 'Sayfa boyutu geçersiz.');
 
         $snapshots = $this->snapshots($company);
-        $channels = $this->channels($company, $snapshots);
+        // Retain old refund evidence in totals without reviving inactive filter options.
+        $configured = (new Repository($this->db))->records($company, 'channels', ['role' => 'admin']);
+        $evidence = $this->channels($configured, $snapshots);
+        $channels = array_values(array_intersect($evidence, array_column(array_filter($configured, CustomerMarketplaces::active(...)), 'name')));
         $coverage = [];
         $matches = [];
         $totals = ['completedCents' => null, 'completedCount' => 0, 'approvedCount' => 0, 'unknownCount' => 0];
 
         foreach (ReturnRequestList::PROVIDERS as $provider => $label) {
-            if (!in_array($label, $channels, true) || ($channel !== 'all' && $label !== $channel)) continue;
+            if (!in_array($label, $evidence, true) || ($channel !== 'all' && $label !== $channel)) continue;
             $sync = $snapshots[$provider] ?? [];
             $state = $provider === 'hepsiburada' ? ($sync['financial'] ?? []) : $sync;
             $snapshot = $state['returnRequests'] ?? [];
@@ -71,7 +74,7 @@ final class FinanceRefundsReport
                 $detail['paymentEvidence'] = true;
                 $detail['state'] = 'partial';
             }
-            $coverage[] = $detail;
+            if (in_array($label, $channels, true)) $coverage[] = $detail;
         }
 
         usort($matches, static fn(array $a, array $b): int =>
@@ -105,9 +108,8 @@ final class FinanceRefundsReport
         return $result;
     }
 
-    private function channels(int $company, array $snapshots): array
+    private function channels(array $configured, array $snapshots): array
     {
-        $configured = (new Repository($this->db))->records($company, 'channels', ['role' => 'admin']);
         $records = array_column($configured, null, 'name');
         $names = [];
         foreach ($configured as $channel) {

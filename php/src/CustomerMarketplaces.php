@@ -13,6 +13,20 @@ final class CustomerMarketplaces
         foreach($names as $name)if(!is_string($name)||!in_array($name,self::PROVIDERS,true))Http::fail(400,'Pazaryeri seçimi geçersiz.');
         return array_values(array_unique($names));
     }
+    public static function active(array $row): bool
+    {
+        return in_array($row['name'],self::PROVIDERS,true)&&($row['status']??'')==='active'
+            &&empty($row['historical'])&&self::shown($row)&&($row['selected']??true);
+    }
+
+    /** Selected stores only. Each screen still applies its own supported services and permissions. */
+    public static function activeNames(Database $db,int $company,?array $rows=null): array
+    {
+        $rows??=(new Repository($db))->records($company,'channels',['role'=>'admin']);
+        $names=array_column(array_filter($rows,self::active(...)),'name');
+        return array_values(array_unique([...$names,...array_column(self::directPayoutChannels($db,$company),'name')]));
+    }
+
     public static function shown(array $row): bool
     {
         return empty($row['hidden'])&&self::available($row);

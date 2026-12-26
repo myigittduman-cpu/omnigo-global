@@ -1,3 +1,4 @@
+import {scopeOrderMarketplaces} from './order-operations.js';
 import {shipmentProductMode} from './shipment-product-policy.js';
 import {verifyTrendyolPrint} from './trendyol-cargo.js';
 import {pageSnapshot} from './workspace-page-cache.js';
@@ -54,6 +55,7 @@ export function bindShipments(app,state){
  const snapshot=pageSnapshot(state,'shipments',["data","city","provider","month","page","pageSize","query","searchDraft","filters","filterDraft","revision"]),remembered={};
  snapshot.restore(remembered);
  if(!entrySelection&&availableShipmentMonths().some(month=>month.value===remembered.month))Object.assign(model,remembered);
+ scopeOrderMarketplaces(state,model,null);
  const operations=bindShipmentOperations(root),fitColumns=bindShipmentColumnLayout(root);
  bindShipmentSidebar(app,root);
  bindShipmentFilters(root,current);

@@ -1,3 +1,4 @@
+import {storeMarketplaces,marketplaceVisible} from './marketplace-visibility.js';
 import {confirmAction} from './action-confirmation.js';
 import {api} from './api.js';
 import {html,t} from './i18n.js';
@@ -187,15 +188,17 @@ export async function openMarketplaceCases(state,source){
  let data;
  try{data=await api(url(),'GET',undefined,{signal:shell.signal});}catch(error){shell.fail(error);return;}
  if(!shell.active())return;
+ const activeNames=new Set(storeMarketplaces(state));
+ const providerOptions=Object.fromEntries(Object.entries(data.providers).filter(([,name])=>marketplaceVisible(name)&&activeNames.has(name)));
  const filters={active:'Açık ve yanıt bekleyenler',...states};
  const query={provider:'',status:'active',kind:'',text:'',page:0};
  function showList(){
   if(!shell.active())return;
   shell.title(title);
-  shell.show(html`<div class="support-toolbar">${data.create?html`<button class="btn primary" type="button" data-new-case>Pazaryeri talebi kaydet</button>`:''}</div>
+  shell.show(html`<div class="support-toolbar">${data.create&&Object.keys(providerOptions).length?html`<button class="btn primary" type="button" data-new-case>Pazaryeri talebi kaydet</button>`:''}</div>
    <p class="form-help">İptal ve iadeler bağlı pazaryerlerinden gelir. Destek taleplerini ve gelen yanıtları buraya kaydedebilirsiniz.</p>
    <div class="form-grid"><label>Arama<input type="search" name="text" value="${esc(query.text)}" placeholder="Sipariş, talep no veya konu"></label>
-   <label>Pazaryeri<select name="provider"><option value="">Tümü</option>${option(data.providers,query.provider)}</select></label>
+   <label>Pazaryeri<select name="provider"><option value="">Tümü</option>${option(providerOptions,query.provider)}</select></label>
    <label>Tür<select name="kind"><option value="">Tümü</option>${option(kinds,query.kind)}</select></label>
    <label>Durum<select name="status">${option(filters,query.status)}</select></label></div>
    <div data-results></div>`);
@@ -226,7 +229,7 @@ export async function openMarketplaceCases(state,source){
   if(!shell.active())return;
   shell.title(item?t(kinds[item.kind]):t('Pazaryeri talebi kaydet'));
   const mail=state.user?.role==='admin'&&searchable(item);
-  shell.show(caseDetail(data,item,token.company)+(mail?html`<article class="support-message" data-case-mail><strong>Mağaza postası · Yalnızca yönetici</strong><p role="status">Talep numarası aranıyor…</p><small>İletileri paylaşmadan önce göndereni ve mağazayı doğrulayın. Önizlemeler kayda eklenmez.</small></article>`:''));
+  shell.show(caseDetail(item?data:{...data,providers:providerOptions},item,token.company)+(mail?html`<article class="support-message" data-case-mail><strong>Mağaza postası · Yalnızca yönetici</strong><p role="status">Talep numarası aranıyor…</p><small>İletileri paylaşmadan önce göndereni ve mağazayı doğrulayın. Önizlemeler kayda eklenmez.</small></article>`:''));
   if(mail)void previewCaseMail(shell,token.company,item,shell.body.querySelector('[data-case-mail]'));
   const form=shell.body.querySelector('form');
   let changed=false,saving=false;

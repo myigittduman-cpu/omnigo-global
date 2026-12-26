@@ -8,16 +8,7 @@ final class UpcomingManualPayout
 
     public static function channels(Database $db, int $company, ?array $rows=null): array
     {
-        $rows??=(new Repository($db))->records($company,'channels',['role'=>'admin']);
-        $names=[];
-        foreach($rows as $row){
-            if(in_array($row['name'],CustomerMarketplaces::PROVIDERS,true)
-                &&$row['status']==='active'&&empty($row['historical'])&&CustomerMarketplaces::shown($row)
-                &&($row['selected']??true))$names[]=$row['name'];
-        }
-        // Direct stores have their own selection, independent of legacy channel placeholders.
-        $names=[...$names,...array_column(CustomerMarketplaces::directPayoutChannels($db,$company),'name')];
-        return array_values(array_filter(array_unique($names),static fn(string $name):bool=>MarketplaceVisibility::visible($name)));
+        return array_values(array_filter(CustomerMarketplaces::activeNames($db,$company,$rows),MarketplaceVisibility::visible(...)));
     }
 
     /** Only a verified forecast feed on the current connection replaces new manual estimates. */

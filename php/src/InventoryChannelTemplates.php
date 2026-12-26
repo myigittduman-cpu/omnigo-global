@@ -32,6 +32,13 @@ final class InventoryChannelTemplates
         return $channels;
     }
 
+    /** Restrict choices without changing saved drafts, mapping rules or existing transfer jobs. */
+    public function visibleChannels(int $company,?array $channels=null):array
+    {
+        $enabled=array_fill_keys(CustomerMarketplaces::activeNames($this->db,$company),true);
+        return array_values(array_filter($channels??$this->channels($company),static fn(array $channel):bool=>isset($enabled[$channel['label']])));
+    }
+
     private function category(int $company,mixed $key):string
     {
         if(!is_string($key)||!preg_match('/^[a-f0-9]{32}$/D',$key))throw new \InvalidArgumentException('Kategori seçimini kontrol edin.');
@@ -50,7 +57,7 @@ final class InventoryChannelTemplates
         $category=$this->category($company,$key);
         return array_map(function($channel)use($company,$category){
             return [...$channel,...($this->read($company,$category,$channel['id'])??['title'=>'[name]','description'=>'[description]','version'=>0])];
-        },$this->channels($company));
+        },$this->visibleChannels($company));
     }
 
     public function save(int $company,array $data):array

@@ -159,7 +159,8 @@ final class Repository
         }
         $result['marketplaceSales']=(new MarketplaceSalesSummary($this->db,$projection,$archive))->dashboard($company,$reportChannels,$month,$clock,$range,includePeriodMetrics:$user['role']==='admin',customerView:$user['role']==='client',homeMonth:!$shopify);
         // Hiding/deleting a store changes presentation and connectivity, never historical totals.
-        $result['channels']=array_values(array_filter($result['channels'],[CustomerMarketplaces::class,'shown']));
+        if(!$shopify)$result['channels']=array_values(array_filter($result['channels'],CustomerMarketplaces::active(...)));
+        $result['storeMarketplaces']=ShopifyPageScope::names(CustomerMarketplaces::activeNames($this->db,$company,$result['channels']),$shopify);
         unset($range['history']);
         $result['marketplaceSales']['historyStart']=$historyStart;
         $snapshotChannels=['idefix','PTT AVM','Trendyol','Shopify',...array_keys(DirectOrderSales::PROVIDERS)];
@@ -198,6 +199,10 @@ final class Repository
         $result['summary'] = $summary;
         $result=TurnoverAmounts::dashboard($result,customerView:$user['role']==='client');
         $result=CustomerDashboardAccess::filter($this->db,$user,$company,$result,$month,$shopify);
+        if(isset($result['inventoryLayout']['marketplaceChannels'])){
+            $result['inventoryLayout']['marketplaceChannels']=array_values(array_intersect(
+                $result['inventoryLayout']['marketplaceChannels'],$result['storeMarketplaces']));
+        }
         if(!empty($result['workspaceAccess']['grants']['payments']['view'])){
             $direct=$shopify?[]:ShopifyPageScope::rows(CustomerMarketplaces::directPayoutChannels($this->db,$company),'name',false);
             $reportChannels=CustomerMarketplaces::payoutChannels([...$reportChannels,...$direct],$allPayments);

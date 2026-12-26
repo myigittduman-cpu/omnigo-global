@@ -1,3 +1,4 @@
+import {orderProviderEntries} from './order-operations.js';
 import {tableSizeControl} from './table-size.js';
 import {paginationButtons} from './pagination-controls.js';
 import {labelMap as localizedLabels} from './i18n.js';
@@ -40,9 +41,10 @@ function sourceCard(source,cancellations){
 }
 export function returnsView(model){
  const data=model.data,disabled=model.loading?'disabled':'';
+ const sources=data?.sources?.filter(source=>!model.marketplaces||model.marketplaces.includes(source.provider));
  const types=model.types??['all','cancellation','return'];
  const filters=i18nHtml`<form class="return-filters" data-return-filters>
-  <label>Pazaryeri<select name="provider">${Object.entries(model.provider==='shopify'?{shopify:'Shopify'}:{all:i18nT('Tüm pazaryerleri'),...returnProviders}).map(([key,label])=>i18nHtml`<option value="${key}" ${model.provider===key?'selected':''}>${label}</option>`).join('')}</select></label>
+  <label>Pazaryeri<select name="provider">${orderProviderEntries(Object.entries(model.provider==='shopify'?{shopify:'Shopify'}:{all:i18nT('Tüm pazaryerleri'),...returnProviders}),model.marketplaces).map(([key,label])=>i18nHtml`<option value="${key}" ${model.provider===key?'selected':''}>${label}</option>`).join('')}</select></label>
   <label>Talep türü<select name="type">${[['all','Tüm talepler'],['cancellation','İptal'],['return','İade']].filter(([key])=>types.includes(key)).map(([key,label])=>i18nHtml`<option value="${key}" ${model.type===key?'selected':''}>${i18nT(label)}</option>`).join('')}</select></label>
   <label>Durum<select name="status">${Object.entries(returnStatuses).map(([key,label])=>i18nHtml`<option value="${key}" ${model.status===key?'selected':''}>${label}</option>`).join('')}</select></label>
   <label>Sipariş, müşteri, talep veya ürün<input type="search" name="search" maxlength="180" value="${esc(model.search)}" placeholder="Listede ara"></label>
@@ -60,7 +62,7 @@ export function returnsView(model){
  </tr>`).join('');
  const pageSize=data?.pageSize??model.pageSize??20,pages=Math.max(1,Math.ceil((data?.total??0)/pageSize));
  const feedback=model.error||(data?i18nText`${data.total} aktarılan talep kaydı`:i18nT('Talepler yükleniyor…'));
- const placeholder=model.loading?loadingState('Talepler yükleniyor…',{compact:true}):model.error?i18nT('Liste alınamadı. Yeniden deneyin.'):i18nT(data?.sources?.length?'Bu filtrede aktarılmış talep yok. Bağlantı kapsamı için aktarım ayrıntılarına bakabilirsiniz.':'Bu filtrede aktarılmış talep yok.');
+ const placeholder=model.loading?loadingState('Talepler yükleniyor…',{compact:true}):model.error?i18nT('Liste alınamadı. Yeniden deneyin.'):i18nT(sources?.length?'Bu filtrede aktarılmış talep yok. Bağlantı kapsamı için aktarım ayrıntılarına bakabilirsiniz.':'Bu filtrede aktarılmış talep yok.');
  return i18nHtml`<div class="return-control-panel workspace-control-panel"><div data-return-output></div>${filters}</div><p class="return-feedback ${model.error?'return-error':''}" role="status">${esc(feedback)}</p>
   <div class="return-table-wrap"><table class="return-table corporate-table" data-copyable-table>
    <colgroup><col span="5"><col class="return-sku-column"><col span="4"></colgroup>
@@ -73,5 +75,5 @@ export function returnsView(model){
    ${paginationButtons({page:model.page,count:pages,attribute:'data-returns-page',disabled:model.loading})}
    <button class="btn" type="button" data-returns-page="${model.page+1}" ${disabled||!data?.hasMore?'disabled':''}>Sonraki</button>
   </nav>
-  ${data?.sources?.length?i18nHtml`<details class="return-coverage"><summary>Aktarım kapsamı</summary><div class="return-sources">${data.sources.map(source=>sourceCard(source,types.includes('cancellation'))).join('')}</div></details>`:''}`;
+  ${sources?.length?i18nHtml`<details class="return-coverage"><summary>Aktarım kapsamı</summary><div class="return-sources">${sources.map(source=>sourceCard(source,types.includes('cancellation'))).join('')}</div></details>`:''}`;
 }

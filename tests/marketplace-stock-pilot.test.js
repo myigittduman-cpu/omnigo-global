@@ -141,6 +141,8 @@ test('Stok miktarı bilinmeyenle sıfırı ayırır ve yalnız doğrulanmış he
 });
 test('Filtre seçimi ve numaralı 15’li sayfalar korunur',()=>{
  assert.match(stockProviderOptions(['Trendyol','n11'],'n11'),/value="n11" selected/);
+ assert.doesNotMatch(stockProviderOptions(['Trendyol','n11'],'Koçtaş'),/Koçtaş/);
+ assert.doesNotMatch(stockProviderOptions([],'Trendyol'),/Trendyol/);
  const single=stockListingPages({page:0,total:15,pageSize:15});
  assert.doesNotMatch(single,/data-stock-list-page/);
  assert.match(single,/data-table-size[\s\S]*value="15" selected[\s\S]*value="20"[\s\S]*value="50"[\s\S]*value="100"/);
@@ -160,7 +162,7 @@ test('Dört pazaryeri tek stok kartında, farklı değerler düzenleme penceresi
  assert.doesNotMatch(single,/>Hepsiburada</);
  assert.doesNotMatch(row,/data-results/);
  const result=listingTransferLines([{provider:'Hepsiburada',state:'succeeded'},{provider:'n11',state:'missing'}]);
- assert.equal((result.match(/class="listing-transfer-line"/g)||[]).length,10);
+ assert.equal((result.match(/class="listing-transfer-line"/g)||[]).length,2);
  assert.match(result,/data-state="succeeded"[\s\S]+?listing-success/);
  assert.doesNotMatch(result,/listing-failure/);
  assert.match(listingTransferStatus({state:'missing'},{started:true}),/listing-failure/);
@@ -203,9 +205,16 @@ test('Amazon, Çiçeksepeti ve MediaMarkt stok kartında API durumuyla görünü
  const html=listingEditorLines([{provider:'Amazon Türkiye',state:'waiting',quantity:2,priceCents:149900},{provider:'Çiçeksepeti',state:'unverified'}]);
  assert.match(html,/data-channel="Amazon Türkiye" data-state="waiting"[\s\S]+?name="priceCents-Amazon Türkiye"[\s\S]+?name="quantity-Amazon Türkiye"/);
  assert.match(html,/data-channel="Çiçeksepeti" data-state="unverified"/);
- assert.match(html,/data-channel="MediaMarkt Türkiye" data-state="unconnected"/);
+ assert.doesNotMatch(html,/data-channel="MediaMarkt Türkiye"/);
  assert.doesNotMatch(html,/name="(?:priceCents|quantity)-(?:Çiçeksepeti|MediaMarkt Türkiye)"/);
- assert.match(listingEditorLines([]),/data-channel="MediaMarkt Türkiye" data-state="loading"/);
+ assert.doesNotMatch(listingEditorLines([]),/data-channel=/);
+ for(const render of [listingEditorLines,listingTransferLines]){
+  const names=['Hepsiburada','n11','idefix','PTT AVM','Pazarama'];
+  for(const extra of ['Koçtaş','Trendyol']){
+   const rows=render([...names,extra].map(provider=>({provider,state:'unconnected'})));
+   assert.deepEqual([...rows.matchAll(/data-channel="([^"]+)"/g)].map(match=>match[1]),[...names,extra]);
+  }
+ }
 });
 
 test('Fiesta broadcasts only changed fields across eligible channels and isolates Shopify',()=>{

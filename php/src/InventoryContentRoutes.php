@@ -171,6 +171,7 @@ final class InventoryContentRoutes
         if($route==='product-configuration'){
             if($method==='GET'){
                 $configuration=$content->configuration($company,$key);
+                $configuration['channels']=$templates->visibleChannels($company,$configuration['channels']);
                 if(isset($_GET['sourceProvider'])||isset($_GET['targetProvider'])){
                     $policy=new CustomerPermissions($this->db,$company);
                     $policy->require($user,'inventory','viewMarketplaceStocks');
@@ -183,7 +184,10 @@ final class InventoryContentRoutes
             }
             if($method==='PUT')Http::json($content->configure($company,$key,Http::body(350000,true)));
         }
-        if($route==='channel-preview'&&$method==='GET')Http::json(['items'=>$templates->preview($company,$key,$content->read($company,$key)['descriptions'])]);
+        if($route==='channel-preview'&&$method==='GET'){
+            $preview=$templates->preview($company,$key,$content->read($company,$key)['descriptions']);
+            Http::json(['items'=>$templates->visibleChannels($company,$preview)]);
+        }
         if($route==='gallery-image'&&$method==='GET'){
             $bytes=$content->image($company,$key,$_GET['image']??null);
             header('Content-Type: image/png');header('Cache-Control: private, no-store');

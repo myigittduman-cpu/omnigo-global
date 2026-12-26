@@ -46,7 +46,7 @@ export function deliveryView(model){
  <div class="delivery-search">
  <h2>${esc(deliveryPageTitle(model))}</h2>
  <form id="delivery-order-search" data-delivery-search role="search"><label>Sipariş başlangıç tarihi<input type="date" name="from" value="${esc(model.from||'')}"></label><label>Sipariş bitiş tarihi<input type="date" name="to" value="${esc(model.to||'')}"></label><label>Kayıtlarda ara<input type="search" name="query" maxlength="120" placeholder="Sipariş, alıcı, telefon veya ürün…" value="${esc(model.query||'')}"></label></form>
- <div class="delivery-filters"><label>Pazaryeri<select data-provider><option value="all">Tüm pazaryerleri</option>${(data?.providers||deliveryProviders).map(p=>i18nHtml`<option ${p===model.provider?'selected':''}>${p}</option>`).join('')}</select></label>${queue||model.readOnly?'':i18nHtml`<label>Sevkiyat tarihi<input type="date" data-date value="${esc(model.date)}" required></label>`}</div>
+ <div class="delivery-filters"><label>Pazaryeri<select data-provider><option value="all">Tüm pazaryerleri</option>${(data?.providers||deliveryProviders).filter(name=>!model.marketplaces||model.marketplaces.includes(name)).map(p=>i18nHtml`<option ${p===model.provider?'selected':''}>${p}</option>`).join('')}</select></label>${queue||model.readOnly?'':i18nHtml`<label>Sevkiyat tarihi<input type="date" data-date value="${esc(model.date)}" required></label>`}</div>
  <button type="submit" class="btn" form="delivery-order-search">Filtrele</button>
  ${queue||model.shippingMode==='nationwide'?'':deliveryCityFilter(model)}
  </div>

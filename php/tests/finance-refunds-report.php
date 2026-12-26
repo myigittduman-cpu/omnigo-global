@@ -89,6 +89,7 @@ $ptt = $report->read(1, [...$period, 'channel' => 'PTT AVM', 'orderNumber' => 'P
 same('unknown', $ptt['rows'][0]['state'], 'A returned parcel is not a repayment confirmation');
 same(null, $ptt['rows'][0]['amountCents'], 'PTT sales deduction is not repayment proof');
 same(1, $report->read(2, $period)['total'], 'Other tenant results stay isolated');
+same([], $report->read(2, $period)['channels'], 'Historical refund snapshots cannot add unconfigured filters');
 
 $entries = [];
 for ($i = 0; $i < 22; $i++) {

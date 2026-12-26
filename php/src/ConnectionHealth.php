@@ -234,6 +234,7 @@ final class ConnectionHealth
             $sales=$selectedCompany===null||$observeOnly?[]:array_column((new MarketplaceSalesSummary($this->db))->dashboard($id,$markets,$clock->format('Y-m'),$clock)['channels'],null,'channel');
             foreach($markets as $market) {
                 if(!MarketplaceVisibility::visible($market['name'])||!empty($market['hidden'])||($market['name']==='Trendyol'&&empty($market['selected'])))continue;
+                if((!$observeOnly||$readOnly)&&!CustomerMarketplaces::active($market))continue;
                 $key=match($market['name']){'Koçtaş'=>'koctas','Pazarama'=>'pazarama','n11'=>'n11','Hepsiburada'=>'hepsiburada','PTT AVM'=>'pttavm','idefix'=>'idefix','Trendyol'=>'trendyol',default=>''};
                 $s=$state['sync_'.$key]??[];$j=$jobs[$market['name']]??null;$connected=isset($configured['integration_'.$key]);
                 $last=in_array($key,['koctas','n11','pazarama','idefix','hepsiburada','pttavm','trendyol'],true)?($s['lastSuccessAt']??$s['watermark']??$s['checkedAt']??null):($s['checkedAt']??null);

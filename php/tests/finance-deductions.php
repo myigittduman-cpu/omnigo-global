@@ -163,6 +163,9 @@ $details = array_column($unreconciled['apiBreakdown'], null, 'label');
 verify($details['Komisyon']['amountCents'] === -800 && !$details['Komisyon']['verified']
     && $details['Stopaj']['amountCents'] === null, 'Uyuşmayan komisyon veya eksik tutar onaylanamaz.');
 verify($fees->read($admin,$second,$filters)['apiBreakdown'] === [], 'Mağaza kapsamı hatalı.');
+$db->run("UPDATE records SET payload=? WHERE company_id=? AND kind='channels' AND json_extract(payload,'$.name')='Koçtaş'",
+    [json_encode(['name'=>'Koçtaş','status'=>'inactive'],JSON_THROW_ON_ERROR),$second]);
+verify(!in_array('Koçtaş',$fees->read($admin,$second,$filters)['marketplaces'],true),'Inactive marketplace leaked into deductions filters.');
 verify($fees->read($admin,$first,[...$filters,'from'=>'2026-10-07'])['apiBreakdown'] === [], 'Dönem kapsamı hatalı.');
 $db->run("INSERT INTO records(company_id,kind,payload,updated) VALUES(?,'integration_n11','{}',?)",[$first,gmdate('c')]);
 $financeStore->writeState($first,'upcoming_n11',['published'=>[

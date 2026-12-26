@@ -56,7 +56,11 @@ final class MarketplaceStockRoutes
         $queue=new MarketplaceStockQueue($this->db,new MarketplaceStockPolicy($this->db),$pilot);
         try{
             if($method==='GET'&&$pilot&&isset($_GET['editor'])){
-                Http::json((new MarketplaceListingTransfers($this->db))->editor($company,(string)$_GET['editor'],manual:true));
+                $editor=(new MarketplaceListingTransfers($this->db))->editor($company,(string)$_GET['editor'],manual:true);
+                // Scope the interactive rows only. Preserve historical jobs and the automatic stock plan.
+                $enabled=array_fill_keys(CustomerMarketplaces::activeNames($this->db,$company),true);
+                $editor['lines']=array_values(array_filter($editor['lines'],static fn(array $line):bool=>isset($enabled[$line['provider']])));
+                Http::json($editor);
             }
             if($method==='GET'&&$pilot&&isset($_GET['transfer'])){
                 Http::json((new MarketplaceListingTransfers($this->db))->latest($company,(string)$_GET['transfer'],isset($_GET['requestId'])?(string)$_GET['requestId']:null));

@@ -1,3 +1,4 @@
+import {scopeOrderMarketplaces} from './order-operations.js';
 import {openMarketplaceCases} from './marketplace-cases.js';
 import {takeNavigationRead} from './navigation-prefetch.js';
 import {latestPageRead} from './latest-page-read.js';
@@ -10,7 +11,7 @@ import {customerCan} from './customer-access.js';
 import {t as i18nT,text as i18nText,html as i18nHtml} from './i18n.js';
 import {markPageUpdated} from './page-refresh.js';
 import {api} from './api.js';
-import {returnsView} from './returns-view.js';
+import {returnsView,returnProviders} from './returns-view.js';
 import {copyTableText} from './table-copy-button.js';
 import {hasTableTextSelection} from './table-text-selection.js';
 import {workspaceToken,sameWorkspace} from './workspace-context.js';
@@ -29,6 +30,7 @@ export function bindReturns(app,state){
  model.marketCases=!shopify&&customerCan(state,'support');
  const reads=latestPageRead(model,current);
  const snapshot=pageSnapshot(state,shopify?'shopify-returns':'returns',['data',...filterFields,'page','pageSize']);snapshot.restore(model);
+ scopeOrderMarketplaces(state,model,returnProviders);
  if(!types.includes(model.type)){model.type=types[0];model.data=null;model.page=0;}
  const search=bindLiveSearch(root,{formSelector:'[data-return-filters]',fieldName:'search',current,isBusy:()=>model.loading});
  const paint=()=>{if(current())search.paint(()=>{paintContent(root,returnsView(model));});};

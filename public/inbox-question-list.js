@@ -2,7 +2,7 @@ import {deadlineView} from './order-operations.js';
 import {tableSizeControl} from './table-size.js';
 import {html,t,currentLocale} from './i18n.js';
 import {esc,icon,platform} from './ui.js';
-import {marketplaceVisible} from './marketplace-visibility.js';
+import {marketplaceVisible,storeMarketplaces} from './marketplace-visibility.js';
 import {inboxStatuses} from './inbox-status.js';
 import {paginationNumbers} from './pagination-controls.js';
 import {loadingState} from './content-state.js';
@@ -53,13 +53,10 @@ function questionProductTitle(title){
 }
 
 export function questionProviders(state){
- const channels=state.data?.channels||[];
- const names=new Set([...channels.map(channel=>channel.name),
-  ...(state.inboxData?.items||[]).map(row=>row.provider)]);
- const options=new Map(Object.entries(providers).filter(([key,name])=>
-  marketplaceVisible(name)&&(names.has(name)||key===state.inboxProvider)));
+ const names=new Set(storeMarketplaces(state));
+ const options=new Map(Object.entries(providers).filter(([,name])=>marketplaceVisible(name)&&names.has(name)));
  for(const {key,name} of state.data?.directQuestionSources??[]){
-  if(/^[a-z0-9_-]+$/.test(key)&&marketplaceVisible(name))options.set(key,name);
+  if(/^[a-z0-9_-]+$/.test(key)&&names.has(name)&&marketplaceVisible(name))options.set(key,name);
  }
  return [...options];
 }

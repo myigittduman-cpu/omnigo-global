@@ -1,4 +1,4 @@
-import {orderStatusFilter,deadlineView} from './order-operations.js';
+import {orderStatusFilter,deadlineView,orderChannels,orderProviderEntries} from './order-operations.js';
 import {tableSizeControl} from './table-size.js';
 import {html,t,text,currentLocale} from './i18n.js';
 import {esc,money,platform} from './ui.js';
@@ -11,7 +11,6 @@ import {turkeyCities} from './turkey-cities.js';
 import {tableCopyButton,tableCopyLine} from './table-copy-button.js';
 import {amazonCancellationAmountView} from './table-amounts.js';
 
-const channels={hepsiburada:'Hepsiburada',n11:'n11',idefix:'idefix',pttavm:'PTT AVM',pazarama:'Pazarama',koctas:'Koçtaş',trendyol:'Trendyol'};
 const columns=['Sipariş no / Tarih ve saat','Müşteri','E-posta / Telefon','SKU/Adet','Teslimat adresi','Fatura türü','Fatura tutarı'];
 const value=text=>esc(String(text||'—'));
 
@@ -29,7 +28,7 @@ function copyField(key,label,raw,content=value(raw)){
 export function managementOrdersShell(model){
  return html`<form class="orders-filters" data-order-filters role="search">
   <label class="orders-search">Sipariş ara<input type="search" maxlength="120" name="query" value="${esc(model.query)}" placeholder="Sipariş no, müşteri, telefon veya SKU"></label>
-  <label>Pazaryeri<select name="provider">${managementOrderProviderOptions(model.data,model.provider)}</select></label>
+  <label>Pazaryeri<select name="provider">${managementOrderProviderOptions(model.data,model.provider,model.marketplaces)}</select></label>
   <label>Teslimat ili<select name="province"><option value="all">Tüm iller</option>${[...turkeyCities].sort((a,b)=>a.localeCompare(b,'tr')).map(city=>html`<option ${city===model.province?'selected':''}>${esc(city)}</option>`).join('')}</select></label>
   ${orderStatusFilter(model)}<button type="submit" class="btn">Filtrele</button>
  </form>
@@ -40,9 +39,9 @@ export function managementOrdersShell(model){
   <table class="management-orders-table corporate-table" data-copyable-table><thead><tr>${columns.map(header=>html`<th scope="col">${esc(t(header==='SKU/Adet'&&model.productMode!=='skuQuantity'?'Ürün':header))}</th>`).join('')}</tr></thead><tbody></tbody></table>
  </div><nav class="orders-footer" data-orders-pagination aria-label="Sipariş sayfaları"></nav>`;
 }
-export function managementOrderProviderOptions(data,selected){
+export function managementOrderProviderOptions(data,selected,marketplaces){
  if(selected==='shopify')return html`<option value="shopify">Shopify</option>`;
- return html`<option value="all">Tüm pazaryerleri</option>${Object.entries({...channels,...data?.directProviders}).filter(([id])=>id.toLowerCase()!=='shopify').map(([id,label])=>
+ return html`<option value="all">Tüm pazaryerleri</option>${orderProviderEntries(Object.entries({...orderChannels,...data?.directProviders}),marketplaces).filter(([id])=>id.toLowerCase()!=='shopify').map(([id,label])=>
   html`<option value="${esc(id)}" ${id===selected?'selected':''}>${esc(label)}</option>`).join('')}`;
 }
 function skuCell(order,productMode){

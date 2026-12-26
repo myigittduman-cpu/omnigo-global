@@ -91,7 +91,7 @@ final class PublicationChannelSettings
         }
         $vault=new IntegrationVault($this->db,dirname(__DIR__).'/storage/backup.key');
         $result=[];
-        foreach((new InventoryChannelTemplates($this->db))->channels($company) as $channel){
+        foreach((new InventoryChannelTemplates($this->db))->visibleChannels($company) as $channel){
             $provider=$channel['id'];
             if(!isset(self::MODES[$provider])||!MarketplaceStockJob::writeScope($this->db,$company,$provider))continue;
             $label=$channel['label'];

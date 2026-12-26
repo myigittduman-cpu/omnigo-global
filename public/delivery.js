@@ -1,3 +1,4 @@
+import {scopeOrderMarketplaces} from './order-operations.js';
 import {latestPageRead} from './latest-page-read.js';
 import {paintContent} from './content-paint.js';
 import {pageSnapshot} from './workspace-page-cache.js';
@@ -34,6 +35,7 @@ export function bindDelivery(app,state){
  const model={readOnly,canExport,...deliveryWorkspaceScope(state),city:workspaceCities(state).length===81?'all':workspaceCities(state)[0]||'all',queue:'all',provider:'all',date:now(),query:'',from:'',to:'',page:0,data:null,selected:new Set(),manualSelection:false,message:'',busy:false};
  const reads=latestPageRead(model,current);
  const snapshot=pageSnapshot(state,'delivery',["data","city","cities","queue","provider","query","from","to","page","cardSize","queueSize","revision"]);snapshot.restore(model);
+ scopeOrderMarketplaces(state,model,null);
  if((model.queue==='cancelled'&&!model.sensitiveVisibility.cancellations)||!['all','cancelled','delivered'].includes(model.queue)){
   model.queue='all';model.data=null;model.page=0;
  }

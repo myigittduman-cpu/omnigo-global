@@ -1,5 +1,25 @@
+import {storeMarketplaces} from './marketplace-visibility.js';
 import {html,t,text,currentLocale} from './i18n.js';
 import {esc} from './ui.js';
+
+export const orderChannels={hepsiburada:'Hepsiburada',n11:'n11',idefix:'idefix',pttavm:'PTT AVM',pazarama:'Pazarama',koctas:'Koçtaş',trendyol:'Trendyol'};
+
+// Recheck restored filters before the first request. The website source is scoped by the orders API.
+export function scopeOrderMarketplaces(state,model,providers=orderChannels){
+ if(state.view==='shopify')return;
+ const names=storeMarketplaces(state);
+ model.marketplaces=names;
+ const key=model.provider;
+ const name=providers?.[key]??model.data?.directProviders?.[key]??key;
+ if(key&&key!=='all'&&key!=='website'&&!names.includes(name)){
+  Object.assign(model,{provider:'all',page:0,data:null});
+  if('draftProvider' in model)model.draftProvider='all';
+ }
+}
+
+export function orderProviderEntries(entries,marketplaces){
+ return entries.filter(([key,label])=>key==='all'||key==='website'||key==='shopify'||!marketplaces||marketplaces.includes(label));
+}
 
 const statuses={all:'Tüm durumlar',pending:'Kargoya verilecek',shipped:'Kargoda',delivered:'Teslim edilen',cancelled:'İptal edilen',returned:'İade edilen'};
 

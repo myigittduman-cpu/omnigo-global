@@ -1,5 +1,6 @@
 import {recordExpense,linkInvoice} from './order-expenses.js';
 import {api} from './api.js';
+import {storeMarketplaces} from './marketplace-visibility.js';
 import {customerCan} from './customer-access.js';
 import {paintContent} from './content-paint.js';
 import {monthDateRange} from './filter-date-range.js';
@@ -62,6 +63,9 @@ export function bindFinanceReport(root,state) {
   const snapshot=pageSnapshot(state,view,['filters','page','pageSize','report']);
   const model={filters:initialFilters(),page:1,pageSize:financeReportPages[view].pageSize??20,report:null,loading:false};
   snapshot.restore(model);
+  if(model.filters.channel!=='all'&&!storeMarketplaces(state).includes(model.filters.channel)){
+    model.filters.channel='all';model.page=1;model.report=null;
+  }
   const requests=latestPageRead(model,valid);
   const channelSelect=form.elements.channel;
   const ratesButton=form.querySelector('[data-finance-rates]');
@@ -72,7 +76,8 @@ export function bindFinanceReport(root,state) {
   function displayChannels(selected=channelSelect.value) {
     const incoming=model.report?.marketplaces??model.report?.channels??[];
     const channelNames=new Set(incoming.filter(name=>typeof name==='string'&&name!=='all'));
-    if(model.filters.channel!=='all')channelNames.add(model.filters.channel);
+    const active=new Set(storeMarketplaces(state));
+    for(const name of channelNames)if(!active.has(name))channelNames.delete(name);
     const options=[...channelNames].sort((left,right)=>left.localeCompare(right,'tr'));
     if(ratesButton)ratesButton.disabled=!options.length;
     if(channelSelect.options.length===options.length+1&&options.every((name,index)=>channelSelect.options[index+1].value===name))return;

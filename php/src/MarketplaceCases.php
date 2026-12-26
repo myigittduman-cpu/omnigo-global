@@ -139,6 +139,10 @@ final class MarketplaceCases
         $base=[];
         if(!$reply&&$kind==='support'){
             $provider=Validation::choice($data['provider']??null,array_diff(array_keys(ReturnRequestList::PROVIDERS),['shopify']));
+            $name=ReturnRequestList::PROVIDERS[$provider];
+            if(!MarketplaceVisibility::visible($name)||!in_array($name,CustomerMarketplaces::activeNames($this->db,$this->company),true)){
+                Http::fail(403,'Bu pazaryeri mağazada etkin değil.');
+            }
             $ticket=Validation::text($data['ticket']??null,'Talep numarası',100);
             $ref=substr(hash('sha256',$provider.':'.$ticket),0,36);
             $base=compact('kind','ref','provider','ticket')+['orderNumber'=>Validation::text($data['orderNumber']??null,'Sipariş numarası',100,true),

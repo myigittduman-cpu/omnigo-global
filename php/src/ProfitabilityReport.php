@@ -23,7 +23,9 @@ final class ProfitabilityReport
         $pageSize=TablePageSize::resolve($filters['pageSize']??null,self::PAGE_SIZE);
         $active=ProfitabilitySchema::startedAt($this->db);
         $startedAt=$active===null?null:gmdate('c',$active);
-        $marketplaces=$this->marketplaces($company,$user);
+        $marketplaces=array_values(array_intersect(Repository::CHANNELS,OrderList::PROVIDERS,
+            CustomerMarketplaces::activeNames($this->db,$company)));
+        $marketplaces=array_values(array_filter($marketplaces,[MarketplaceVisibility::class,'visible']));
         $effectiveStart=$active===null?null:max($active,$start->getTimestamp());
         $meta=[...compact('from','to','channel','marketplaces','startedAt'),'pageSize'=>$pageSize,
             'limitedByActivation'=>$active!==null&&$active>$start->getTimestamp(),
@@ -73,11 +75,4 @@ final class ProfitabilityReport
         });
     }
 
-    private function marketplaces(int $company,array $user): array
-    {
-        $repository = new Repository($this->db);
-        $registered = $repository->records($company,'channels',$user);
-        $marketplaces=CustomerMarketplaces::reportingChannels($this->db,$company,$registered);
-        return array_values(array_intersect(Repository::CHANNELS,OrderList::PROVIDERS,array_column($marketplaces,'name')));
-    }
 }

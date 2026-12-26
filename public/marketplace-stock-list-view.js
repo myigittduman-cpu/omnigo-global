@@ -6,7 +6,7 @@ import {tableSizeControl} from './table-size.js';
 import {paginationButtons} from './pagination-controls.js';
 
 export function stockProviderOptions(providers,current){
- const choices=new Set([...(providers||[]),...(current?[current]:[])]);
+ const choices=new Set(providers??[]);
  return '<option value="">Tüm pazaryerleri</option>'+[...choices].map(name=>`<option value="${esc(name)}" ${name===current?'selected':''}>${esc(name)}</option>`).join('');
 }
 

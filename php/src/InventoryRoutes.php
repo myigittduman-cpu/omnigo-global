@@ -44,7 +44,10 @@ final class InventoryRoutes
                 if(!$operator)Security::admin($user);
                 $categories=new InventoryCategories($this->db);
                 if($match[1]==='categories'){
-                    if($method==='GET')Http::json(['items'=>$categories->list($company),'channels'=>($company===1||InventoryWorkflow::enabled($this->db,$company))?(new InventoryChannelTemplates($this->db))->channels($company):[]]);
+                    if($method==='GET'){
+                        $channels=($company===1||InventoryWorkflow::enabled($this->db,$company))?(new InventoryChannelTemplates($this->db))->visibleChannels($company):[];
+                        Http::json(['items'=>$categories->list($company,$channels),'channels'=>$channels]);
+                    }
                     if($method==='PUT')Http::json($categories->save($company,Http::body()));
                 }else{
                     if($method==='GET')Http::json(['items'=>$categories->list($company),'assignment'=>$categories->assignment($company,$_GET['productKey']??null)]);

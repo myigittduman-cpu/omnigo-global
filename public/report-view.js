@@ -27,7 +27,7 @@ export function analysisShell(state){
  const shopify=state.view==='shopify';
  if(shopify)f.channel='Shopify';
  const showMap=f.viewMode==='map'||(!f.viewMode&&!publicDemo&&!shopify);
- if(!marketplaceVisible(f.channel))f.channel='all';
+ if(!marketplaceVisible(f.channel)||(!shopify&&!state.data.channels.some(c=>c.name===f.channel)))f.channel='all';
  return i18nHtml`<section class="reporting" data-reporting="analytics"><form class="report-filter"><label>Başlangıç tarihi<input type="date" max="${today}" name="from" value="${f.from}" required></label><label>Bitiş tarihi<input type="date" max="${today}" name="to" value="${f.to}" required></label><label>Pazaryeri<select name="channel">${shopify?'':i18nHtml('<option value="all">Tüm pazaryerleri</option>')}${state.data.channels.map(c=>i18nHtml`<option ${f.channel===c.name?'selected':''} value="${esc(c.name)}">${esc(c.name)}</option>`).join('')}</select></label><button class="btn primary" type="submit">Filtrele</button></form>
  <div class="analysis-view-controls">
  <nav class="analysis-period" aria-label="Rapor dönemleri">${analysisPeriodButtons(f.period,today)}</nav>

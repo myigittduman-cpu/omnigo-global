@@ -35,10 +35,11 @@ final class FinanceDeductionsReport
 
         $repo = new Repository($this->db);
         $registered = $repo->records($company, 'channels', $user);
-        $marketplaces = array_values(array_unique(array_column(
+        $history = array_values(array_unique(array_column(
             MarketplaceVisibility::rows(CustomerMarketplaces::reportingChannels($this->db, $company, $registered), 'name'), 'name'
         )));
-        $selected = $channel === 'all' ? $marketplaces : array_values(array_intersect($marketplaces, [$channel]));
+        $marketplaces = array_values(array_intersect($history, CustomerMarketplaces::activeNames($this->db, $company, $registered)));
+        $selected = $channel === 'all' ? $history : array_values(array_intersect($marketplaces, [$channel]));
         $records = [];
         foreach ($repo->records($company, 'payments', $user) as $payment) {
             if (!in_array($payment['channel'] ?? null, $selected, true)) continue;
@@ -54,7 +55,7 @@ final class FinanceDeductionsReport
         $officialTotal = ($official['reconciled'] ?? true) && $officialItems
             ? array_sum(array_column($officialItems, 'amountCents'))
             : ($officialCoverage === 'complete' ? 0 : null);
-        $byChannel = array_fill_keys($selected, []);
+        $byChannel = array_fill_keys(array_intersect($selected, $marketplaces), []);
         $manualItems = [];
         foreach ($records as $record) {
             foreach ($record['lines'] as $line) {
@@ -64,7 +65,7 @@ final class FinanceDeductionsReport
                 $item['includedInSubtotal'] = $reason === null;
                 $item['subtotalExclusion'] = $reason;
                 $manualItems[] = $item;
-                $byChannel[$item['channel']][] = $item;
+                if (isset($byChannel[$item['channel']])) $byChannel[$item['channel']][] = $item;
             }
         }
         $items = [...$manualItems, ...$officialItems];

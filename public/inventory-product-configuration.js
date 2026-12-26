@@ -482,6 +482,9 @@ export async function mountInventoryProductConfiguration(panel,item,{company,cur
   if(settings)settings.onsubmit=async event=>{
    event.preventDefault();
    const data=new FormData(settings),providers=data.getAll('provider'),active=data.has('active');
+   // Preserve saved selections outside this form when updating the visible channels.
+   const visible=new Set(channels.map(channel=>channel.id));
+   for(const id of profile.providers)if(!visible.has(id))providers.push(id);
    if(await save(settings,()=>({section:'publicationSettings',providers,active}),'Platform seçimi kaydedildi.')){
     profile.providers=providers;profile.active=active;
     return true;

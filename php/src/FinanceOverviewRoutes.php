@@ -26,15 +26,16 @@ final class FinanceOverviewRoutes
         if ($path==='/api/finance/profitability/commission-rates') {
             Security::admin($user);
             $rates=new ProfitabilityCommissionRates($this->db);
-            if ($method==='GET') {
-                $company=$this->security->company($user,$_GET['company']??null);
-                Http::json(['rates'=>$rates->all($company)]);
-            }
-            if ($method==='POST') {
-                $data=Http::body(4096);
+            if (in_array($method,['GET','POST'],true)) {
+                $data=$method==='POST'?Http::body(4096):$_GET;
                 $company=$this->security->company($user,$data['company']??null);
-                $rates->save($company,$data);
-                Http::json(['rates'=>$rates->all($company)]);
+                $active=array_intersect(Repository::CHANNELS,OrderList::PROVIDERS,
+                    array_filter(CustomerMarketplaces::activeNames($this->db,$company),MarketplaceVisibility::visible(...)));
+                if($method==='POST'){
+                    if(!in_array($data['channel']??null,$active,true))Http::fail(403,'Bu pazaryeri mağazada etkin değil.');
+                    $rates->save($company,$data);
+                }
+                Http::json(['rates'=>array_values(array_filter($rates->all($company),static fn(array $rate):bool=>in_array($rate['channel'],$active,true)))]);
             }
             Http::fail(405,'İşlem desteklenmiyor.');
         }

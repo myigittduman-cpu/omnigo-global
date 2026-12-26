@@ -1,4 +1,4 @@
-import {orderStatusOptions} from './order-operations.js';
+import {orderStatusOptions,scopeOrderMarketplaces} from './order-operations.js';
 import {api} from './api.js';
 import {paintContent} from './content-paint.js';
 import {takeNavigationRead} from './navigation-prefetch.js';
@@ -26,6 +26,7 @@ export function bindManagementOrders(root,state){
  const model={status:'all',productMode:shipmentProductMode(token.company),query:'',provider:shopify?'shopify':'all',province:'all',page:0,pageSize:15,data:null};
  const snapshot=pageSnapshot(state,shopify?'shopify-managementOrders':'managementOrders',['query','status','provider','province','page','pageSize','data']);
  snapshot.restore(model);
+ scopeOrderMarketplaces(state,model);
  const reads=latestPageRead(model,current);
  root.innerHTML=managementOrdersShell(model);
  const form=root.querySelector('form'),body=root.querySelector('tbody');
@@ -39,7 +40,7 @@ export function bindManagementOrders(root,state){
  function paint(data){
   if(data?.orderStatuses)paintContent(form.elements.namedItem('status'),orderStatusOptions({...model,data}));
   const requestFilter=providerSelect.value;
-  if(!shopify&&paintContent(providerSelect,managementOrderProviderOptions(data))){
+  if(!shopify&&paintContent(providerSelect,managementOrderProviderOptions(data,undefined,model.marketplaces))){
    providerSelect.value=requestFilter||model.provider;
    if(!providerSelect.value)providerSelect.value='all';
   }
