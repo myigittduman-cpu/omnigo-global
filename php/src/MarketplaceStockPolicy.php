@@ -49,7 +49,7 @@ final class MarketplaceStockPolicy
     public static function activeOperator(Database $db,int $company,int $id):?array
     {
         if($id<1||$company<1)return null;
-        $actor=$db->one('SELECT id,role,company_id FROM users WHERE id=?',[$id]);
+        $actor=$db->one('SELECT id,role,company_id,name FROM users WHERE id=?',[$id]);
         if(!$actor||(int)$actor['id']!==$id||!(new Security($db,[]))->active($id))return null;
         return self::authorized($db,$company,$actor)?$actor:null;
     }

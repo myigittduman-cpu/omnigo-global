@@ -11,8 +11,10 @@ function verifySale(bool $expected,string $message):void{
 
 $fixture=new MarketplaceStockPilotFixture();$db=$fixture->db;
 MarketplaceStockSchema::installAccess($db);
+\Omnigo\OrderNotificationSchema::install($db);
 $db->run("UPDATE companies SET name='FIESTA ANKASTRE' WHERE id=2");
 $db->run('INSERT INTO marketplace_model_access(company_id,enabled) VALUES(2,1)');
+$db->run("UPDATE inventory_listings SET evidence=json_set(evidence,'$.identityVerified',json('true')) WHERE company_id=2 AND provider='Hepsiburada'");
 $key=tempnam(sys_get_temp_dir(),'listing-sale-test-');
 try{
     file_put_contents($key,random_bytes(32));
@@ -44,6 +46,10 @@ try{
         'Pazaryerinden onay alınmadan kapanış kaydedilmemeli.');
     $sale->advance($row,$plan);
     verifySale(count($writes)===1&&$plan['lines'][0]['state']==='succeeded','Pazaryerinden geri okuma satışı doğrular. İkinci gönderim yapılmaz.');
+    $event=$db->one("SELECT id FROM order_notifications WHERE company_id=2 AND event_type='operation' ORDER BY id DESC LIMIT 1");
+    verifySale((bool)$event,'Verified sale change must notify');
+    $notice=(new \Omnigo\OperationalNotifications($db))->summary(2,(int)$event['id']);
+    verifySale(str_contains($notice['message'],'İşlemi yapan: Yönetici')&&!str_contains($notice['message'],'qa@example.test'),'Original operator display name only');
     $readback=$db->one("SELECT after_value FROM audit WHERE company_id=2 AND action='catalog_readback:Hepsiburada'");
     verifySale($readback&&json_decode($readback['after_value'],true)['changes']['saleActive']===['before'=>true,'after'=>false],
         'Teyitli kapanış miktar kanıtından ayrı kaydedilir.');

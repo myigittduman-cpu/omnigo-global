@@ -103,13 +103,17 @@ final class MarketplaceChangeNotice
         };
         if($label=self::saleDescription($change)){
             $summary=$label;
+            if(($detail['audience']??null)==='admin'&&($change['saleReason']??null)==='manual'){
+                $name=ActivityNotification::clean($detail['actorName']??'');
+                if($name!=='')$summary.=' · İşlemi yapan: '.$name;
+            }
             $fields=array_diff($fields,['Satış durumu']);
         }
         if($fields&&!in_array($change['status'],['added','removed'],true))$summary.=' · '.implode(', ',$fields);
         return ActivityNotification::clean($change['provider']??'').' · '.ActivityNotification::clean($change['sku']??'').' · '.$summary;
     }
 
-    public function publish(int $company,int $auditId,array $entry,?string $listingKey=null,?string $previousAt=null):void
+    public function publish(int $company,int $auditId,array $entry,?string $listingKey=null,?string $previousAt=null,?string $operatorName=null):void
     {
         try{
             $provider=$entry['provider'];
@@ -157,6 +161,9 @@ final class MarketplaceChangeNotice
                 }
             }
             $summary=['events'=>[self::EVENT],'section'=>'inventory','audience'=>'admin','productTitle'=>$item['title'],'marketplaceChange'=>$change];
+            if(($change['saleReason']??null)==='manual'&&$operatorName!==null){
+                $summary['actorName']=ActivityNotification::clean($operatorName);
+            }
             $publish=function()use($sale,$company,$auditId,$code,$summary,$saleable,$evidence,$previousAt,$change){
                 if($saleable&&isset($evidence['restockKind'])){
                     (new InventoryChangeEvents($this->db))->confirmRestock($change,$evidence['restockKind'],strtotime($previousAt),$evidence['delayedRevision']??null);

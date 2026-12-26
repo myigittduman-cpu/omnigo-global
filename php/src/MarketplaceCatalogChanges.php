@@ -148,7 +148,7 @@ final class MarketplaceCatalogChanges
         (new MarketplaceChangeNotice($this->db))->publish($company,$this->db->insertId(),$entry,$old['listing_key']??null,$old['observed_at']??null);
     }
 
-    private function readback(int $company,string $provider,array $row,array $evidence,array $changes,string $status='changed',bool $operatorSent=false): void
+    private function readback(int $company,string $provider,array $row,array $evidence,array $changes,string $status='changed',bool $operatorSent=false,?string $operatorName=null): void
     {
         $listing=$row['remote_id'];
         if(!$changes||$listing===''||str_starts_with($listing,'order-sku:')
@@ -159,7 +159,7 @@ final class MarketplaceCatalogChanges
         if($operatorSent)$entry['operatorSent']=true;
         $this->db->run('INSERT INTO audit(company_id,action,after_value,created) VALUES(?,?,?,?)',
             [$company,'catalog_readback:'.$provider,json_encode($entry,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE),gmdate('c')]);
-        (new MarketplaceChangeNotice($this->db))->publish($company,$this->db->insertId(),$entry,$row['listing_key']??null);
+        (new MarketplaceChangeNotice($this->db))->publish($company,$this->db->insertId(),$entry,$row['listing_key']??null,operatorName:$operatorSent?$operatorName:null);
     }
 
     public function metadata(int $company,array $row,array $before,array $after): void
@@ -178,12 +178,12 @@ final class MarketplaceCatalogChanges
         }
     }
 
-    public function sale(int $company,array $row,array $evidence,bool $active,bool $operatorSent=false): void
+    public function sale(int $company,array $row,array $evidence,bool $active,bool $operatorSent=false,?string $operatorName=null): void
     {
         $before=isset($evidence['saleActive'])?(bool)$evidence['saleActive']:null;
         if($before===$active)return;
         try{
-            $this->readback($company,$row['provider'],$row,$evidence,['saleActive'=>['before'=>$before,'after'=>$active]],operatorSent:$operatorSent);
+            $this->readback($company,$row['provider'],$row,$evidence,['saleActive'=>['before'=>$before,'after'=>$active]],operatorSent:$operatorSent,operatorName:$operatorName);
         }catch(\Throwable){
             error_log('Could not record verified sale state.');
         }

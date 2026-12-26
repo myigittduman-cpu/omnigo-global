@@ -301,8 +301,10 @@ final class MarketplaceListingSale
                     }
                     $updated=$this->db->run('UPDATE inventory_listings SET evidence=?,observed_at=? WHERE company_id=? AND provider=? AND listing_key=? AND evidence=? AND observed_at=?',
                         [json_encode($evidence,JSON_THROW_ON_ERROR),$observed,$company,MarketplaceStockJob::CHANNELS[$provider],$sale['key'],$rowNow['evidence'],$rowNow['observed_at']]);
-                    if($updated->rowCount()===1&&$rowNow['provider']===MarketplaceStockJob::CHANNELS[$provider])
-                        (new MarketplaceCatalogChanges($this->db))->sale($company,$rowNow,$before,$requested,($sale['operatorSent']??false)===true||isset($sale['receipt']));
+                    if($updated->rowCount()===1&&$rowNow['provider']===MarketplaceStockJob::CHANNELS[$provider]){
+                        $sent=($sale['operatorSent']??false)===true||isset($sale['receipt']);
+                        (new MarketplaceCatalogChanges($this->db))->sale($company,$rowNow,$before,$requested,$sent,$sent?$actor['name']:null);
+                    }
                 }
                 $result('succeeded',$requested?'Satışa açık olduğu doğrulandı.':'Satışa kapalı olduğu doğrulandı.');return;
             }
