@@ -7,11 +7,25 @@ final class TrendyolReconciliation
 {
     public static function initialize(array &$state,int $now):void
     {
-        if(isset($state['auditFrom']))return;
+        if(isset($state['auditFrom'])){
+            // Recheck late changes before they age out of the order API. The existing
+            // replay lane updates only the reference, never stock or shipments.
+            if(isset($state['auditNext'])||isset($state['recentScan'])||isset($state['historyScan'])
+                ||($state['phase']??null)!=='ready'||empty($state['recentThrough'])
+                ||($state['auditCompletedMs']??0)>$now-86400000)return;
+            $from=max($state['auditFrom'],$now-85*86400000);
+            $end=min($state['recentThrough'],$now-900000);
+            if($from>=$end)return;
+            $state['auditNext']=$from;
+            $state['auditEnd']=$end;
+            return;
+        }
         $state['auditFrom']=max($state['coverageStart'],$now-89*86400000);
         if(!empty($state['ordersPublished'])){
             $state['auditNext']=$state['auditFrom'];
             $state['auditEnd']=$now;
+        }else{
+            $state['auditCompletedMs']=$now;
         }
     }
 

@@ -5,6 +5,20 @@ use Omnigo\{Database,DeliverySchema,ShipmentSchema,NotificationSchema,RecentOrde
 function check(bool $ok,string $message):void{if(!$ok)throw new RuntimeException($message);}
 check(TrendyolOrderMapper::status('ReadyToShip')===['pending','Sevk bekliyor'],'ReadyToShip sevkiyat öncesi durumdur.');
 check(TrendyolOrderMapper::status('UnDeliveredAndReturned')===['returned','İade edildi'],'Returned undelivered package');
+$clockMs=1800000000000;
+$ready=['phase'=>'ready','auditFrom'=>$clockMs-100*86400000,'recentThrough'=>$clockMs-60000,'auditOrders'=>['saved']];
+$scheduled=$ready;
+\Omnigo\TrendyolReconciliation::initialize($scheduled,$clockMs);
+check($scheduled['auditNext']===$clockMs-85*86400000&&$scheduled['auditEnd']===$clockMs-900000,'Bounded daily seller replay');
+$scheduled['auditCursor']='page2';
+$inFlight=$scheduled;
+\Omnigo\TrendyolReconciliation::initialize($scheduled,$clockMs+60000);
+check($inFlight===$scheduled&&$scheduled['auditOrders']===['saved'],'Keep pending reference and cursor');
+foreach([['auditCompletedMs'=>$clockMs-86399000],['recentScan'=>['cursor'=>'p']],['historyScan'=>['cursor'=>'p']]] as $busy){
+    $blocked=$ready+$busy;
+    \Omnigo\TrendyolReconciliation::initialize($blocked,$clockMs);
+    check(!isset($blocked['auditNext']),'Do not restart early or interrupt live pagination');
+}
 function failure(callable $fn,int $code):void{try{$fn();throw new RuntimeException('Hata bekleniyordu.');}catch(SyncFailure $e){check($e->httpStatus===$code,'Kaynak hata kodu');}}
 function fixture(string $status='Created',string $package='package1',int $offset=0):array{
  $address=['fullName'=>'Örnek Alıcı','phone'=>'05000000000','fullAddress'=>'Örnek Sokak No 1','city'=>'Ankara','district'=>'Çankaya'];

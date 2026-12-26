@@ -69,7 +69,11 @@ final class TrendyolSyncAdapter implements ScheduledReadAdapter,TransientRetryRe
             TrendyolReconciliation::observe($state,$page['items']);
             if($page['complete']){
                 unset($state['auditCursor']);
-                if($to===$state['auditEnd'])unset($state['auditNext'],$state['auditEnd']);
+                if($to===$state['auditEnd']){
+                    unset($state['auditNext'],$state['auditEnd']);
+                    $state['auditCompletedMs']=time()*1000;
+                    TrendyolReconciliation::publish($state);
+                }
                 else $state['auditNext']=$to+1;
             }else $state['auditCursor']=$page['cursor'];
             unset($state['auditRetryAt'],$state['auditAttempts']);
