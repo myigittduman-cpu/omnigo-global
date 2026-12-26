@@ -2,11 +2,28 @@
 declare(strict_types=1);
 require dirname(__DIR__).'/bootstrap.php';
 use Omnigo\{HepsiburadaReadClient,HepsiburadaCredentials,HepsiburadaEnvironment,SyncFailure};
+use Omnigo\HepsiburadaReconciliationSource;
 function check(bool $value,string $message):void{if(!$value)throw new RuntimeException($message);}
 function rejected(callable $call,int $expected):void{try{$call();}catch(SyncFailure $error){check($error->httpStatus===$expected,'Hata kodu');return;}throw new RuntimeException('Hata bekleniyordu.');}
 $credentials=HepsiburadaCredentials::fromArray(['merchantId'=>'12345678-1234-1234-1234-123456789012','username'=>'test','serviceKey'=>'synthetic-secret','userAgent'=>'synthetic_dev']);
 $calls=[];$response=['status'=>200,'body'=>'{"items":null,"totalCount":0}'];
 $client=new HepsiburadaReadClient(function($url,$headers)use(&$calls,&$response){$calls[]=$url;return $response;});
+$pending=['reconciliationSource'=>['pending'=>[101=>true,202=>true]]];
+$requests=[];
+$retryClient=new HepsiburadaReadClient(function($url)use(&$requests){
+    $requests[]=basename($url);
+    return ['status'=>count($requests)===1?404:429,'retryAfter'=>120,'body'=>'{}'];
+});
+$retry=function()use(&$pending,$retryClient,$credentials){
+    HepsiburadaReconciliationSource::backfill($pending,$retryClient,$credentials,time()+60,3);
+};
+$retry();
+check($requests===['101']&&array_keys($pending['reconciliationSource']['pending'])===[202,101],'Keep missing order behind other pending records');
+$retry();
+check($requests===['101'],'Respect retry delay');
+$pending['reconciliationSource']['nextAttemptAt']=time()-1;
+$retry();
+check($requests===['101','202']&&count($pending['reconciliationSource']['pending'])===2&&!HepsiburadaReconciliationSource::ready($pending),'Unresolved records block verification, not the queue');
 check($client->openOrders($credentials,time()+10)['items']===[],'Açıkça boş yanıt sıfır kalemdir.');
 foreach(['open','packages','cancelled','shipped','delivered','undelivered'] as $feed){$client->page($credentials,$feed,10,time()+10);$url=end($calls);check(str_starts_with($url,'https://oms-external.hepsiburada.com/'),'Yalnız canlı OMS');check(str_ends_with($url,'offset=10&limit=10'),'Paket API sınırı korunur');}
 $response=['status'=>200,'body'=>json_encode(array_fill(0,10,['orderNumber'=>'123']))];

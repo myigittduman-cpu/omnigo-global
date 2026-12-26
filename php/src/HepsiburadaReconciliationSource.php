@@ -39,6 +39,13 @@ final class HepsiburadaReconciliationSource
                 self::capture($state,HepsiburadaPackageShipping::map($reader->order($credentials,$number,$deadline-15),$reader,$credentials,$deadline-15,$state));
                 unset($source['error'],$source['nextAttemptAt']);
             }catch(\Throwable $error){
+                // Keep unresolved orders pending without blocking every later order.
+                // Respect the provider cooldown before reading the next record.
+                if(isset($source['pending'][$number])){
+                    $pending=$source['pending'][$number];
+                    unset($source['pending'][$number]);
+                    $source['pending'][$number]=$pending;
+                }
                 $source['error']=['at'=>gmdate('c'),'code'=>$error instanceof SyncFailure?$error->httpStatus:500];
                 $source['nextAttemptAt']=time()+max(60,$error instanceof SyncFailure?$error->retryAfter:60);
                 break;
