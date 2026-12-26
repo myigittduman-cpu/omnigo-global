@@ -1,8 +1,9 @@
 import {stockCodeGroups,stockCodeQuantity} from './stock-code-groups.js';
 
 // VİZYONA's permanent workspace ID; menu labels and marketplace names are not identifiers.
-const skuQuantityCompanyId=1;
-export const shipmentProductMode=companyId=>Number(companyId)===skuQuantityCompanyId?'skuQuantity':'fullName';
+const vizyonaCompanyId=1;
+export const isVizyonaShipmentStore=companyId=>Number(companyId)===vizyonaCompanyId;
+export const shipmentProductMode=companyId=>isVizyonaShipmentStore(companyId)?'skuQuantity':'fullName';
 
 export const shipmentProductNames=items=>[...new Set(items.map(item=>String(item.productName??item.title??'').trim()).filter(Boolean))];
 

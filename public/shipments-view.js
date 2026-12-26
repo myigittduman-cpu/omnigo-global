@@ -47,7 +47,7 @@ export function shipmentProviderFilter(model){
 export function shipmentMonthFilter(model){
  return i18nHtml`<label class="shipment-city-filter shipment-month-filter" for="shipment-month-filter"><span>Ay</span><select id="shipment-month-filter" data-shipment-month-filter aria-label="Ay" required>${shipmentMonthGroups().map(group=>i18nHtml`<optgroup label="${group.year}">${group.months.map(month=>i18nHtml`<option value="${month.value}" ${month.value===model.month?'selected':''} ${month.disabled?'disabled':''}>${esc(month.label)}</option>`).join('')}</optgroup>`).join('')}</select></label>`;
 }
-export function shipmentRow(row,selected=false,canConfirm=false,operationsOpen=false,editMode=false,readOnly=false,layout=shipmentTableLayout,invoiceItems=[row],showCancellations=true,canInvoice=false,canShare=false,invoiceRights,productMode='skuQuantity'){
+export function shipmentRow(row,selected=false,canConfirm=false,operationsOpen=false,editMode=false,readOnly=false,layout=shipmentTableLayout,invoiceItems=[row],showCancellations=true,canInvoice=false,canShare=false,invoiceRights,productMode='skuQuantity',canPrintLabel=true){
  const rowReadOnly=readOnly||(!showCancellations&&row.customerReadOnly);
  const status=row.marketplaceReturn?.returnedQuantity>0?'cancelled':shipmentRowStatus(row);
  const invoiced=invoiceItems.every(item=>item.invoiceWorkDone===true);
@@ -66,7 +66,7 @@ export function shipmentRow(row,selected=false,canConfirm=false,operationsOpen=f
  const documentAction=!editMode&&invoiceRights?.canDocuments&&invoiceRecord
   ?i18nHtml`<button type="button" class="btn shipment-tax-invoice-action" data-shipment-document="invoice" data-shipment-document-row="${Number(invoiceRecord.id)}">${workspaceIcon('reports')}${hasInvoice?i18nT('Fatura aç'):i18nT('Fatura yükle')}</button>`:'';
  if(layout==='invoice'){
-  const slip=canShare&&!editMode&&!row.draft&&!rowReadOnly?i18nHtml`<div class="shipment-cargo-slip"><button type="button" class="btn" data-cargo-slip="${Number(row.id)}">${workspaceIcon('print')}Yazdır</button><button type="button" class="btn" data-cargo-label="${Number(row.id)}">Etiket</button></div>`:'';
+  const slip=canShare&&!editMode&&!row.draft&&!rowReadOnly?i18nHtml`<div class="shipment-cargo-slip"><button type="button" class="btn" data-cargo-slip="${Number(row.id)}">${workspaceIcon('print')}Yazdır</button>${canPrintLabel?i18nHtml`<button type="button" class="btn" data-cargo-label="${Number(row.id)}">Etiket</button>`:''}</div>`:'';
   const actions=slip?i18nHtml`${invoiceStatus?i18nHtml`<div class="shipment-cargo-invoice-state">${invoiceStatus}</div>`:''}
    <div class="shipment-cargo-actions">${invoiceMark(invoiceButton)}${slip}</div>`:invoiceAction;
   return i18nHtml`<tr data-shipment-row="${Number(row.id)}" class="${classes}">${invoiceShipmentCells(row,editActions,invoiceItems,actions,documentAction,productMode)}</tr>`;
@@ -110,7 +110,7 @@ export function shipmentTable(model,layout=model.layout??shipmentTableLayout){
  const displayGroups=sourceGroups&&!model.editMode?sourceGroups.map(ids=>ids.map(id=>byId.get(id)).filter(Boolean)).filter(group=>group.length):items.map(row=>[row]);
  const rows=displayGroups.map(group=>{
   const row=group[0];
-  return shipmentRow(row,model.selectedIds?.has(row.id),model.canConfirm,false,model.editMode,model.readOnly,layout,group,model.canSetCancellation??model.showCancellations,model.canInvoice,Boolean(sourceGroups)&&model.canShare,model.documentPermissions?.invoice,model.productMode??'fullName')+(!model.readOnly&&model.editor?.id===row.id?editor():'');
+  return shipmentRow(row,model.selectedIds?.has(row.id),model.canConfirm,false,model.editMode,model.readOnly,layout,group,model.canSetCancellation??model.showCancellations,model.canInvoice,Boolean(sourceGroups)&&model.canShare,model.documentPermissions?.invoice,model.productMode??'fullName',model.canPrintLabel)+(!model.readOnly&&model.editor?.id===row.id?editor():'');
  }).join('');
  const shown=sourceGroups?.length??items.length;
  const empty=i18nHtml`<tr><td colspan="${headers.length}" class="shipment-empty-cell">${model.loading||model.busy?loadingState('Kayıtlar yükleniyor…',{compact:true}):i18nHtml`<div class="shipment-empty"><strong>${model.error?i18nT('Liste yüklenemedi'):filtered?i18nT('Arama ve filtrelerle eşleşen kayıt bulunamadı.'):i18nT('Bu ay için henüz kayıt yok.')}</strong><span>${model.error?i18nT('Yenile düğmesiyle tekrar deneyebilirsiniz.'):filtered?i18nT('Aramayı veya filtrelerinizi değiştirebilirsiniz.'):i18nT('Paylaşacağınız sevkiyat bilgileri burada listelenecek.')}</span></div>`}</td></tr>`;

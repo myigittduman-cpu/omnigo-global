@@ -1,4 +1,5 @@
 import {customerCan} from './customer-access.js';
+import {isVizyonaShipmentStore} from './shipment-product-policy.js';
 import {shipmentDocumentPages} from './shipment-document-pages.js';
 
 export function shipmentDocumentCapabilities(state,page){
@@ -8,6 +9,8 @@ export function shipmentDocumentCapabilities(state,page){
  return {canDocuments,canUpload,canReplaceDocuments:canUpload&&(!Object.hasOwn(grants||{},'replaceDocuments')||can('replaceDocuments')),
   canDeleteDocuments:canDocuments&&can('deleteDocuments')};
 }
+export const canPrintShipmentLabel=state=>!isVizyonaShipmentStore(state.company)&&customerCan(state,'shipments','export');
+
 export function shipmentCapabilities(state){
  const grants=state.data?.workspaceAccess?.grants?.shipments;
  const can=action=>customerCan(state,'shipments',action);
@@ -16,7 +19,7 @@ export function shipmentCapabilities(state){
  const canUpload=can('upload'),canReplaceDocuments=canUpload&&(!Object.hasOwn(grants||{},'replaceDocuments')||can('replaceDocuments'));
  const canDeleteDocuments=can('documents')&&can('deleteDocuments');
  const documentPermissions=Object.fromEntries(Object.entries(shipmentDocumentPages).map(([page,{kind}])=>[kind,shipmentDocumentCapabilities(state,page)]));
- return {canSelect,canBulkStatus,readOnly:!canSelect&&!canBulkStatus&&!['create','edit','delete','status','invoice','documents','upload','export'].some(can),canCreate:can('create'),canEdit:can('edit'),canDelete:can('delete'),canConfirm:can('status'),canInvoice:can('invoice'),canDocuments:can('documents'),canUpload,canReplaceDocuments,canDeleteDocuments,canShare:can('export'),documentPermissions};
+ return {canSelect,canBulkStatus,readOnly:!canSelect&&!canBulkStatus&&!['create','edit','delete','status','invoice','documents','upload','export'].some(can),canCreate:can('create'),canEdit:can('edit'),canDelete:can('delete'),canConfirm:can('status'),canInvoice:can('invoice'),canDocuments:can('documents'),canUpload,canReplaceDocuments,canDeleteDocuments,canShare:can('export'),canPrintLabel:canPrintShipmentLabel(state),documentPermissions};
 }
 /** Removes only unavailable controls; table columns, layout and copy/filter controls are retained. */
 export function applyShipmentCapabilities(root,model){
@@ -26,6 +29,7 @@ export function applyShipmentCapabilities(root,model){
   [model.canConfirm,'.shipment-status-editor'],[model.canBulkStatus,'[data-shipment-bulk-status]'],
   [model.canInvoice,'[data-shipment-check="invoiced"]'],
   [model.canDocuments,'[data-shipment-document]:not(.shipment-tax-invoice-action)'],[model.canShare,'[data-shipment-export],[data-shipment-share],[data-shipment-print],[data-cargo-slip],[data-cargo-label]'],
+  [model.canPrintLabel,'[data-cargo-label]'],
   [model.canSelect,'[data-shipment-select],[data-shipment-select-all]']
  ];
  for(const [allowed,selector] of rules)if(allowed===false)root.querySelectorAll(selector).forEach(el=>el.remove());

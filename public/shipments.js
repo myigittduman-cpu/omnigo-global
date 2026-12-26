@@ -157,7 +157,8 @@ export function bindShipments(app,state){
    return;
   }
   if(button.hasAttribute('data-cargo-slip')||button.hasAttribute('data-cargo-label')){
-   const allowed=()=>current()&&shipmentCapabilities(state).canShare;
+   const action=button.hasAttribute('data-cargo-label')?'canPrintLabel':'canShare';
+   const allowed=()=>current()&&shipmentCapabilities(state)[action];
    if(!allowed()||model.editMode||model.layout!=='invoice')return;
    const id=Number(button.dataset.cargoSlip??button.dataset.cargoLabel);
    const ids=model.data?.invoiceGroups?.find(group=>group[0]===id);
@@ -279,7 +280,7 @@ export function bindShipments(app,state){
    if(!current()||request!==generation)return;
    const reopenMenu=element.querySelector('[data-shipment-operations][open]')?operations.capture():null;
    Object.assign(row,result);
-   element.outerHTML=shipmentRow(row,model.selectedIds.has(row.id),model.canConfirm,false,model.editMode,model.readOnly,model.layout,[row],model.canSetCancellation,model.canInvoice,model.canShare,model.documentPermissions?.invoice,model.productMode);
+   element.outerHTML=shipmentRow(row,model.selectedIds.has(row.id),model.canConfirm,false,model.editMode,model.readOnly,model.layout,[row],model.canSetCancellation,model.canInvoice,model.canShare,model.documentPermissions?.invoice,model.productMode,model.canPrintLabel);
    if(model.data.undo?.id===id)model.data.undo.version=row.version;
    applyShipmentCapabilities(root,model);fitColumns();
    operations.restore(reopenMenu);

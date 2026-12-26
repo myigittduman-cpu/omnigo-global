@@ -3,6 +3,7 @@ import {customerCan} from './customer-access.js';
 import {usesStoreOverview,usesVizyonaInventory} from './customer-workspace-standard.js';
 import {inventoryCapabilities} from './inventory-capabilities.js';
 import {shipmentLayoutFor} from './shipment-layout.js';
+import {canPrintShipmentLabel} from './shipment-permissions.js';
 import {t} from './i18n.js';
 
 const admin=s=>s.user.role==='admin';
@@ -18,7 +19,7 @@ export const features=[
  ['order-expense',home('financeProfitability')+',[data-expense]','dialog.finance-entry[open] input[name=document]',admin],
  ['deduction-list','[data-deduction-list]>summary','[data-deduction-list][open]>p'],
  ['invoice-match','[data-link-invoice]','dialog.finance-entry[open] input[name=order]',admin],
- ['shipping-label',home('shipments')+',[data-cargo-label]','dialog[open] [data-label-print]',s=>shipmentLayoutFor(s.user.preferences?.preferences,s.company)==='invoice'&&(admin(s)||customerCan(s,'shipments','export'))],
+ ['shipping-label',home('shipments')+',[data-cargo-label]','dialog[open] [data-label-print]',s=>shipmentLayoutFor(s.user.preferences?.preferences,s.company)==='invoice'&&canPrintShipmentLabel(s)],
  ['order-status',home('orders'),'[data-order-filters] select[name=status]:has(option:not([value=all]))'],
  ['question-deadline',home('inbox'),'.inbox-reply-deadline omnigo-deadline[data-end],.inbox-question-table thead,.inbox-empty'],
  ['payment-calendar',home('payments'),'.payment-calendar-panel [data-payment-day]'],
