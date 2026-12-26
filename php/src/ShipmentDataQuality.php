@@ -20,12 +20,30 @@ final class ShipmentDataQuality
             foreach(self::links($payload) as $external)$groups[$row['provider']][$external]=true;
         }
         foreach($groups as $provider=>$keys)foreach(array_chunk(array_keys($keys),200) as $batch){
-            $rows=$this->db->all('SELECT external_id,payload FROM delivery_orders WHERE company_id=? AND provider=? AND external_id IN ('.implode(',',array_fill(0,count($batch),'?')).')',[$company,$provider,...$batch]);
+            $rows=$this->db->all('SELECT id,external_id,payload FROM delivery_orders WHERE company_id=? AND provider=? AND external_id IN ('.implode(',',array_fill(0,count($batch),'?')).')',[$company,$provider,...$batch]);
+            $documents=[];
             foreach($rows as $row){
                 $p=$this->cipher->open($company,'order:'.$provider.':'.$row['external_id'],$row['payload']);
                 if(!empty($p['details']['superseded']))continue;
+                if($company===self::VIZYONA_COMPANY_ID&&$forExport&&$includeShippingLabels){
+                    unset($p['deliveryCode']);
+                    $key=DeliveryDispatchScope::documentKey($p);
+                    $documents[$key][(int)$row['id']]=$row['external_id'];
+                }
                 $sources[$provider][$row['external_id']]=$p;
                 $codes[$provider][$row['external_id']]=ShipmentProductCode::index($p);
+            }
+            // Only reuse a code already issued for this exact document and source order.
+            if($documents){
+                $marks=implode(',',array_fill(0,count($documents),'?'));
+                $tracking=$this->db->all('SELECT document_key,code,order_ids FROM '.DeliveryTrackingSchema::TABLE.
+                    ' WHERE company_id=? AND document_key IN ('.$marks.')',[$company,...array_keys($documents)]);
+                foreach($tracking as $record){
+                    $members=$documents[$record['document_key']];
+                    foreach(json_decode($record['order_ids'],true,16,JSON_THROW_ON_ERROR) as $id){
+                        if(isset($members[$id]))$sources[$provider][$members[$id]]['deliveryCode']=$record['code'];
+                    }
+                }
             }
         }
         $productLines=[];$priceLinks=[];$pendingInvoices=[];$exportLines=[];

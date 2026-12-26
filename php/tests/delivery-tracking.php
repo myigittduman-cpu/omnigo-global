@@ -23,10 +23,20 @@ $firstRow=$db->one('SELECT * FROM delivery_orders WHERE company_id=?',[$first]);
 $secondRow=$db->one('SELECT * FROM delivery_orders WHERE company_id=?',[$second]);
 $document=DeliveryPlan::documentOrder($orders->operational($firstRow,true));
 $otherDocument=DeliveryPlan::documentOrder($orders->operational($secondRow,true));
+$labelCode=static function()use($first,$source,$db,$cipher){
+    $key=Omnigo\DeliveryFulfillment::key($source,$source['details']['products'][0]);
+    $items=(new Omnigo\ShipmentDataQuality($db,$cipher))->enrich($first,
+        [['id'=>1,'provider'=>$source['provider'],'quantity'=>1]],
+        [[['id'=>1,'provider'=>$source['provider'],'source_key'=>$key],['sourceDeliveryId'=>$source['externalId']]]],
+        forExport:true,includeShippingLabels:true);
+    return $items[0]['deliveryCode']??null;
+};
+check($labelCode()===null&&!(int)$db->one('SELECT COUNT(*) n FROM delivery_tracking_codes')['n'],'Preview cannot allocate a tracking number');
 $candidates=['00123456','00123456','98123456'];
 $codes=new DeliveryTrackingCodes($db,function()use(&$candidates){return array_shift($candidates);});
 $firstCode=$codes->attach($first,[$document])[0]['deliveryCode'];
 $secondCode=$codes->attach($second,[$otherDocument])[0]['deliveryCode'];
+check($labelCode()===$firstCode,'Only the matching store and source document can supply the tracking number');
 check($firstCode==='00123456'&&$secondCode==='98123456','Baştaki sıfır korunur; başka mağazadaki kod çakışması yeniden üretilir.');
 check($codes->attach($first,[$document])[0]['deliveryCode']===$firstCode,'Yeniden baskı aynı kodu kullanır.');
 rejects(fn()=>(new DeliveryTrackingCodes($db,fn()=>$firstCode))->attach($first,[[...$document,'orderNumber'=>'ANOTHER-ORDER']]),503);
