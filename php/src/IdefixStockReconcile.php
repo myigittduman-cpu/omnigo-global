@@ -34,7 +34,7 @@ final class IdefixStockReconcile
             if($actor)break;
         }
         $attempts=0;
-        $submitted=MarketplaceStockSchema::hasSubmissionTiming($db)?'submitted_at':'NULL AS submitted_at';
+        $submitted=MarketplaceStockSchema::hasSubmissionTiming($db)?'submitted_at':'created,updated';
         foreach(array_chunk(array_keys($groups),100) as $cards){
             $sources=InventoryStockCard::sourceKeys($profile,$cards);
             if(!$sources){$counts['review']+=count($cards);continue;}
@@ -90,8 +90,16 @@ final class IdefixStockReconcile
     private static function confirmed(array $job,array $plan):bool
     {
         if($job['state']!=='succeeded'||$job['product_key']!==$plan['productKey']
-            ||(int)$job['quantity']!==$plan['quantity']||(int)$job['submitted_at']<1
-            ||(int)$job['submitted_at']>time()||!is_string($job['receipt_id']))return false;
+            ||(int)$job['quantity']!==$plan['quantity']||!is_string($job['receipt_id']))return false;
+        if(array_key_exists('submitted_at',$job)){
+            if((int)$job['submitted_at']<1||(int)$job['submitted_at']>time())return false;
+        }else{
+            // Legacy workers clear the temporary timestamp on success. Only a posted batch
+            // has a receipt, and success on that path requires a matching readback.
+            $created=strtotime($job['created']);
+            $finished=strtotime($job['updated']);
+            if(!$created||!$finished||$finished<$created||$finished>time())return false;
+        }
         try{
             [, $quantity]=StockGatewayReceipt::split($job['receipt_id']);
             return $quantity===$plan['quantity'];

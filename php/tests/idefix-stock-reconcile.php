@@ -78,6 +78,15 @@ $db->run('UPDATE marketplace_stock_requests SET submitted_at=?,receipt_id=?',[$n
 $confirmed=$run();
 check55($confirmed['state']==='verified'&&$confirmed['verified']===1&&$gateway->posts===1,'Confirmed without repeat');
 check55(count($db->all('SELECT * FROM marketplace_stock_requests'))===1,'No other channel');
+// This isolated SQLite fixture also covers workers without a submission column.
+$db->run('ALTER TABLE marketplace_stock_requests DROP COLUMN submitted_at');
+check55($run()['verified']===1,'Legacy successful readback with a matching batch receipt');
+foreach([null,'invalid',$testReceipt(4)] as $receipt){
+    $db->run('UPDATE marketplace_stock_requests SET receipt_id=?',[$receipt]);
+    check55($run()['verified']===0,'Legacy alignment without valid batch evidence');
+}
+$db->run('UPDATE marketplace_stock_requests SET receipt_id=?',[$testReceipt(5)]);
+check55($gateway->posts===1,'Reporting must not submit stock');
 for($i=0;$i<7;$i++){
     $peer=$fixture->addListing('n11','peer-'.$i,'SKU-'.$i);
     $fixture->addListing('idefix','target-'.$i,'SKU-'.$i,$peer['productKey']);
