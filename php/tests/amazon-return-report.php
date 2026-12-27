@@ -43,6 +43,20 @@ $item=$ready['requests']['items'][0];
 requireValue($item['kind']==='return'&&$item['quantity']===2&&$item['skus']===['SKU-1'],'İade satırı doğru işlenmeli.');
 requireValue(isset($ready['lastCompletedAt'])&&!isset($ready['returnScan'])&&!str_contains(json_encode($ready,JSON_UNESCAPED_UNICODE),'Özel Veri'),'Özel sütun kaydedilmemeli.');
 requireValue(AmazonReturnReport::parse($template)===[],'Başlıklı boş rapor sıfır kayıt olarak doğrulanmalı.');
+$legacy=$template."100-1234567-1234567\t05-Dec-2026\tAuthorized\tRMA-1\t123\tÜRÜN-ŞĞİ\t2\tÖzel Veri\n";
+$encoded=mb_convert_encoding($legacy,'Windows-1254','UTF-8');
+$recovered=(new AmazonReturnReport(new DirectMarketplaceReadClient($transport),fn()=>$encoded))->step($config,$state,time()+15);
+$result=$recovered['requests']['items'][0];
+requireValue($result['createdAt']==='2026-12-05T00:00:00+03:00'&&$result['skus']===['ÜRÜN-ŞĞİ']
+    &&$result['id']===$item['id']&&!isset($recovered['returnScan'])&&isset($recovered['lastCompletedAt']),
+    'Bekleyen belge yeni rapor alınmadan doğru tarih ve Türkçe karakterlerle tamamlanmalı.');
+requireValue(AmazonReturnReport::parse($legacy)===[$result],'Aynı kayıt iki kodlamada da eşit olmalı.');
+foreach([str_replace('05-Dec','31-Feb',$legacy),"\xef\xbb\xbf".$encoded,$legacy."\0"] as $invalid){
+    try{
+        AmazonReturnReport::parse($invalid);
+        throw new RuntimeException('Bozuk rapor kabul edildi.');
+    }catch(SyncFailure $failure){requireValue($failure->httpStatus===502,'Bozuk rapor yeniden denenmeli.');}
+}
 try{
     AmazonReturnReport::parse("bilinmeyen\tbelge\n");
     throw new RuntimeException('Geçersiz rapor doğrulanmış sayıldı.');

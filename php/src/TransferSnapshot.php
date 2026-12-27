@@ -80,6 +80,7 @@ final class TransferSnapshot
         $rows = $db->all($query, [$now - 120, $now]);
         $finance = new MarketplaceServiceHealth($db);
         $emptyPeriods = [];
+        $jobServices = self::jobServices();
         foreach ($rows as $index=>$row) {
             $id = (int)$row['company_id'];
             if ($index === self::JOB_LIMIT || !isset($stores[$id])) { $complete = false; break; }
@@ -90,16 +91,53 @@ final class TransferSnapshot
                 && $row['state'] === 'pending' && (int)$row['attempts'] === 0
                 && $row['error'] === PazaramaFinanceFailure::NO_CONTENT && (int)$row['next_run'] >= $now - 120
                 && ($emptyPeriods[$id] ??= $finance->emptyPazaramaPeriod($id))) continue;
-            $key = self::jobProvider($name);
+            $key = $jobServices[$name]['provider'] ?? self::jobProvider($name);
             $mer2 = $key === 'pazarama' && self::mer2($row['error']);
             if ($mer2 && isset($stores[$id]['channels'][$key])) $stores[$id]['channels'][$key]['mer2'] = true;
             if (count($stores[$id]['queueErrors']) >= 160) { $complete = false; continue; }
             $stores[$id]['queueErrors'][] = [
-                ...($name==='idefix Sorular'?['service'=>'questions']:[]),
-                'provider'=>$key,'state'=>self::status($row['state']),'attempts'=>(int)$row['attempts'],'mer2'=>$mer2,
+                ...($jobServices[$name] ?? ['provider'=>$key]),
+                'state'=>self::status($row['state']),'attempts'=>(int)$row['attempts'],'mer2'=>$mer2,
             ];
         }
         return ['capturedAt'=>gmdate('c',$now),'complete'=>$complete,'stores'=>$stores];
+    }
+
+    /** Only exact job names may share an alert with the matching service. */
+    private static function jobServices(): array
+    {
+        $jobs = [];
+        foreach (MarketplaceCatalog::IMPORT_LABELS as $provider=>$name) {
+            $jobs[$name] = ['provider'=>$provider, 'service'=>'orders'];
+            $questions = match ($provider) {
+                'hepsiburada'=>HepsiburadaQuestionClient::JOB,
+                'pttavm'=>PttavmQuestionClient::JOB,
+                'trendyol'=>TrendyolQuestionClient::JOB,
+                'koctas'=>KoctasQuestionAdapter::JOB,
+                default=>$name.' Sorular',
+            };
+            $jobs[$questions] = ['provider'=>$provider, 'service'=>'questions'];
+        }
+        $jobs[TrendyolClaimAdapter::JOB] = ['provider'=>'trendyol', 'service'=>'requests'];
+        $jobs[TrendyolPaymentOrderSync::JOB] = ['provider'=>'trendyol', 'service'=>'payouts'];
+        foreach ([UpcomingPayoutAdapter::JOBS, MarketplaceFinanceRead::JOBS] as $payouts) {
+            foreach ($payouts as $provider=>$name) {
+                $jobs[$name] = ['provider'=>$provider, 'service'=>'payouts'];
+            }
+        }
+        foreach (DirectMarketplaceTransfers::LABELS as $provider=>$_) {
+            foreach (DirectMarketplaceTransfers::allJobs($provider) as $type=>$name) {
+                $service = match ($type) {
+                    'orders'=>'orders', 'stock'=>'catalog',
+                    'requests','amazonReturns','amazonFbaReturns'=>'requests',
+                    'productQuestions','orderQuestions'=>'questions',
+                    'finance'=>'payouts',
+                    default=>null,
+                };
+                if ($service !== null) $jobs[$name] = compact('provider','service');
+            }
+        }
+        return $jobs;
     }
 
     private static function jobProvider(string $name): string

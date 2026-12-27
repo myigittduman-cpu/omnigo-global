@@ -12,6 +12,7 @@ final class InventoryAlerts
         (new InventoryTotalMonitor($this->db))->refresh($company);
         return $this->db->transaction(function()use($company){
             $rows=$this->db->all("SELECT * FROM inventory_alerts WHERE company_id=? AND state='pending' ORDER BY created LIMIT 30".$this->db->lock(),[$company]);$count=0;
+            $muted=$rows&&StockNotificationScope::muted($this->db,$company);
             foreach($rows as $row){
                 $product=$this->db->one('SELECT title,sku,quantity FROM inventory_products WHERE company_id=? AND product_key=?',[$company,$row['product_key']]);
                 if(!$product||(new InventoryVisibility($this->db))->removed($company,$row['product_key'])){$this->finish($company,$row['event_key'],'suppressed');continue;}
@@ -25,6 +26,7 @@ final class InventoryAlerts
                 $detail=['events'=>[$restocked?'inventory_restocked':'inventory_low'],'section'=>'inventory','stockMode'=>$mode,'productTitle'=>$product['title'],'sku'=>$product['sku'],'quantity'=>$total,'productKey'=>$row['product_key'],'audience'=>'admin'];
                 $this->db->run('INSERT INTO audit(user_id,company_id,action,record_id,after_value,created) VALUES(NULL,?,?,?,?,?)',[$company,'inventory.alert',0,'null',gmdate('c')]);$id=$this->db->insertId();
                 $this->db->run('UPDATE audit SET after_value=? WHERE id=?',[$this->cipher->seal($company,'operation-mail:'.$id,$detail),$id]);
+                if($muted){$this->finish($company,$row['event_key'],'suppressed');continue;}
                 (new OperationalNotifications($this->db))->publish($company,'operation',$id,'portal',$detail);
                 $this->finish($company,$row['event_key'],'sent');$count++;
             }

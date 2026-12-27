@@ -17,7 +17,7 @@ final class DesktopClientNotifications
         $rows=$this->db->all("SELECT n.*,c.name AS company FROM order_notifications n JOIN companies c ON c.id=n.company_id WHERE n.company_id=? AND ($extra OR (n.event_type='operation' AND n.payload LIKE ?) OR (n.event_type='resolved' AND n.order_key LIKE ?)) AND n.id>? AND n.id<=? ORDER BY n.id LIMIT 101",[(int)$user['company_id'],'%"audience":"client"%','support:'.(int)$user['id'].':%',$after,$latest]);
         $more=count($rows)>100;$rows=array_slice($rows,0,100);$items=[];
         foreach($rows as $row){
-            try{if(!$policy->permits($row))continue;}catch(\JsonException){continue;}
+            try{if(!$policy->permits($row)||StockNotificationScope::skipDelivery($this->db,$row))continue;}catch(\JsonException){continue;}
             $summary=ClientNotice::summary($row['event_type'],json_decode($row['payload']??'{}',true,32,JSON_THROW_ON_ERROR),(int)$row['company_id']);
             if($summary){
                 $items[]=[...$summary,'id'=>(int)$row['id'],'type'=>$row['event_type'],'company'=>$row['company'],'provider'=>$row['provider'],'presentation'=>MobileNotificationPresentation::create($row,'client'),'url'=>MobilePushMessage::create([],$row,'','client')['url'],'createdAt'=>$row['created']];

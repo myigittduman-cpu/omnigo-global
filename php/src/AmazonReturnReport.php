@@ -59,7 +59,15 @@ final class AmazonReturnReport
 
     public static function parse(string $body,bool $fba=false):array
     {
-        if($body===''||strlen($body)>self::MAX_BYTES||!mb_check_encoding($body,'UTF-8'))throw new SyncFailure(502);
+        if($body===''||strlen($body)>self::MAX_BYTES||str_contains($body,"\0"))throw new SyncFailure(502);
+        if(!mb_check_encoding($body,'UTF-8')){
+            // A seller return export can use the Turkish single-byte code page. Never
+            // reinterpret a marked UTF-8 document or persist substituted characters.
+            if($fba||str_starts_with($body,"\xef\xbb\xbf")||!mb_check_encoding($body,'Windows-1254'))throw new SyncFailure(502);
+            $decoded=mb_convert_encoding($body,'UTF-8','Windows-1254');
+            if(mb_convert_encoding($decoded,'Windows-1254','UTF-8')!==$body)throw new SyncFailure(502);
+            $body=$decoded;
+        }
         $stream=fopen('php://memory','w+b');
         fwrite($stream,$body);
         rewind($stream);
@@ -87,6 +95,11 @@ final class AmazonReturnReport
                 $sku=$get('merchant-sku')?:$get('seller-sku');
                 $status=ReturnRequestMapper::text($get('return-request-status'),100);
                 $rawDate=$get('return-request-date');
+                if(preg_match('/^\d{1,2}-[a-zA-Z]{3}-\d{4}$/D',$rawDate)){
+                    $parsed=\DateTimeImmutable::createFromFormat('!j-M-Y',$rawDate,new \DateTimeZone('Europe/Istanbul'));
+                    if(!$parsed||\DateTimeImmutable::getLastErrors()!==false)throw new SyncFailure(502);
+                    $rawDate=$parsed->format('Y-m-d');
+                }
                 $date=ReturnRequestMapper::date(str_replace(' ','T',$rawDate).(strlen($rawDate)===10?'T00:00:00':''));
                 if(!preg_match('/^\d{3}-\d{7}-\d{7}$/D',$order)||$rma===''||($line===''&&$sku==='')||$status===''||$date===null)
                     throw new SyncFailure(502);

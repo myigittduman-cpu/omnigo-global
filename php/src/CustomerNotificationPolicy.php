@@ -204,6 +204,7 @@ final class CustomerNotificationPolicy
     {
         if(!$event)return true;
         if(($user['role']??'')!=='admin'&&(int)($user['company_id']??0)!==(int)$event['company_id'])return false;
+        if(StockNotificationScope::skipDelivery($db,$event))return false;
         return (new self($db,$user,(int)$event['company_id']))->permits($event);
     }
 }

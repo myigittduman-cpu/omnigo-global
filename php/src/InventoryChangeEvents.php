@@ -119,6 +119,12 @@ final class InventoryChangeEvents
                 $this->db->run('INSERT INTO audit(user_id,company_id,action,record_id,after_value,created) VALUES(?,?,?,?,?,?)',[$actor?$actorId:null,$company,'inventory.alert',0,'null',$delayed?gmdate('c'):$event['created']]);
                 $audit=$this->db->insertId();
                 $this->db->run('UPDATE audit SET after_value=? WHERE id=?',[$cipher->seal($company,'operation-mail:'.$audit,$detail),$audit]);
+                if(StockNotificationScope::movement($payload)&&StockNotificationScope::muted($this->db,$company)){
+                    // Keep late catalogue confirmation possible without re-queuing the warning.
+                    $this->db->run("UPDATE inventory_change_events SET state=? WHERE company_id=? AND event_key=?",
+                        [$delayed?'awaiting_stock':'cancelled',$company,$event['event_key']]);
+                    continue;
+                }
                 unset($detail['stockOrderNumber'],$detail['actorId'],$detail['actorRole']);
                 (new OperationalNotifications($this->db,$cipher))->publish($company,'operation',$audit,'portal',$detail);
                 $this->db->run("UPDATE inventory_change_events SET state=? WHERE company_id=? AND event_key=?",[$delayed?'restock_warned':'sent',$company,$event['event_key']]);$count++;

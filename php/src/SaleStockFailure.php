@@ -12,6 +12,7 @@ final class SaleStockFailure
         $key=$stock['product_key'];
         $revision=$stock['revision'];
         if((int)$stock['movement']>=0||empty($stock['provider']))return;
+        if(StockNotificationScope::muted($this->db,$company))return;
         $rows=$this->db->all("SELECT line_key FROM inventory_balances WHERE company_id=? AND product_key=?
             AND provider=? AND consumed=? AND cancelled=0 AND returned=0 AND updated>=? LIMIT 2",
             [$company,$key,$stock['provider'],-(int)$stock['movement'],gmdate('Y-m-d\TH:i:s',(int)$stock['event_from'])]);

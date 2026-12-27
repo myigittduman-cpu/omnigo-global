@@ -48,6 +48,7 @@ try{
         default=>'Test sonucu bekleniyor.',
     };
     $notify=static function(int $id,string $kind,string $message)use($db,$previous,&$report,$now):void{
+        if($kind==='stock' && Omnigo\StockNotificationScope::muted($db,$id))return;
         $old=$previous['notices'][$id][$kind]??null;
         if($message===''){
             if(!$old||empty($old['open']))return;
@@ -88,9 +89,17 @@ try{
                     if(isset($previous['notices'][$id]['firstPayout']))$report['notices'][$id]['firstPayout']=$previous['notices'][$id]['firstPayout'];
                 }
             }
-            $notify($id,'health',implode(' ',array_slice($store['issues'],0,6)));
+            $muteStock=Omnigo\StockNotificationScope::muted($db,$id);
+            $old=$previous['notices'][$id]['health']??[];
+            if(!empty($old['open'])&&!isset($old['active'])){
+                $old['legacy']=$previous['stores'][$id]['issues']??[];
+            }
+            [$message,$state]=AutonomyHealth::notification($store,$old,$snapshot['stores'][$id]??[],
+                ($snapshot['complete']??false)===true,$report['capturedAt'],$muteStock);
+            if($message!==null)$notify($id,'health',$message);
+            if($state)$report['notices'][$id]['health']=$state+['hash'=>$report['notices'][$id]['health']['hash']??$old['hash']??null];
             if(!in_array($id,IdefixActivation::STORES,true)||!isset($snapshot['stores'][$id]['channels']['idefix'])){
-                if(isset($previous['notices'][$id]['stock']))$report['notices'][$id]['stock']=$previous['notices'][$id]['stock'];
+                if(!$muteStock&&isset($previous['notices'][$id]['stock']))$report['notices'][$id]['stock']=$previous['notices'][$id]['stock'];
                 continue;
             }
             $state=$activation->activate($id);

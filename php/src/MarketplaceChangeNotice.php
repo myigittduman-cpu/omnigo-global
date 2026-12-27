@@ -168,6 +168,11 @@ final class MarketplaceChangeNotice
                 if($saleable&&isset($evidence['restockKind'])){
                     (new InventoryChangeEvents($this->db))->confirmRestock($change,$evidence['restockKind'],strtotime($previousAt),$evidence['delayedRevision']??null);
                 }
+                if($change['status']==='changed'&&StockNotificationScope::muted($this->db,$company)){
+                    $summary['marketplaceChange']=StockNotificationScope::withoutStock($change);
+                    if(!$summary['marketplaceChange']['fields'])return;
+                    $sale=null;
+                }
                 if($sale&&$this->group($company,$summary,$sale))return;
                 (new OperationalNotifications($this->db))->publish($company,'operation',$auditId,$code,$summary);
             };

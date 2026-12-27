@@ -56,3 +56,26 @@ assertHealth(!$initial['stores'][4]['issues']);
 $probe['capturedAt']=$now+302;
 assertHealth(count(AutonomyHealth::inspect($probe,$initial,$now+302)['stores'][4]['issues'])===1);
 echo "Autonomy health OK\n";
+
+$problem=['alerts'=>['amazontr.requests'=>'Amazon iade','n11.orders'=>'n11 sipariş'],'pending'=>[]];
+$sample=['channels'=>['amazontr'=>['requests'=>['status'=>'ready']],'n11'=>['orders'=>['status'=>'ready']]]];
+[$body,$incident]=AutonomyHealth::notification($problem,[],$sample,true,$now,false);
+assertHealth($body==='Amazon iade n11 sipariş');
+unset($problem['alerts']['n11.orders']);
+[$body,$incident]=AutonomyHealth::notification($problem,$incident,$sample,true,$now+300,false);
+assertHealth($body===null);
+$busy=$sample;
+$busy['channels']['amazontr']['requests']['status']='running';
+foreach([[$busy,true],[$sample,false]] as [$reading,$complete]){
+    [$body,$incident]=AutonomyHealth::notification([],$incident,$reading,$complete,$now+600,false);
+    assertHealth($body===null&&!isset($incident['clearAt']['amazontr.requests']));
+}
+foreach([900,900,1200] as $delta){
+    [$body,$incident]=AutonomyHealth::notification([],$incident,$sample,true,$now+$delta,false);
+    assertHealth($delta===1200?$body==='':$body===null);
+}
+$stock=['alerts'=>['idefix.updates'=>'Stock','n11.orders'=>'Orders']];
+assertHealth(AutonomyHealth::notification($stock,[],$sample,true,$now,true)[0]==='Orders');
+assertHealth(AutonomyHealth::notification($stock,[],$sample,true,$now,false)[0]==='Stock Orders');
+assertHealth(AutonomyHealth::notification($problem,['open'=>true,'legacy'=>['Amazon iade']],$sample,true,$now,false)[0]===null);
+echo "Incident lifecycle OK\n";

@@ -30,7 +30,7 @@ final class AutonomyHealth
             $before = $old[$id]['pending'] ?? [];
             $store = $current[$id] ?? null;
             $channels = is_array($store['channels'] ?? null) ? $store['channels'] : [];
-            $issues = $pending = [];
+            $issues = $pending = $alerts = [];
             $missing = !$at || !is_array($store['channels'] ?? null);
             $stale = $at && $now - $at >= self::AGE;
             if ($missing || $stale || $incomplete) {
@@ -46,13 +46,66 @@ final class AutonomyHealth
                     $since = is_int($start) && $start > 0 && $start <= $prior && $prior <= $at ? $start : $at;
                     $pending[$key] = $since;
                     // Re-reading the same snapshot cannot turn a transient failure into an alert.
-                    if ($at - $since > 300) $issues[] = $message;
+                    if ($at - $since > 300) {
+                        $issues[] = $message;
+                        $alerts[$key] = $message;
+                    }
                 }
             }
-            $result['stores'][$id] = ['issues'=>array_values(array_unique($issues)), 'pending'=>$pending,
+            if (isset($pending['snapshot']) && $now - $pending['snapshot'] >= self::AGE) $alerts['snapshot'] = $issues[0];
+            $result['stores'][$id] = ['alerts'=>$alerts, 'issues'=>array_values(array_unique($issues)), 'pending'=>$pending,
                 'channels'=>$missing ? (int)($old[$id]['channels'] ?? 0) : count($channels)];
         }
         return $result;
+    }
+
+    /** A narrowing incident is not a new failure. Require two distinct healthy audits before closing. */
+    public static function notification(array $store, array $old, array $sample, bool $complete, int $at, bool $muteStock): array
+    {
+        $alerts = $store['alerts'] ?? [];
+        $active = $old['active'] ?? [];
+        $new = [];
+        foreach ($alerts as $key=>$message) {
+            if ($muteStock && str_contains($key,'.updates')) continue;
+            if (!isset($active[$key]) && !in_array($message,$old['legacy'] ?? [],true)) $new[] = $message;
+            $active[$key] = true;
+        }
+        $open = !empty($old['open']);
+        if (!$active && !$open) return [null,[]];
+        $valid = $complete && $at > 0 && !empty($sample['channels']) && !isset($store['pending']['snapshot']);
+        $confirmed = [];
+        $recovered = false;
+        if (!$active && $open) $active['snapshot'] = true;
+        foreach ($active as $key=>$_) {
+            if ($muteStock && str_contains($key,'.updates')) {
+                unset($active[$key]);
+                continue;
+            }
+            if (!$valid || isset($alerts[$key]) || !self::resolved($key,$store,$sample)) continue;
+            $first = (int)($old['clearAt'][$key] ?? $at);
+            if ($at > $first) { unset($active[$key]); $recovered = true; }
+            else $confirmed[$key] = $at;
+        }
+        if (!$active) return [$open && $recovered ? '' : null,[]];
+        $state = ['active'=>$active,'open'=>true];
+        if ($confirmed) $state['clearAt']=$confirmed;
+        return [$new ? implode(' ',array_unique($new)) : null,$state];
+    }
+
+    private static function resolved(string $key,array $store,array $sample): bool
+    {
+        if (isset($store['pending'][$key])) return false;
+        if ($key === 'snapshot') return true;
+        [$market,$service] = explode('.',$key,3);
+        foreach ($sample['queueErrors'] ?? [] as $job) {
+            if (($job['provider'] ?? '') !== $market) continue;
+            if ($service === 'queue' || ($job['service'] ?? null) === $service) return false;
+        }
+        if ($service === 'queue') return true;
+        $item = $sample['channels'][$market][$service] ?? null;
+        $status = is_array($item) ? ($item['status'] ?? null) : $item;
+        return in_array($status,['ready','succeeded','complete','no_records','probe',...self::OFF],true)
+            && !isset($store['pending']["$market.$service"]) && !isset($store['pending']["$market.$service.login"]);
     }
 
     private static function errors(array $channels, mixed $queue,int $at): array

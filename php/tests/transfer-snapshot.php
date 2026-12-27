@@ -2,7 +2,7 @@
 declare(strict_types=1);
 require dirname(__DIR__).'/bootstrap.php';
 
-use Omnigo\{Database,Repository,TransferSnapshot};
+use Omnigo\{AutonomyHealth,Database,Repository,TransferSnapshot};
 function expectSnapshot(bool $value,string $message): void {
     if (!$value) throw new RuntimeException($message);
 }
@@ -34,6 +34,15 @@ foreach ([
 ] as $job) {
     $db->run("INSERT INTO jobs(company_id,provider,state,attempts,next_run,error,lease_until) VALUES(?,?,?,?,?,?,?)",[...$job,$now+300]);
 }
+$scoped = $first + 1;
+foreach ([
+    'Amazon Türkiye İptal Talepleri','Amazon Türkiye İade Raporu','Amazon Türkiye Depo İadeleri',
+    'hepsiburada Sorular','Pazarama Sorular','n11','Trendyol İade Talepleri',
+    'Amazon Türkiye Sipariş Mutabakatı','Pazarama Sorular Arşiv',
+] as $name) {
+    $db->run("INSERT INTO jobs(company_id,provider,state,attempts,next_run,error) VALUES(?,?,'pending',2,?,'PRIVATE')",
+        [$scoped,$name,$now+300]);
+}
 $db->run('PRAGMA query_only=ON');
 $db->pdo->beginTransaction();
 $result = TransferSnapshot::collect($db);
@@ -49,5 +58,19 @@ expectSnapshot($a['channels']['pazarama']['mer2'] && !$b['channels']['pazarama']
 expectSnapshot($a['channels']['pazarama']['catalogFailure'] && !$b['channels']['pazarama']['catalogFailure'],'Catalog failure isolation');
 expectSnapshot($a['channels']['pazarama']['orders']['lastSuccessAt'] === gmdate('c',$now),'Observation time');
 expectSnapshot(!$b['queueErrors'],'Active lease is not a failed job');
+$jobs = $result['stores'][$scoped]['queueErrors'];
+expectSnapshot(array_column($jobs,'service') === ['requests','requests','requests','questions','questions','orders','requests'],
+    'Only exact service job names receive a scope');
+expectSnapshot($jobs[3]['provider']==='hepsiburada','Question job uses the adapter casing');
+expectSnapshot(!isset($jobs[7]['service']) && !isset($jobs[8]['service']),'Independent jobs retain their queue warning');
+$snapshot = ['complete'=>true,'capturedAt'=>$now,'stores'=>[$scoped=>[
+    'channels'=>['amazontr'=>['requests'=>'retry'],'pazarama'=>['questions'=>'retry']],
+    'queueErrors'=>[$jobs[0],$jobs[1],$jobs[2],$jobs[4]],
+]]];
+$firstCheck = AutonomyHealth::inspect($snapshot, [], $now);
+$snapshot['capturedAt'] += 600;
+$issues = AutonomyHealth::inspect($snapshot, $firstCheck, $now+600)['stores'][$scoped]['issues'];
+expectSnapshot(count($issues)===2 && !str_contains(implode(' ', $issues),'kuyruğunda'),
+    'A failed service and its retries must not generate two warnings');
 expectSnapshot(!preg_match('/PRIVATE|454545|token|revenue/',json_encode($result,JSON_THROW_ON_ERROR)),'Restricted data disclosed');
 echo "Transfer snapshot OK\n";
