@@ -21,18 +21,24 @@ final class ShopifyRead
         $filter=$term===''?null:'sku:"'.$term.'" OR barcode:"'.$term.'" OR "'.$term.'"';
         $data=($this->graphql)('query($after:String,$filter:String){
             shop{currencyCode} productVariants(first:50,after:$after,query:$filter){
-                pageInfo{hasNextPage endCursor} nodes{displayName sku barcode price inventoryQuantity product{status}}
+                pageInfo{hasNextPage endCursor} nodes{displayName sku barcode price inventoryQuantity inventoryItem{tracked} product{status}}
             }}',['after'=>$cursor,'filter'=>$filter]);
         $page=$data['productVariants']??[];
         $currency=$data['shop']['currencyCode']??'';
-        if(!is_array($page['nodes']??null)||!preg_match('/^[A-Z]{3}$/D',$currency))throw new SyncFailure(502);
+        if(!is_array($page['nodes']??null)||!array_is_list($page['nodes'])||!is_string($currency)
+            ||!preg_match('/^[A-Z]{3}$/D',$currency))throw new SyncFailure(502);
+        $next=self::next($page);
+        if($next!==null&&($next===$cursor||strlen($next)>2048||!$page['nodes']))throw new SyncFailure(502);
         $items=[];
         foreach($page['nodes'] as $variant){
             if(!is_string($variant['displayName']??null))throw new SyncFailure(502);
+            // A variant with inventory tracking off has no usable stock count, even when Shopify returns zero.
+            $quantity=($variant['inventoryItem']['tracked']??null)===true?($variant['inventoryQuantity']??null):null;
+            if($quantity!==null&&!is_int($quantity))throw new SyncFailure(502);
             $items[]=['name'=>$variant['displayName'],'sku'=>$variant['sku']??'','barcode'=>$variant['barcode']??'',
-                'price'=>$variant['price']??null,'quantity'=>$variant['inventoryQuantity']??null,'status'=>$variant['product']['status']??null];
+                'price'=>$variant['price']??null,'quantity'=>$quantity,'status'=>$variant['product']['status']??null];
         }
-        return ['items'=>$items,'currency'=>$currency,'next'=>self::next($page)];
+        return ['items'=>$items,'currency'=>$currency,'next'=>$next];
     }
 
     public function catalog(?string $cursor):array

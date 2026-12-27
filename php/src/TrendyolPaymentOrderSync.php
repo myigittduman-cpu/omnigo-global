@@ -38,7 +38,7 @@ final class TrendyolPaymentOrderSync implements ScheduledReadAdapter
         $snapshot=$store->state($company,self::STATE);
         $state=json_decode($snapshot['payload']??'{}',true,64,JSON_THROW_ON_ERROR);
         $client=$this->client??new TrendyolPayoutReadClient();
-        $inProgress=($state['draft']['connection']??null)===$connection;
+        $inProgress=($state['draft']['connection']??null)===$connection&&self::activeDraft($state['draft'],time());
         $published=$state['published']??[];
         // Bootstrap missing invoices once while a long payment crawl still has time left.
         if($inProgress&&($published['connection']??null)===$connection&&!isset($published['deductions'])
@@ -127,7 +127,7 @@ final class TrendyolPaymentOrderSync implements ScheduledReadAdapter
             return;
         }
         $draft=$state['draft']??[];
-        if(($draft['connection']??null)!==$connection||time()-(int)($draft['startedAt']??0)>3600){
+        if(!$inProgress){
             $draft=['connection'=>$connection,'startedAt'=>time(),'page'=>0,'items'=>[]];
         }
         $page=$client->page($settings,$draft['page'],$deadline);
@@ -141,7 +141,7 @@ final class TrendyolPaymentOrderSync implements ScheduledReadAdapter
             throw new SyncFailure(503,60);
         }
         if($page['cursor']!==null){
-            $state['draft']=[...$draft,'page'=>$page['cursor'],'total'=>$page['count']];
+            $state['draft']=[...$draft,'page'=>$page['cursor'],'total'=>$page['count'],'advancedAt'=>time()];
         }else{
             unset($state['draft']);
             $old=$state['published']??[];
@@ -152,6 +152,18 @@ final class TrendyolPaymentOrderSync implements ScheduledReadAdapter
             $state['saleScan']=self::newSalesScan();
         }
         $this->write($company,$connection,$snapshot,$state);
+    }
+
+    private static function activeDraft(array $draft,int $now):bool
+    {
+        $age=$now-(int)($draft['startedAt']??0);
+        if($age<=3600)return $age>=0;
+        // The queue waits at least one minute between ten-row pages. Extend only a progressing scan.
+        $pages=intdiv((int)($draft['total']??0)+9,10);
+        $page=$draft['page']??null;
+        $idle=$now-(int)($draft['advancedAt']??0);
+        return $pages<=100&&is_int($page)&&$page>0&&$page<$pages
+            &&count($draft['items']??[])===$page*10&&$idle>=0&&$idle<=900&&$age<=$pages*180;
     }
 
     private static function newSalesScan():array

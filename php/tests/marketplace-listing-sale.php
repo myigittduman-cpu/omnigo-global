@@ -34,6 +34,16 @@ try{
     $card=$fixture->inputs['hepsiburada']['productKey'];$listing=$fixture->inputs['hepsiburada']['listingKey'];
     $offer=$sale->offers(2,$card)['offers'][0];
     verifySale($offer['active']&&$offer['writable'],'Mevcut Hepsiburada bağlantısı kullanılmalı.');
+    $db->run("INSERT OR REPLACE INTO inventory_catalog_verified_passes VALUES(?,?,?,?)",[2,'idefix',time()-300,time()-100]);
+    foreach(['current','old','pool','reference'] as $case){
+        $db->run('INSERT INTO inventory_listings VALUES(?,?,?,?,?,?,?,?,?)',[2,$case==='reference'?'Koçtaş':'idefix',hash('sha256',$case),
+            $case==='reference'?'catalog-koctas:'.str_repeat('a',64):$case,$card,'test-'.$case,
+            $case==='pool'?'{"idefixPoolStatus":"ready_for_sale"}':'{}',$case==='current'?0:null,gmdate('c',time()-($case==='old'?3600:90))]);
+    }
+    $visible=array_column($sale->offers(2,$card)['offers'],'sku');
+    verifySale(in_array('test-current',$visible,true)&&!array_intersect($visible,['test-old','test-pool','test-reference']),
+        'Only current seller offers, including zero stock, should appear in the sale picker.');
+    $db->run("DELETE FROM inventory_listings WHERE company_id=2 AND product_key=? AND sku LIKE 'test-%'",[$card]);
     $input=['listingKey'=>$listing,'requestId'=>'test-listing-sale-close-001','active'=>false,'confirmed'=>true];
     $queued=$sale->enqueue(2,$card,$input,$fixture->actor);
     verifySale($sale->enqueue(2,$card,$input,$fixture->actor)===$queued&&$writes===[],'Onay aynı komutu tekrar oluşturmamalı.');

@@ -121,7 +121,17 @@ final class InventoryProductContent
                         throw new \DomainException('Bu pazaryerinin taslağı zaten var. Mevcut taslağı düzenleyin.');
                     if($publicationEnabled)$draft['description']=InventoryDescriptionMarkup::clean($draft['description']);
                     if($provider==='n11'&&isset($data['publication']['n11Discount']))$draft['n11Discount']=$data['publication']['n11Discount'];
-                    $data['listingDrafts'][$provider]=self::channelDraft($schema,$draft,$entry,$data['listingDrafts'][$provider]??[]);
+                    $prepared=self::channelDraft($schema,$draft,$entry,$data['listingDrafts'][$provider]??[]);
+                    // A still-open draft can submit removed photos even after the gallery version was refreshed.
+                    foreach(['submissionFields','publicationDraft'] as $section){
+                        if(!isset($entry[$section],$prepared[$section]))continue;
+                        $fields=$prepared[$section];
+                        foreach([...($fields['images']??[]),$fields['image']??''] as $ref){
+                            if(str_starts_with($ref,'gallery:')&&!in_array(substr($ref,8),$data['images'],true))
+                                throw new \DomainException('Seçili görsel bu ürünün galerisinde bulunamadı. Görselleri tekrar seçin.');
+                        }
+                    }
+                    $data['listingDrafts'][$provider]=$prepared;
                 }
             }
             $this->save($company,$product,$version,$data);

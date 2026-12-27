@@ -61,17 +61,25 @@ final class MarketplaceListingSale
             unset($entry);
         }
         $key=InventoryStockCard::productKeySql($this->db,'l');
-        $listings=$this->db->all("SELECT $key AS card_key,l.product_key,l.listing_key,l.provider,l.sku,l.evidence FROM inventory_listings l
-            WHERE l.company_id=? AND $key IN ($keys) AND l.provider<>? AND l.remote_id NOT LIKE 'order-sku:%'
+        $offers=InventorySourceStock::excludeCatalogOnlySql($this->db);
+        $listings=$this->db->all("SELECT $key AS card_key,l.product_key,l.listing_key,l.provider,l.sku,l.evidence,l.observed_at,l.source_quantity FROM inventory_listings l
+            WHERE l.company_id=? AND $key IN ($keys) AND l.provider<>? AND l.remote_id NOT LIKE 'order-sku:%' AND $offers
             ORDER BY l.provider,l.sku,l.listing_key",[$company,...$cards,MarketplaceStockJob::CHANNELS[self::HIDDEN_PROVIDER]]);
         $labelToProvider=array_flip(MarketplaceStockJob::CHANNELS);
         $pazarama=array_filter($listings,static fn(array $l):bool=>$l['provider']==='Pazarama');
         $sources=$pazarama?(new InventorySourceStock($this->db))->forKeys($company,
             array_values(array_unique(array_column($pazarama,'product_key'))),includeVerifiedPazaramaSale:true,preserveListingKeys:true):[];
+        // Keep historical catalogue references out of the current seller offer picker.
+        $idefixStart=in_array('idefix',array_column($listings,'provider'),true)
+            ?InventoryMarketplaceFilter::verifiedPassStart($this->db,$company,'idefix'):null;
         $connections=[];
         foreach($listings as $listing){
             $provider=$labelToProvider[$listing['provider']]??'';
             $evidence=json_decode($listing['evidence'],true)?:[];
+            if($provider==='idefix'&&(
+                ($listing['source_quantity']===null&&isset($evidence['idefixPoolStatus']))||
+                ($idefixStart!==null&&strtotime($listing['observed_at'])<$idefixStart)
+            ))continue;
             $pending=$result[$listing['card_key']]['pending'];
             $supported=in_array($provider,self::PROVIDERS,true);
             $connected=$supported&&($connections[$provider]??=$this->connected($company,$provider));

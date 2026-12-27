@@ -65,6 +65,10 @@ try{
         'Silinen kapak yerine taslakta kalan ilk görsel seçilmeli.');
     check($afterDelete['listingDrafts']['n11']['submissionFields']['images']===[$external,'gallery:'.$ids[0]],
         'Silinen görselin taslak bağlantısı temizlenmeli, kalan görseller sırasını korumalı.');
+    rejects(fn()=>$content->configure(1,$sku,['version'=>$afterDelete['version'],'section'=>'listingDraft','draft'=>[
+        'provider'=>'n11','submissionFields'=>['images'=>[$external,'gallery:'.$ids[1]]],
+    ]]),DomainException::class);
+    check($content->read(1,$sku)===$afterDelete,'Silinen görseli geri getiren taslak kayıtlı içeriği değiştiremez.');
     rejects(fn()=>$content->image(1,$sku,$ids[1]),OutOfBoundsException::class);
     $template=['categoryId'=>$parent['id'],'provider'=>'n11','version'=>0,'title'=>'[name] ([sku])','description'=>'[description] / [description1]'];
     $templates->save(1,$template);

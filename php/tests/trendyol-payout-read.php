@@ -122,6 +122,33 @@ try{
  catch(Omnigo\HttpError $e){check($e->getCode()===409,'Version');}
  $links->save($admin,1,[...$target,'version'=>1,'order'=>'']);
  check(!$links->resolve(1,$snap['published'],true)['deductions']['items'][0]['manual'],'Unlink');
+ // Simulate a 62-page feed with one minute or more between scheduled runs.
+ $pages=[];
+ $large=new TrendyolPaymentOrderSync($db,$vault,new TrendyolPayoutReadClient(new QuestionReadTransport(
+    function(string $url)use(&$pages,$row):array{
+        check(str_contains($url,'/payment-order?'),'Unexpected ledger during large feed test');
+        parse_str((string)parse_url($url,PHP_URL_QUERY),$query);
+        $page=(int)$query['page'];
+        $pages[]=$page;
+        $entries=[];
+        for($i=0;$i<10;$i++)$entries[]=[...$row,'id'=>10000+10*$page+$i];
+        return ['status'=>200,'body'=>json_encode(['page'=>$page,'size'=>10,'totalPages'=>62,'totalElements'=>620,'content'=>$entries])];
+    })));
+ $store->writeState(1,'trendyol_paid_orders',['published'=>$snap['published']],$store->state(1,'trendyol_paid_orders'));
+ for($page=0;$page<61;$page++)$large->syncReadOnly(1,time()+15);
+ $progress=json_decode($store->state(1,'trendyol_paid_orders')['payload'],true,64,JSON_THROW_ON_ERROR);
+ check(isset($progress['draft']['advancedAt'])&&count($progress['published']['items'])===11,'A partial feed must retain the previous report');
+ $progress['draft']['startedAt']=time()-4500;
+ $store->writeState(1,'trendyol_paid_orders',$progress,$store->state(1,'trendyol_paid_orders'));
+ $large->syncReadOnly(1,time()+15);
+ check($pages===range(0,61)&&count(TrendyolPaymentOrderSync::latest($db,1)['items'])===620,'An advancing long payment feed must finish');
+ foreach([[4500,1000],[20000,0]] as [$age,$idle]){
+    $progress['draft']['startedAt']=time()-$age;
+    $progress['draft']['advancedAt']=time()-$idle;
+    $store->writeState(1,'trendyol_paid_orders',$progress,$store->state(1,'trendyol_paid_orders'));
+    $large->syncReadOnly(1,time()+15);
+    check(end($pages)===0,'Stalled or expired feeds must restart from the first page');
+ }
  $vault->save(1,[...$config,'apiSecret'=>'changed-secret'],'trendyol');
  check(TrendyolPaymentOrderSync::latest($db,1)===null,'Önceki API bağlantısının sonucu yeni bağlantıya taşınmaz');
 }finally{unlink($key);}

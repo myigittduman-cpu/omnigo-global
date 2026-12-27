@@ -190,6 +190,12 @@ namespace {
     // The CLI queue must derive the store, product, gallery references and signed URLs from the saved draft.
     [$failed,$replacement,$proof]=$remoteFixture(4);
     $draft['publicationDraft']['images']=$proof['galleryRefs'];
+    // The transport mock signs references, but the fixture must also own the selected images.
+    $galleryRow=$db->one('SELECT payload FROM inventory_product_content WHERE company_id=1 AND product_key=?',[$key]);
+    $galleryData=json_decode($galleryRow['payload'],true,16,JSON_THROW_ON_ERROR);
+    $galleryData['images']=array_values($proof['sourceImages']);
+    $db->run('UPDATE inventory_product_content SET payload=? WHERE company_id=1 AND product_key=?',
+        [json_encode($galleryData,JSON_THROW_ON_ERROR),$key]);
     $stored=$content->configure(1,$key,['section'=>'listingDraft','version'=>$stored['version'],'draft'=>$draft]);
     $db->run("UPDATE marketplace_publications SET payload=?,state='rejected',receipt='remote-id'",[json_encode($failed)]);
     $input=['version'=>$stored['version'],'rejectedReceipt'=>'remote-id']+$input;
