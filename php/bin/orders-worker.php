@@ -11,16 +11,21 @@ try{
     $alerts=new \Omnigo\IntegrationAlertMonitor($db,new \Omnigo\MailQueue($db,[]));
     $notifyFailure=static fn(int $company)=>$alerts->check($company);
     $queue=new \Omnigo\SyncQueue($db,\Omnigo\OrderAdapterFactory::create($db,$vault,$deliveries),$notifyFailure);$end=time()+50;
+    $sales=$provider==='Hepsiburada'
+        ?new \Omnigo\SyncQueue($db,['Hepsiburada Satış'=>new \Omnigo\HepsiburadaSalesSync($db,$vault)],$notifyFailure)
+        :null;
     while(time()<$end-10){
         if($queue->runOne(null,[$provider],$end))continue;
         $next=$db->one("SELECT MIN(next_run) due FROM jobs WHERE provider=? AND state='pending'",[$provider])['due']??null;
         if($next===null||(int)$next>$end-15)break;
+        // Use idle time only for due claims. Finish before the next order poll.
+        if($sales!==null&&($until=\Omnigo\HepsiburadaSalesSync::idleDeadline(time(),(int)$next,$end))!==null
+            &&$sales->runOne(null,['Hepsiburada Satış'],$until))continue;
         // Absorb cron's second-level drift without shortening the API's 60-second interval.
         sleep(max(1,min(10,(int)$next-time())));
     }
     // Separate claims retries preserve order imports if the financial API is unavailable.
-    if($provider==='Hepsiburada'&&time()<$end-10){
-        $sales=new \Omnigo\SyncQueue($db,['Hepsiburada Satış'=>new \Omnigo\HepsiburadaSalesSync($db,$vault)],$notifyFailure);
+    if($sales!==null&&time()<$end-10){
         foreach($db->all("SELECT company_id FROM jobs WHERE provider='Hepsiburada' ORDER BY id LIMIT 100") as $job){
             $settings=$vault->get((int)$job['company_id'],'hepsiburada');
             if(!empty($settings['salesEnabled'])&&!empty($settings['ordersEnabled'])&&!empty($settings['enabled']))$sales->enqueue((int)$job['company_id'],'Hepsiburada Satış');

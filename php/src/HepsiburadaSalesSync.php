@@ -7,6 +7,11 @@ final class HepsiburadaSalesSync implements FixedCadenceReadAdapter
 {
     public function __construct(private Database $db,private IntegrationVault $vault,private ?HepsiburadaReadClient $reader=null){}
     public function nextDelay():int{return 60;}
+    public static function idleDeadline(int $now,int $nextOrder,int $end):?int
+    {
+        $until=min($nextOrder-3,$end);
+        return $until-$now>=20?$until:null;
+    }
     public function syncReadOnly(int $companyId,int $deadline):void
     {
         $started=time();
@@ -42,8 +47,11 @@ final class HepsiburadaSalesSync implements FixedCadenceReadAdapter
                 if($page['hasMore'])$scan['offset']+=10;else{$scan['stream']++;$scan['offset']=0;}
                 if($scan['offset']>100000)throw new SyncFailure(503,3600);
             }
+            if($requests===0&&$scan['stream']<count(HepsiburadaClaims::STATUSES))throw new ProviderRequestDeferred(time()+1);
             $finance['scan']=$scan;$finance['nextRequestAt']=$started+60;unset($finance['error']);
             $this->commit($companyId,$config,$before,$finance);
+        }catch(\Omnigo\ProviderRequestDeferred $deferred){
+            throw $deferred;
         }catch(\Throwable $error){
             $this->failure($companyId,$config,$error);throw $error;
         }

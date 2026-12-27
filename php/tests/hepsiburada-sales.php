@@ -41,7 +41,15 @@ try{
   ];
   return ['status'=>200,'body'=>json_encode($items)];
  });
- $sync=new HepsiburadaSalesSync($db,$vault,$reader);$sync->syncReadOnly($company,time()+40);
+ $sync=new HepsiburadaSalesSync($db,$vault,$reader);
+ check(HepsiburadaSalesSync::idleDeadline(100,122,150)===null,'Short windows remain available for orders');
+ check(HepsiburadaSalesSync::idleDeadline(100,134,150)===131,'Leave the order poll a safety margin');
+ check(HepsiburadaSalesSync::idleDeadline(100,150,115)===null,'Respect the worker deadline');
+ $snapshot=fn()=>$db->one("SELECT payload FROM records WHERE company_id=? AND kind='sync_hepsiburada'",[$company])['payload'];
+ $unchanged=$snapshot();
+ try{$sync->syncReadOnly($company,time()+8);throw new RuntimeException('Expected a deferred read');}
+ catch(\Omnigo\ProviderRequestDeferred){check(!$calls&&$snapshot()===$unchanged,'No HTTP read must leave the checkpoint unchanged');}
+ $sync->syncReadOnly($company,time()+40);
  $financial=json_decode($db->one("SELECT payload FROM records WHERE company_id=? AND kind='sync_hepsiburada'",[$company])['payload'],true)['financial'];
  $requests=array_column($financial['returnRequests']['items'],null,'id');
  check($requests[2001]['createdAt']===$date&&$requests[2001]['amountCents']===null,'Talep tarihi ödeme anlamına gelmez');
