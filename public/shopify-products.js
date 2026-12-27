@@ -6,6 +6,8 @@ import {contentError,loadingState} from './content-state.js';
 import {fileCenterRecorder} from './file-center-archive.js';
 import {workspaceToken} from './workspace-context.js';
 import {latestPageRead} from './latest-page-read.js';
+import {watchStockTable} from './workspace-page-cache.js';
+import {preserveTablePosition} from './table-page-scroll.js';
 import {downloadStatus,prepareReportSave,saveReportFile} from './report-download.js';
 
 const columns=['Ürün','SKU','Barkod','Stok','Fiyat','Durum'];
@@ -42,30 +44,46 @@ export function bindShopifyProducts(host,state,current){
  const target=host.querySelector('[data-shopify-products]'),form=host.querySelector('form');
  const archive=fileCenterRecorder(state,workspaceToken(state),'stock');
  const canExport=()=>customerCan(state,'fileCenter','export');
- let history=[null],query='',data=null;
- async function read(term=query,cursors=history){
+ let history=[null],query='',data=null,exporting=false,background=false,lastMarkup='';
+ const ready=()=>!model.loading&&!exporting&&!host.ownerDocument.hidden;
+ async function read(term=query,cursors=history,quiet=false){
   if(!current())return;
   const args=new URLSearchParams({company,query:term});
   if(cursors.at(-1))args.set('cursor',cursors.at(-1));
   const request=reads.begin();
+  background=quiet;
   target.setAttribute('aria-busy','true');
   try{
    const result=await api('/file-center/shopify?'+args,'GET',undefined,{signal:request.signal});
    if(!request.active())return;
    const markup=productsTable(result,cursors.length,canExport());
-   data=result;query=term;history=cursors;
+   if(quiet&&markup===lastMarkup){data=result;return;}
+   const restore=quiet&&preserveTablePosition(target);
+   const wrap=quiet&&target.querySelector('.table-wrap');
+   const left=wrap?.scrollLeft,top=wrap?.scrollTop;
+   const focused=quiet&&target.querySelector('button:focus');
+   const selector=focused&&(focused.dataset.step?'[data-step="'+focused.dataset.step+'"]':'[data-shopify-download]');
+   data=result;query=term;history=cursors;lastMarkup=markup;
    target.innerHTML=markup;
+   if(quiet){
+    const next=target.querySelector('.table-wrap');
+    if(wrap&&next){next.scrollLeft=left;next.scrollTop=top;}
+    if(selector)target.querySelector(selector)?.focus({preventScroll:true});
+    restore();
+   }
   }catch(error){
-   if(request.active())target.innerHTML=contentError(error.message);
+   if(request.active()&&(!quiet||!data)){lastMarkup='';target.innerHTML=contentError(error.message);}
   }finally{if(request.finish())target.removeAttribute('aria-busy');}
  }
  form.addEventListener('submit',event=>{event.preventDefault();void read(form.elements.query.value.trim(),[null]);});
  host.addEventListener('click',async event=>{
   const button=event.target.closest('button');
-  if(!button||model.loading||!data||!current())return;
+  if(!button||(model.loading&&!background)||!data||!current())return;
   if(button.dataset.step==='-1'&&history.length>1)return read(query,history.slice(0,-1));
   if(button.dataset.step==='1'&&data.next)return read(query,[...history,data.next]);
-  if(!button.hasAttribute('data-shopify-download')||!canExport())return;
+  if(!button.hasAttribute('data-shopify-download')||!canExport()||exporting)return;
+  if(model.loading){reads.cancel();target.removeAttribute('aria-busy');}
+  exporting=true;
   const page=data,active=()=>current()&&canExport()&&page===data&&button.isConnected;
   const filename='Shopify-'+company+'-'+history.length+'.xlsx';
   button.disabled=true;
@@ -83,8 +101,10 @@ export function bindShopifyProducts(host,state,current){
     toast(downloadStatus(result));
    }
   }catch(error){if(active())toast(error.message);}
-  finally{if(active())button.disabled=false;}
+  finally{exporting=false;if(active())button.disabled=false;}
  });
  host.pageRefresh=()=>read(form.elements.query.value.trim(),form.elements.query.value.trim()===query?history:[null]);
+ host.shopifyRefresh=()=>{if(ready())return read(query,history,true);};
+ watchStockTable(host,company,{pending:current,ready,refresh:host.shopifyRefresh,dispose:reads.cancel});
  void read();
 }

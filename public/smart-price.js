@@ -4,6 +4,7 @@ import {watchDialogDrafts} from './dialog-drafts.js';
 import {esc,money} from './ui.js';
 import {currentLocale,html,t} from './i18n.js';
 import {workspaceToken,sameWorkspace} from './workspace-context.js';
+import {preserveTablePosition} from './table-page-scroll.js';
 
 const strategies={equal:'Rakibe eşitle',below:'Rakibin altında kal',profit:'Yalnız fiyatı artır',buybox:'Buybox kazanılmadıysa rakibin altına in',clearance:'Stok erit · yalnız düşür',fixed:'Fiyatı sabit tut'};
 const statuses={blocked:'Engellendi',hold:'Koru',up:'Artır',down:'Düşür'};
@@ -87,7 +88,8 @@ export function smartOverview(data,rows){
  ${data.items.length?table(data.items):html`<p>Bu pazaryerinde kayıtlı kural yok.</p>`}`;
 }
 
-export function openSmartPrices(state,parent,provider,rows,allowed){
+export function openSmartPrices(state,parent,provider,source,allowed){
+ const rows=typeof source==='function'?source:()=>source;
  const token=workspaceToken(state),company=Number(token.company);
  const available=()=>parent.open&&sameWorkspace(state,token)&&state.user?.role==='admin'&&!state.user.websiteOnly&&!state.demo&&!state.data?.publicDemo&&allowed();
  if(!available())return null;
@@ -97,13 +99,47 @@ export function openSmartPrices(state,parent,provider,rows,allowed){
  dialog.innerHTML=html`<div class="dialog-head"><h2 id="smart-title">Akıllı Fiyat Yönetimi</h2><button type="button" class="btn close">Geri</button></div><div class="dialog-body"><div role="status"></div><section class="smart-content"></section></div>`;
  const body=dialog.querySelector('.dialog-body'),content=dialog.querySelector('section'),message=dialog.querySelector('[role=status]');
  const request=new AbortController();
- let model,busy=false,editing=false;
+ let model,busy=false,editing=false,pending=false,reading=false,generation=0,markup='';
  const active=()=>dialog.open&&available();
  document.body.append(dialog);
  const drafts=watchDialogDrafts(dialog,t('Akıllı Fiyat Yönetimi'));
  dialog.canLeaveWorkspace=options=>!busy&&drafts.canLeave(options);
  function list(){
-  editing=false;content.innerHTML=smartOverview(model,rows);body.scrollTop=0;
+  editing=false;content.innerHTML=markup=smartOverview(model,rows());body.scrollTop=0;
+  if(pending)void refresh();
+ }
+ function updated(){pending=true;void refresh();}
+ async function refresh(){
+  if(!pending||busy||reading||editing||!active()||document.hidden)return;
+  pending=false;reading=true;
+  const ticket=generation;
+  try{
+   const data=await readOverview();
+   if(ticket!==generation||!active())return;
+   if(editing||document.hidden){pending=true;return;}
+   validate(data);
+   const view=smartOverview(data,rows());
+   model=data;
+   if(view===markup)return;
+   const focus=content.querySelector(':focus');
+   const selector=focus?.dataset.smartKey?'[data-smart-key="'+focus.dataset.smartKey+'"]':
+    focus?.dataset.smartAction?'[data-smart-action="'+focus.dataset.smartAction+'"]':
+    focus?.matches('[data-smart-new]')?'[data-smart-new]':focus?.matches('.competitor-scroll')?'.competitor-scroll':null;
+   const restore=preserveTablePosition(content);
+   content.innerHTML=markup=view;
+   if(selector)content.querySelector(selector)?.focus({preventScroll:true});
+   restore();
+   message.textContent='';
+  }catch(error){
+   if(ticket===generation&&active()&&!editing)message.textContent=error.message||t('Simülasyon verileri alınamadı.');
+  }finally{reading=false;if(pending)void refresh();}
+ }
+ function readOverview(){
+  return api('/smart-prices?'+new URLSearchParams({company,provider}),'GET',undefined,{signal:request.signal});
+ }
+ function validate(data){
+  if(data?.simulationOnly!==true||Number(data.company)!==company||data.provider!==provider||!Number.isSafeInteger(data.revision)||!Array.isArray(data.items)||
+     data.items.some(i=>!validKey(i?.listingKey)||!i.rule||!Array.isArray(i.history)))throw Error(t('Mağaza veya simülasyon verisi doğrulanamadı.'));
  }
  async function back(){
   if(!await dialog.canLeaveWorkspace({withinDialog:editing})||!dialog.open)return;
@@ -113,21 +149,24 @@ export function openSmartPrices(state,parent,provider,rows,allowed){
  dialog.addEventListener('cancel',event=>{event.preventDefault();void back();});
  const close=()=>dialog.close();
  parent.addEventListener('close',close);
+ parent.addEventListener('omnigo-competitor-updated',updated);
+ document.addEventListener('visibilitychange',refresh);
  dialog.addEventListener('close',()=>{
+  parent.removeEventListener('omnigo-competitor-updated',updated);
+  document.removeEventListener('visibilitychange',refresh);
   request.abort();parent.removeEventListener('close',close);dialog.remove();
  },{once:true});
  async function load(action='refresh',extra={}){
   if(busy||!active())return false;
-  busy=true;content.inert=true;
+  generation++;busy=true;content.inert=true;
   message.textContent=t('Simülasyon bilgileri hazırlanıyor…');
   try{
    const signal=request.signal;
    const data=action==='refresh'
-    ?await api('/smart-prices?'+new URLSearchParams({company,provider}),'GET',undefined,{signal})
+    ?await readOverview()
     :await api('/smart-prices','POST',{company,provider,revision:model.revision,action,...extra},{signal});
    if(!active())return false;
-   if(data?.simulationOnly!==true||Number(data.company)!==company||data.provider!==provider||!Number.isSafeInteger(data.revision)||!Array.isArray(data.items)||
-      data.items.some(i=>!validKey(i?.listingKey)||!i.rule||!Array.isArray(i.history)))throw Error(t('Mağaza veya simülasyon verisi doğrulanamadı.'));
+   validate(data);
    model=data;list();
    message.textContent=action==='save'?t('Kural kaydedildi. Gerçek fiyatlar değişmedi.'):'';
    return true;
@@ -139,15 +178,17 @@ export function openSmartPrices(state,parent,provider,rows,allowed){
    return false;
   }finally{
    content.inert=false;busy=false;
+   if(pending)void refresh();
    if(dialog.open&&!available())dialog.close();
   }
  }
  function edit(key){
   if(!active()||busy||!validKey(key))return;
-  const item=model.items.find(i=>i.listingKey===key)||rows.find(i=>i.listingKey===key);
+  const item=model.items.find(i=>i.listingKey===key)||rows().find(i=>i.listingKey===key);
   if(!item)return;
   const expired=!!model.endsAt&&model.endsAt*1000<=Date.now();
-  editing=true;message.textContent='';
+  if(reading)pending=true;
+  generation++;editing=true;message.textContent='';
   content.innerHTML=html`<div class="smart-actions"><button type="button" class="btn" data-smart-cancel>Kurallara dön</button><strong>${esc(provider)} · Yalnızca simülasyon</strong></div>
    ${expired?`<h3>${esc(label(item))}</h3>`:ruleEditor(item)}
    <h3>Karar geçmişi · Türkiye saati</h3>${table([...(item.history||[])].reverse(),true)}`;

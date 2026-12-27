@@ -127,10 +127,16 @@ final class AssistantInventory
         if (!$tokens || count($tokens) > 100) return 'Tek bir ürünün stok kodunu yazın.';
         $marks = implode(',', array_fill(0, count($tokens), '?'));
         $primary = InventoryStockCard::primaryProductSql($this->db);
+        $card = InventoryStockCard::productKeySql($this->db, 'l');
+        $seller = InventorySourceStock::excludeCatalogOnlySql($this->db);
         $rows = $this->db->all("SELECT p.product_key,p.sku FROM inventory_products p
-            WHERE p.company_id=? AND UPPER(TRIM(p.sku)) IN ($marks) AND $primary
+            WHERE p.company_id=? AND (UPPER(TRIM(p.sku)) IN ($marks) OR p.product_key IN (
+                SELECT $card FROM inventory_listings l WHERE l.company_id=? AND l.provider<>'Shopify'
+                AND l.remote_id<>'' AND l.remote_id NOT LIKE 'order-sku:%' AND $seller
+                AND UPPER(TRIM(l.sku)) IN ($marks) AND JSON_EXTRACT(l.evidence,'$.identityVerified')=1
+            )) AND $primary
             AND NOT EXISTS (SELECT 1 FROM inventory_removed_products r WHERE r.company_id=p.company_id AND r.product_key=p.product_key)
-            LIMIT 2", [$company, ...$tokens]);
+            LIMIT 2", [$company, ...$tokens, $company, ...$tokens]);
         if (count($rows) !== 1) return 'Tek bir görünür ürünün stok kodunu yazın.';
         $key = $rows[0]['product_key'];
         $sku = $rows[0]['sku'];
@@ -147,22 +153,32 @@ final class AssistantInventory
         if (!$cost) return 'Kayıtlı net maliyet olmadan fiyat önerisi hesaplanamaz.';
         $channels = (new InventoryStatusCoverage($this->db))->homeConnected($company);
         $selected = array_filter($channels, static fn($label) => self::mentions($question, $label));
-        $offers = (new InventorySourceStock($this->db))->forKeys($company, [$key], true)[$key] ?? [];
+        $sources = InventoryStockCard::sourceKeys(CustomerSetupSelection::profile($this->db, $company), [$key]);
+        if (!$sources) {
+            $sources = array_column($this->db->all("SELECT DISTINCT l.product_key FROM inventory_listings l
+                WHERE l.company_id=? AND $card=?", [$company, $key]), 'product_key');
+        }
+        $offers = [];
+        foreach ((new InventorySourceStock($this->db))->forKeys($company, $sources, true, preserveListingKeys:true) as $group) {
+            $offers += $group;
+        }
         $status = new InventoryMarketplaceStatus($this->db);
         $explicit = self::explicitRule($question);
         $lines = [];
         foreach ($selected ?: $channels as $label) {
-            $active = array_values(array_filter($offers, static fn($row) => $row['provider'] === $label && $row['saleActive'] === true));
-            if (count($active) !== 1 || $active[0]['health'] !== 'current' || $active[0]['sku'] !== $sku
-                || empty($active[0]['offerPriceCents'])) continue;
+            $active = array_filter($offers, static fn($row) => $row['provider'] === $label && $row['saleActive'] === true);
+            if (count($active) !== 1) continue;
+            $ref = array_key_first($active);
+            $offer = $active[$ref];
+            if ($offer['health'] !== 'current' || trim($offer['sku']) === '' || empty($offer['offerPriceCents'])) continue;
             $rule = $explicit ?? ($rules[$label] ?? null);
             if (!$rule) continue;
-            $page = $status->products($company, ['provider'=>$label, 'query'=>$sku, 'pageSize'=>100], true);
+            $page = $status->products($company, ['provider'=>$label, 'query'=>$offer['sku'], 'pageSize'=>100], true);
             if (!$page['ready'] || $page['total'] > 100) continue;
-            $matches = array_values(array_filter($page['items'], static fn($row) => $row['sku'] === $sku));
-            if (count($matches) !== 1 || $matches[0]['priceCents'] !== $active[0]['offerPriceCents']) continue;
+            $matches = array_values(array_filter($page['items'], static fn($row) => $row['sku'] === $offer['sku']));
+            if (count($matches) !== 1 || ($label.':'.$matches[0]['listingKey']) !== $ref || $matches[0]['priceCents'] !== $offer['offerPriceCents']) continue;
             $quote = InventoryChannelPricePreview::quote($cost, $rule);
-            $lines[] = $label.' — mevcut '.self::money($active[0]['offerPriceCents']).', öneri '.self::money($quote['priceGrossCents']);
+            $lines[] = $label.' — mevcut '.self::money($offer['offerPriceCents']).', öneri '.self::money($quote['priceGrossCents']);
         }
         if (!$lines) return 'Güncel ilan ve fiyat kuralı gerekli. Stok koduyla birlikte net kargo, net gider, KDV, komisyon ve marj değerlerini belirtin.';
         return implode("\n", ["$sku için KDV dahil hesaplama. Fiyat değiştirilmedi.", ...$lines]);

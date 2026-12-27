@@ -350,7 +350,41 @@ function draftValues(form,provider){
  return {provider,...sellerValues(form),...Object.fromEntries(['title','categoryId','brandId','description','shippingTemplate'].map(name=>[name,source.get(name)])),
   quantity:optionalNumber('quantity'),vatRate:optionalNumber('vatRate'),priceCents:parseMoneyAmount(source.get('price'),{optional:true}),attributes};
 }
-export async function mountInventoryProductConfiguration(panel,item,{company,current,signal,onSaved,openContent,newProduct=false,listingPrefill=null}){
+export function bindListingStock(panel,{key,stockSource,signal,alive,fields,notice}){
+ // A product refresh is read-only. Draft fields, defaults and save versions belong to the editor.
+ const hints=fields.map(field=>{
+  const hint=field.ownerDocument.createElement('small');
+  hint.hidden=true;
+  hint.className='form-help publication-missing';
+  field.after(hint);
+  return hint;
+ });
+ function refresh(){
+  if(signal.aborted||!alive())return;
+  const source=stockSource();
+  const quantity=source?.key===key&&!source.removed&&!source.pending?
+   source.storeQuantity??source.quantity??source.verifiedTotalQuantity:null;
+  const known=Number.isSafeInteger(quantity)&&quantity>=0;
+  let mismatch=false;
+  fields.forEach((field,index)=>{
+   const differs=known&&field.value!==''&&Number(field.value)!==quantity;
+   mismatch||=differs;
+   const message=differs?'Stok kartında '+quantity+' adet var. İlan adedini kontrol edin.':'';
+   hints[index].hidden=!message;
+   if(hints[index].textContent!==message)hints[index].textContent=message;
+  });
+  const message=known?'Stok kartı · '+quantity+' adet'+(mismatch?' · İlan adedi farklı. Aktarımdan önce kontrol edin.':''):
+   'Stok kartı adedi doğrulanamadı. Aktarımdan önce stoğu kontrol edin.';
+  if(notice.textContent!==message)notice.textContent=message;
+  notice.classList.toggle('publication-missing',!known||mismatch);
+ }
+ panel.addEventListener('stock-listing-source',refresh,{signal});
+ for(const field of fields)field.addEventListener('input',refresh,{signal});
+ refresh();
+ return refresh;
+}
+
+export async function mountInventoryProductConfiguration(panel,item,{company,current,signal,onSaved,openContent,newProduct=false,listingPrefill=null,stockSource=()=>item}){
  const url='/inventory/product-configuration?'+new URLSearchParams({company,productKey:item.key});
  const readUrl=listingPrefill?url+'&'+new URLSearchParams({sourceProvider:listingPrefill.source,targetProvider:listingPrefill.target}):url;
  panel.innerHTML=loadingState('İlan bilgileri yükleniyor…');
@@ -415,6 +449,7 @@ export async function mountInventoryProductConfiguration(panel,item,{company,cur
     </div>
     <p class="form-help">Düzenlemek için pazaryerine çift tıklayın veya dokunun.</p>
     </header>`}
+    <p class="form-help" role="status" data-listing-stock></p>
     ${detailed&&profile&&!locked&&!prefill?'<form class="detailed-publication-settings" data-listing-settings><fieldset><legend>Bağlantı sağlanacak platformlar</legend>'+
      '<label><input type="checkbox" name="active" '+(profile.active?'checked':'')+'> İlan aktarımına açık</label><div class="publication-channel-selection">'+
      channels.map(channel=>'<label><input type="checkbox" name="provider" value="'+esc(channel.id)+'" '+(profile.providers.includes(channel.id)?'checked':'')+'>'+esc(channel.label)+'</label>').join('')+
@@ -682,6 +717,9 @@ export async function mountInventoryProductConfiguration(panel,item,{company,cur
     details.open=true;
    }
   }
+  const refreshStock=bindListingStock(panel,{key:item.key,stockSource,signal,alive,
+   notice:panel.querySelector('[data-listing-stock]'),
+   fields:[preparation?.elements.quantity,...[...editors.values()].map(editor=>editor.form.elements.quantity)].filter(Boolean)});
   async function prepareDrafts(host,defaults,saveBeforeLeave=false){
    if(busy||!alive())return false;
    const entries=[...selected()].filter(id=>editors.has(id)&&!byProvider.has(id)).map(id=>editors.get(id));
@@ -717,6 +755,7 @@ export async function mountInventoryProductConfiguration(panel,item,{company,cur
     }
     editor.updateState();
    }
+   refreshStock();
    return true;
   }
   if(preparation)preparation.onsubmit=async event=>{

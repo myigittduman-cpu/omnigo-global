@@ -230,6 +230,7 @@ final class Application
             $appearance=($_GET['appearance']??null)==='1'?['appearance'=>(new SharedWorkspacePreferences($this->db))->sharedAppearance($user)]:[];
             Http::json(['revision'=>ShipmentRevision::read($this->db,$company),
                 'inventoryRevision'=>InventoryWorkspaceRevision::read($this->db,$company),
+                ...(($_GET['transfers']??null)==='1'?['transferRevision'=>InventoryWorkspaceRevision::transfers($this->db,$company)]:[]),
                 'company'=>CustomerBranding::read($this->db,$company,$user),'workspaceProfile'=>WorkspaceDesign::shared()->profile($company,$user['role'])->read(),...$appearance]);
         }
         if ($path==='/api/dashboard' && $method==='GET') Http::json([...$this->repository->dashboard($user,$company,Validation::month($_GET['month']??null),isset($_GET['from'],$_GET['to'])?['from'=>(string)$_GET['from'],'to'=>(string)$_GET['to']]:null,shopify:($_GET['scope']??'')==='shopify'),

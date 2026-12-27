@@ -42,6 +42,7 @@ export async function loadInbox(state){
  if((state.user?.role!=='admin'&&!storeQuestions(state))||!state.company||!selectedQuestionProvider(state))return false;
  const token=workspaceToken(state),key=viewKey(state),request=(state.inboxRequest||0)+1;
  state.inboxRequest=request;
+ if(state.inboxRequestKey!==key)state.inboxData=null;
  const current=()=>sameWorkspace(state,token)&&state.view==='inbox'&&viewKey(state)===key&&state.inboxRequest===request;
  const params=paramsFor(state,token.company);
  try{
@@ -51,7 +52,7 @@ export async function loadInbox(state){
    state.inboxPage=Math.max(0,Math.ceil((data.total||0)/(state.inboxPageSize||10))-1);
    return loadInbox(state);
   }
-  state.inboxData=data;
+  state.inboxData=data;state.inboxRequestKey=key;
   if(storeQuestions(state)){state.inboxError='';return true;}
   if(data.available!==false)pageSnapshot(state,'inbox',['inboxData','inboxRequestKey']).save({inboxData:data,inboxRequestKey:key});
   state.inboxError='';
@@ -72,7 +73,7 @@ export async function loadInbox(state){
 export function inboxPage(state){
  if(!state.inboxData&&state.user?.role==='admin'){
   const saved={};pageSnapshot(state,'inbox',['inboxData','inboxRequestKey']).restore(saved);
-  if(saved.inboxRequestKey===viewKey(state))state.inboxData=saved.inboxData;
+  if(saved.inboxRequestKey===viewKey(state))Object.assign(state,{inboxData:saved.inboxData,inboxRequestKey:saved.inboxRequestKey});
  }
  return html`<section class="marketplace-questions" data-marketplace-questions>
  <div data-inbox-list>${inboxContent(state)}</div>
@@ -158,7 +159,7 @@ export function bindInboxPage(root,state){
 }
 
 export function inboxContent(state){
- const data=state.inboxData;
+ const data=state.inboxRequestKey&&state.inboxRequestKey!==viewKey(state)?null:state.inboxData;
  const available=Boolean(selectedQuestionProvider(state));
  const shown=data?.items.length||0,start=shown?(state.inboxPage||0)*(state.inboxPageSize||10)+1:0,total=data?.total??shown;
  return html`<div class="inbox-controls inbox-filter-panel workspace-control-panel">

@@ -44,6 +44,7 @@ final class ReportStockInsights
                 $channels[$name]=['channel'=>$name,'previous'=>0,'recent'=>0];
                 foreach(['previous','recent'] as $index=>$field){
                     foreach($units[$index] as $key=>$product){
+                        $key=$name.':'.$key;
                         $products[$key]??=['sku'=>$product['sku'],'title'=>$product['title'],'previous'=>0,'recent'=>0];
                         $products[$key][$field]+=$product['units'];
                         $channels[$name][$field]+=$product['units'];
@@ -89,7 +90,7 @@ final class ReportStockInsights
         return $result;
     }
 
-    private function stock(int $company,array $products,array $allowed,bool $complete,array &$alerts):array
+    private function stock(int $company,array &$products,array $allowed,bool $complete,array &$alerts):array
     {
         $profile=CustomerSetupSelection::profile($this->db,$company);
         $mode=(new InventorySettings($this->db))->preferences($company,$profile)['mode'];
@@ -107,24 +108,59 @@ final class ReportStockInsights
         }
         $cards=array_map(static fn(array $rows):array=>reset($rows),array_filter($matches,static fn(array $rows):bool=>count($rows)===1));
         $result=[];
+        $sales=[];
+        $aliases=InventoryStockCard::aliases($profile);
+        $legacy=$aliases===null;
+        $members=[];
+        foreach($aliases??[] as $source=>$target)$members[$target][]=$source;
         foreach(array_chunk($cards,300,true) as $batch){
-            $keys=array_column($batch,'product_key');
+            $targets=array_column($batch,'product_key');
+            $keys=$targets;
+            foreach($targets as $target)foreach($members[$target]??[] as $member)$keys[]=$member;
+            if($legacy){
+                $resolved=InventoryStockCard::productKeySql($this->db,'p');
+                $in=implode(',',array_fill(0,count($targets),'?'));
+                $keys=[];
+                foreach($this->db->all("SELECT p.product_key,$resolved AS target FROM inventory_products p
+                    WHERE p.company_id=? AND $resolved IN ($in)",[$company,...$targets]) as $row){
+                    $keys[]=$row['product_key'];
+                    $aliases[$row['product_key']]=$row['target'];
+                }
+                if(!$keys)continue;
+            }
             $marks=implode(',',array_fill(0,count($keys),'?'));
-            $blocked=array_fill_keys(array_column($this->db->all("SELECT product_key FROM inventory_commands
-                WHERE company_id=? AND state='pending' AND product_key IN ($marks)",[$company,...$keys]),'product_key'),true);
+            $pending=[];
+            foreach($this->db->all("SELECT product_key FROM inventory_commands
+                WHERE company_id=? AND state='pending' AND product_key IN ($marks)",[$company,...$keys]) as $command){
+                $id=$command['product_key'];
+                $pending[$aliases[$id]??$id]=true;
+            }
             $unverified=[];
             foreach($this->db->all("SELECT product_key,provider,listing_key,evidence FROM inventory_listings
                 WHERE company_id=? AND product_key IN ($marks)",[$company,...$keys]) as $listing){
                 if((json_decode($listing['evidence'],true)['identityVerified']??null)!==true)
-                    $unverified[$listing['product_key']][$listing['provider'].':'.$listing['listing_key']]=true;
+                    $unverified[$aliases[$listing['product_key']]??$listing['product_key']][$listing['provider'].':'.$listing['listing_key']]=true;
             }
             $sources=(new InventorySourceStock($this->db))->forKeys($company,$keys,
                 includeCataloguePresence:true,includeVerifiedPazaramaSale:true,preserveListingKeys:true);
-            $shared=$mode==='horoz'?(new InventorySharedStock($this->db))->forKeys($company,$keys):[];
+            $grouped=[];
+            foreach($sources as $source=>$offers){
+                $target=$aliases[$source]??$source;
+                $grouped[$target]=($grouped[$target]??[])+$offers;
+            }
+            $shared=$mode==='horoz'?(new InventorySharedStock($this->db))->forKeys($company,$targets):[];
             foreach($batch as $key=>$card){
                 $id=$card['product_key'];
-                if(isset($blocked[$id]))continue;
-                $snapshots=array_filter($sources[$id]??[],static fn($s)=>($s['catalogPresent']??true)!==false);
+                foreach($grouped[$id]??[] as $ref=>$offer){
+                    $code=$offer['provider'].':sku:'.$offer['sku'];
+                    if(!isset($products[$code]))continue;
+                    $direct=$matches['sku:'.$offer['sku']]??[];
+                    $verified=!isset($unverified[$id][$ref])&&($offer['catalogPresent']??true);
+                    $sales[$code][$key]=($sales[$code][$key]??true)&&$verified
+                        &&(!$direct||(count($direct)===1&&isset($direct[$id])));
+                }
+                if(isset($pending[$id]))continue;
+                $snapshots=array_filter($grouped[$id]??[],static fn($s)=>($s['catalogPresent']??true)!==false);
                 if(!$snapshots)continue;
                 $checked=[];
                 foreach($snapshots as $ref=>$s){
@@ -147,13 +183,26 @@ final class ReportStockInsights
                     static fn($s)=>$s['saleActive']===true&&$s['quantity']!==$target);
                 if(empty($totals['marketplaceStockSynchronizing'])&&($commonMismatch||count(array_unique(array_column($snapshots,'quantity')))>1))
                     $alerts[]=['sku'=>$card['sku'],'channel'=>implode(', ',array_unique(array_column($snapshots,'provider'))),'kind'=>'different'];
-                if($complete&&!isset($products[$key])&&$quantity>0&&array_filter($snapshots,static fn($s)=>$s['saleActive']===true)
+                if($complete&&!array_filter($snapshots,static fn($s)=>isset($products[$s['provider'].':'.$key]))&&$quantity>0&&array_filter($snapshots,static fn($s)=>$s['saleActive']===true)
                     &&!array_filter($snapshots,static fn($s)=>$s['sku']!==$card['sku']))
                     $alerts[]=['sku'=>$card['sku'],'channel'=>implode(', ',array_unique(array_column($snapshots,'provider'))),'kind'=>'idle'];
                 if(!$commonMismatch&&$totals['marketplaceHealth']==='current'&&!$totals['marketplaceStockDifferent']
                     &&is_int($quantity)&&$quantity>=0)$result[$key]=$quantity;
             }
         }
+        // Retain unmatched sales by channel without assigning an unproven stock balance.
+        $merged=[];
+        foreach($products as $source=>$row){
+            $links=$sales[$source]??[];
+            $key=count($links)===1&&reset($links)?array_key_first($links):$source;
+            if(isset($cards[$key]))$row['sku']=$cards[$key]['sku'];
+            if(!isset($merged[$key]))$merged[$key]=$row;
+            else{
+                $merged[$key]['previous']+=$row['previous'];
+                $merged[$key]['recent']+=$row['recent'];
+            }
+        }
+        $products=$merged;
         return $result;
     }
 }

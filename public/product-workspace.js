@@ -40,7 +40,8 @@ export function openProductWorkspace(item,{company,current,onClose=()=>{},onRetu
  const alive=()=>current()&&dialog.open&&dialog.contains(panels)&&!controller.signal.aborted;
  bindIdentifierCopy(dialog,alive);
  const buttons=[...dialog.querySelectorAll('[data-product-tab]')],views=new Map([...panels.children].map(panel=>[panel.dataset.productPanel,panel]));
- function stockSaved(stock){Object.assign(data.item,stock);changed=true;const total=panels.querySelector('[data-product-total]');if(total)total.textContent=(stock.totalQuantity==null?'—':stock.totalQuantity.toLocaleString('tr-TR'))+' adet';paintInformation();historyDirty=true;}
+ function listingStockChanged(){views.get('configuration')?.dispatchEvent(new Event('stock-listing-source'));}
+ function stockSaved(stock){Object.assign(data.item,stock);listingStockChanged();changed=true;const total=panels.querySelector('[data-product-total]');if(total)total.textContent=(stock.totalQuantity==null?'—':stock.totalQuantity.toLocaleString('tr-TR'))+' adet';paintInformation();historyDirty=true;}
  let data,active=first,editor,history,transfers,changed=false,priceFields=[];
  const trail=productTrail();
  let historyDirty=false,editorDirty=false;
@@ -143,7 +144,8 @@ export function openProductWorkspace(item,{company,current,onClose=()=>{},onRetu
   if(key==='configuration'&&!views.get(key).dataset.ready){
    const panel=views.get(key);
    panel.dataset.ready='true';
-   void mountInventoryProductConfiguration(panel,data.item,{company,current:alive,signal:controller.signal,onSaved:(version,images)=>updateProductContentVersion('media',version,images),newProduct,openContent:()=>select('media',true),listingPrefill:targeted?listingPrefill:null});
+   void mountInventoryProductConfiguration(panel,data.item,{company,current:alive,signal:controller.signal,stockSource:()=>data.item,
+    onSaved:(version,images)=>updateProductContentVersion('media',version,images),newProduct,openContent:()=>select('media',true),listingPrefill:targeted?listingPrefill:null});
   }
   if(key==='channelPreview')void mountStockChannelPreview(views.get(key),data.item,{company,current:alive,signal:controller.signal});
   if(key==='erp'&&!views.get(key).dataset.ready){
@@ -243,6 +245,7 @@ export function openProductWorkspace(item,{company,current,onClose=()=>{},onRetu
    ||previous?.item.pending!==response.item.pending||previous?.item.removed!==response.item.removed;
   const top=panels.scrollTop,dialogTop=dialog.scrollTop;
   data=response;
+  if(previous)listingStockChanged();
   paintListings();paintInformation();
   for(const button of buttons){
    const key=button.dataset.productTab;

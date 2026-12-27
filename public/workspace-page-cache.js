@@ -1,6 +1,25 @@
 import {workspaceToken,sameWorkspace} from './workspace-context.js';
 const pages=new Map(),updatePositions=new Map();const lifetime=90000,limit=24;
 const productWrites=new Map();
+const transferWrites=new Map();
+let localWrite=0;
+export function transferReadGuard(path){
+ const company=Number(new URLSearchParams(path.split('?')[1]||'').get('company'));
+ if(!Number.isSafeInteger(company)||company<1)return null;
+ const version=transferWrites.get(company),write=localWrite;
+ return ()=>write===localWrite&&version===transferWrites.get(company);
+}
+
+// Retain navigation and filters, never rows from a previous transfer.
+export function invalidateTransferPages(company){
+ if(!Number.isSafeInteger(company)||company<1)return;
+ transferWrites.set(company,++revision);
+ for(const [key,item] of pages){
+  const [token,,,,,view]=JSON.parse(key);
+  if(Number(token.company)!==company||stockViews.has(view))continue;
+  for(const field of ['data','report','counts','pendingTotal','inboxData','inboxRequestKey','revision'])delete item.value[field];
+ }
+}
 let revision=0;
 export const pageRevision=()=>revision;
 const stockViews=new Set(['inventory','stockCards','fileCenter','marketplaceStocks','financeProfitability']);
@@ -115,6 +134,7 @@ export function pageSnapshot(state,view,fields){
  };
 }
 export function clearPageSnapshots(path='',data){
+ localWrite++;
  revision++;
  pages.clear();updatePositions.clear();
  if(!/^\/(?:inventory|file-center\/products|management\/marketplaces(?:-bulk)?|integrations)(?:[/?]|$)/.test(path))return;

@@ -49,8 +49,11 @@ export function bindReturns(app,state){
    for(const name of filterFields)model[name]=filters[name];
    model.data=data;markPageUpdated();model.page=data.page;model.pageSize=data.pageSize;snapshot.save(model);loaded=true;
   }}
-  catch(error){if(request.active()&&error.name!=='AbortError')model.error=error.message;}
-  finally{if(request.finish()){root.removeAttribute('aria-busy');if(!blocked())paint();}}
+  catch(error){if(request.active()&&error.name!=='AbortError'){
+   if([401,403,404].includes(error.status)){model.data=null;snapshot.save(model);}
+   model.error=error.message;
+  }}
+  finally{if(request.finish()){root.removeAttribute('aria-busy');if(!model.data||!blocked())paint();}}
   return loaded;
  }
  root.addEventListener('submit',event=>{if(!event.target.matches('[data-return-filters]'))return;event.preventDefault();void refresh(false,0,readSearchFilters(event.target,model,{fieldName:'search',commitSearch:true}));});

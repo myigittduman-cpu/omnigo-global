@@ -7,6 +7,7 @@ import {currentLocale,html,t} from './i18n.js';
 import {contentError,loadingState} from './content-state.js';
 import {showDesktopDialog} from './desktop-dialog.js';
 import {latestPageRead} from './latest-page-read.js';
+import {watchStockTable} from './workspace-page-cache.js';
 import {marketplaceLogo} from './marketplace-branding.js';
 import {paginationButtons} from './pagination-controls.js';
 import {configureSearchInput} from './search-input.js';
@@ -247,6 +248,7 @@ export function openCompetitorAnalysis(state,{provider,query=''}={}){
    paint(data);
    const notice=changes(provider,data,!lastPage);
    lastPage=data;
+   dialog.dispatchEvent(new Event('omnigo-competitor-updated'));
    if(notice&&read.active())toast(notice);
    if(move)scrollTableStart(dialog,'[data-page-frame]');
   }catch{
@@ -271,7 +273,7 @@ export function openCompetitorAnalysis(state,{provider,query=''}={}){
    const {openSmartPrices}=await import('./smart-price.js');
    if(!current())return;
    const provider=model.provider;
-   const rows=lastPage&&validPage(state,provider,lastPage)&&offerSourceReady(lastPage)?lastPage.items:[];
+   const rows=()=>lastPage&&validPage(state,provider,lastPage)&&offerSourceReady(lastPage)?lastPage.items:[];
    openSmartPrices(state,dialog,provider,rows,()=>allowed()&&model.provider===provider);
   }catch{if(current())toast(t('Simülasyon ekranı açılamadı. Yeniden deneyin.'));}
   finally{smart.disabled=false;}
@@ -301,9 +303,12 @@ export function openCompetitorAnalysis(state,{provider,query=''}={}){
  const observer=new MutationObserver(refresh);
  observer.observe(dialog,{attributes:true,attributeFilter:['data-workspace-page']});
  const timer=setInterval(refresh,60000);
+ const stopWatching=watchStockTable(dialog,token.company,{
+  pending:()=>dialog.open&&allowed(),ready:()=>visible()&&!model.loading,refresh
+ });
  document.addEventListener('visibilitychange',refresh);
  dialog.addEventListener('close',()=>{
-  reads.cancel();observer.disconnect();clearInterval(timer);
+  stopWatching();reads.cancel();observer.disconnect();clearInterval(timer);
   document.removeEventListener('visibilitychange',refresh);dialog.remove();
  },{once:true});
  void load({});

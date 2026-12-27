@@ -6,6 +6,7 @@ import {currentLocale,html,t} from './i18n.js';
 import {inventoryCapabilities} from './inventory-capabilities.js';
 import {date,esc} from './ui.js';
 import {sameWorkspace,workspaceToken} from './workspace-context.js';
+import {watchStockChanges} from './workspace-page-cache.js';
 
 export function stockInsightsAllowed(state,report){
  if(!state||state.view!=='analytics'||state.demo||state.data?.publicDemo||!['admin','client'].includes(state.user?.role)||
@@ -77,35 +78,61 @@ export function stockFigures(data,company,today=calendarToday()){
 
 export function bindStockInsights(root,state,current,read=api){
  const token=workspaceToken(state);
- let pending=null,markup='',expires=0;
+ let pending=null,markup='',expires=0,panel=null,refresh=null;
+ function invalidate(){
+  pending?.abort();pending=null;markup='';expires=0;
+ }
+ function detach(){
+  if(panel)panel.ontoggle=null;
+  panel=null;refresh=null;
+  pending?.abort();pending=null;
+ }
+ if(typeof window!=='undefined'&&root.ownerDocument?.body){
+  const unsubscribe=watchStockChanges(token.company,()=>{
+   invalidate();
+   if(panel?.open)void refresh?.();
+   else if(panel)paintContent(panel.querySelector('[data-stock-results]'),'');
+  });
+  const observer=new MutationObserver(()=>{
+   if(!root.isConnected){
+    unsubscribe();observer.disconnect();detach();invalidate();
+   }else if(panel&&!panel.isConnected)detach();
+  });
+  observer.observe(root.ownerDocument.body,{childList:true,subtree:true});
+ }
  return function sync(report,expanded){
-  const panel=root.querySelector('[data-stock-insights]');
-  const active=()=>current()&&sameWorkspace(state,token)&&stockInsightsAllowed(state,report)&&panel?.isConnected&&panel.open;
-  if(!panel||!stockInsightsAllowed(state,report)){
-   pending?.abort();pending=null;markup='';expires=0;panel?.remove();return;
+  const target=root.querySelector('[data-stock-insights]');
+  if(panel!==target)detach();
+  if(!target||!sameWorkspace(state,token)||!stockInsightsAllowed(state,report)){
+   detach();invalidate();target?.remove();return;
   }
+  panel=target;
+  const active=()=>panel===target&&current()&&sameWorkspace(state,token)&&stockInsightsAllowed(state,report)&&target.isConnected&&target.open;
   const host=panel.querySelector('[data-stock-results]');
   const update=async()=>{
-   if(!active()){if(pending?.target===panel){pending.abort();pending=null;}return;}
+   if(!active()){if(pending?.target===target){pending.abort();pending=null;}return;}
    if(expires>Date.now()&&markup){paintContent(host,markup);return;}
    if(pending?.target===panel)return;
    pending?.abort();
    const controller=new AbortController();
    pending={target:panel,controller,abort:()=>controller.abort()};
-   paintContent(host,html('<p class="report-note">Satış ve stok verileri hazırlanıyor…</p>'));
+   if(!host.firstChild)paintContent(host,html('<p class="report-note">Satış ve stok verileri hazırlanıyor…</p>'));
    try{
     const data=await read('/analytics/report?'+new URLSearchParams({company:token.company,stockInsights:1}),'GET',undefined,{signal:controller.signal});
     if(controller.signal.aborted||!active())return;
     markup=stockFigures(data,token.company);expires=Date.now()+180000;
+    const alertsOpen=host.querySelector?.('details')?.open;
     paintContent(host,markup);
+    const alerts=host.querySelector?.('details');
+    if(alerts&&alertsOpen)alerts.open=true;
    }catch{
     if(!controller.signal.aborted&&active()){
      markup='';paintContent(host,html('<p class="report-warning">Satış ve stok verileri doğrulanamadı. Bölümü tekrar açarak yenileyebilirsiniz.</p>'));
     }
    }finally{if(pending?.controller===controller)pending=null;}
   };
-  panel.ontoggle=update;
+  refresh=panel.ontoggle=update;
   if(expanded)panel.open=true;
-  if(panel.open)void update();
+  void update();
  };
 }

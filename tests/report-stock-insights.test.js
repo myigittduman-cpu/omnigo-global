@@ -88,3 +88,56 @@ test('Lazy stock request ignores late data after context change and keeps filter
  assert.doesNotMatch(host.innerHTML,/Example/);
  assert.deepEqual(user.reportFilters,before);
 });
+
+test('Stock signals bypass the cache only for the current store and discard superseded, closed and detached reads',async t=>{
+ const originalWindow=globalThis.window,originalObserver=globalThis.MutationObserver;
+ let removed,disconnected=false;
+ globalThis.window=new EventTarget();
+ globalThis.MutationObserver=class{
+  constructor(callback){removed=callback;}
+  observe(){}
+  disconnect(){disconnected=true;}
+ };
+ t.after(()=>{
+  if(originalWindow)globalThis.window=originalWindow;else delete globalThis.window;
+  if(originalObserver)globalThis.MutationObserver=originalObserver;else delete globalThis.MutationObserver;
+ });
+ const changed=async company=>{
+  window.dispatchEvent(new CustomEvent('omnigo-inventory-changed',{detail:{company}}));
+  await new Promise(resolve=>setTimeout(resolve,110));
+ };
+ const host={},user=state('client'),requests=[];
+ const panel={open:true,isConnected:true,querySelector:()=>host};
+ const root={isConnected:true,ownerDocument:{body:{}},querySelector:()=>panel};
+ const bind=bindStockInsights(root,user,()=>true,(_url,_method,_body,{signal})=>
+  new Promise(resolve=>requests.push({signal,resolve})));
+ const finish=async(index,title)=>{
+  const result=data();result.products[0].title=title;
+  requests[index].resolve(result);await Promise.resolve();
+ };
+ bind(report,true);await finish(0,'Initial');
+ await changed(4);bind(report,true);
+ assert.equal(requests.length,1);
+ await changed(3);await changed(3);
+ assert.equal(requests.length,3);
+ assert.equal(requests[1].signal.aborted,true);
+ await finish(2,'Updated');await finish(1,'Old');
+ assert.match(host.innerHTML,/Updated/);
+ assert.doesNotMatch(host.innerHTML,/Old/);
+ panel.open=false;await panel.ontoggle();
+ await changed(3);
+ assert.equal(requests.length,3);
+ panel.open=true;void panel.ontoggle();
+ panel.open=false;await panel.ontoggle();
+ assert.equal(requests[3].signal.aborted,true);
+ await finish(3,'Closed');
+ assert.doesNotMatch(host.innerHTML,/Closed/);
+ panel.open=true;void panel.ontoggle();
+ root.isConnected=panel.isConnected=false;removed();
+ assert.equal(disconnected,true);
+ assert.equal(requests[4].signal.aborted,true);
+ assert.equal(panel.ontoggle,null);
+ await finish(4,'Removed');await changed(3);
+ assert.equal(requests.length,5);
+ assert.doesNotMatch(host.innerHTML,/Removed/);
+});

@@ -54,7 +54,14 @@ export function bindDelivery(app,state){
   if(!silent)paint();
   try{
    const data=await api(endpoint(`orders?${listQuery()}&mode=${model.queue}&limit=${deliveryPageLimit(model.queue,model.queueSize)}&page=${model.queue==='all'?0:page}`),'GET',undefined,{signal:request.signal});
-   if(!request.active()||blocked())return;model.data=data;model.navigation={cities:data.cities,queues:data.queues};model.page=model.queue==='all'?Math.min(model.page,deliveryCardPageCount(data.items,model.cardSize)-1):data.page;model.revision=data.revision;scopeReset=applyDeliveryScope(model,data);snapshot.save(model);markPageUpdated();
+   if(!request.active()||blocked())return;
+   scopeReset=applyDeliveryScope(model,data);
+   if(scopeReset){
+    model.data=null;model.navigation=null;model.revision=null;
+    snapshot.save(model);
+    return;
+   }
+   model.data=data;model.navigation={cities:data.cities,queues:data.queues};model.page=model.queue==='all'?Math.min(model.page,deliveryCardPageCount(data.items,model.cardSize)-1):data.page;model.revision=data.revision;snapshot.save(model);markPageUpdated();
    model.selected=readOnly?new Set():refreshedDeliverySelection(model,data.items);
    loaded=true;
   }catch(e){if(request.active()&&e.name!=='AbortError'){
@@ -62,7 +69,7 @@ export function bindDelivery(app,state){
    model.message=e.message;if(manual)throw e;
   }}finally{
    if(request.finish()&&!blocked()){
-    if(scopeReset){void refresh();return;}
+    if(scopeReset)return refresh({manual,scrollToTable,focus});
     paint();
     if(loaded&&scrollToTable)scrollTableStart(root,'.delivery-orders');
     if(focus)root.querySelector(focus)?.focus({preventScroll:true});

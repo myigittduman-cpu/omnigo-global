@@ -1,4 +1,4 @@
-import {clearPageSnapshots} from './workspace-page-cache.js';
+import {clearPageSnapshots,transferReadGuard} from './workspace-page-cache.js';
 import {restoreNativeSession,syncNativeSession,forgetNativeSession} from './native-session.js';
 import {applyWorkspaceDesign} from './workspace-design-state.js';
 import {t as i18nT,text as i18nText,html as i18nHtml} from './i18n.js';
@@ -27,10 +27,12 @@ export async function upload(path,data,{signal}={}){
  }
  return result;
 }
-export async function api(path,method='GET',data,{confirmed=false,signal,accessRetried=false}={}){
+export async function api(path,method='GET',data,{confirmed=false,signal,accessRetried=false,readingAgain=false}={}){
  if(!confirmed)await confirmMutation(path,method,data);
  await restoreNativeSession();
  const saveOwner=csrf,operatorOwner=operatorToken;
+ const tracked=method==='GET'&&/^\/(?:(?:admin|management)\/)?(?:dashboard|orders|returns|shipments|deliveries|city-products|analytics|payments|finance|inbox|marketplace-questions|notifications|shopify|support|file-center|inventory|delivery|reports|connection-health|marketplaces)(?:[/?]|$)/.test(path);
+ const valid=tracked?transferReadGuard(path):null;
  const response=await fetch('/api'+path,{method,signal,cache:'no-store',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf,'X-Omnigo-Operator':operatorToken,...accessHeaders(path,method,data)},...(data?{body:JSON.stringify(data)}:{})});
  const result=await readApiResponse(response);if(!response.ok){
   if(response.status===503&&result?.maintenance?.active)applyPortalMaintenance(result.maintenance);
@@ -41,6 +43,12 @@ export async function api(path,method='GET',data,{confirmed=false,signal,accessR
    if(await renewMarketplaceAccess(company,current))return api(path,method,data,{confirmed:true,signal,accessRetried:true});
   }
   const error=new Error(i18nT(result.error)||i18nT('İşlem tamamlanamadı.'));error.status=response.status;throw error;
+ }
+ // A late response must not restore rows from before a successful change.
+ if(valid&&!valid()){
+  if(signal?.aborted||saveOwner!==csrf||operatorOwner!==operatorToken)throw new DOMException('Context changed','AbortError');
+  if(readingAgain)throw new Error(i18nT('Veriler yeniden değişti. Güncel kayıtlar bekleniyor.'));
+  return api(path,method,data,{confirmed:true,signal,accessRetried,readingAgain:true});
  }
  await syncNativeSession(path,method,result);
  if(path==='/login'||path==='/login/mfa/verify'||path==='/logout')void checkPortalMaintenance();
