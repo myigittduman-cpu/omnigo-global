@@ -51,6 +51,22 @@ final class PazaramaAuthClient
         return ['accessToken'=>$data['access_token'],'expiresAt'=>time()+min(3600,$data['expires_in'])-30];
     }
 
+    /** @param \Closure(string):array $read One idempotent API read, without local or remote writes. */
+    public function readVerified(PazaramaCredentials $credentials, int $deadline, \Closure $read): array
+    {
+        for ($attempt = 0; ; $attempt++) {
+            // Authentication and seller verification errors must never trigger another login.
+            $token = $this->authenticate($credentials, $deadline)['accessToken'];
+            PazaramaSellerIdentity::verify($token, $credentials->sellerId);
+            if (time() >= $deadline) throw new SyncFailure(503);
+            try {
+                return $read($token);
+            } catch (SyncFailure $error) {
+                if ($attempt !== 0 || $error->httpStatus !== 401 || $error->retryAfter > 0) throw $error;
+            }
+        }
+    }
+
     private function request(array $headers, string $body, int $deadline): array
     {
         if (!function_exists('curl_init')) throw new SyncFailure(503);

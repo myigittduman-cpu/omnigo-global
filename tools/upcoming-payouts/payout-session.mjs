@@ -82,8 +82,26 @@ async function endpoint(home){
 export async function requestReport(home,identity){
  if(!identityValid(identity))throw new Error('invalid seller');
  const path=await endpoint(home);
+ return recoverPanelRead(timeout=>readSocket(path,identity,timeout));
+}
+
+// Give the seller site time to finish its own session renewal. Never retry a
+// login challenge, an access denial, an invalid seller, or a portal submission.
+export async function recoverPanelRead(read,sleep=delay,now=Date.now){
+ const deadline=now()+130000;
+ try{return await read(130000);}
+ catch(error){
+  if(!(error instanceof ReportError)||error.message!=='seller-401'||deadline-now()<40000)throw error;
+  await sleep(6000);
+  const remaining=deadline-now();
+  if(remaining<30000)throw error;
+  return read(remaining);
+ }
+}
+
+async function readSocket(path,identity,timeout){
  const socket=createConnection(path);
- socket.setTimeout(130000,()=>socket.destroy(new Error('session timeout')));
+ const timer=setTimeout(()=>socket.destroy(new Error('session timeout')),timeout);
  try{
   await once(socket,'connect');
   socket.write(JSON.stringify({identity})+'\n');
@@ -96,7 +114,7 @@ export async function requestReport(home,identity){
   if(reply?.ok!==true)throw new ReportError(reply?.reason);
   if(!resultForWire(reply).ok)throw new ReportError('invalid-report');
   return {rows:reply.rows,observedAt:reply.observedAt};
- }finally{socket.destroy();}
+ }finally{clearTimeout(timer);socket.destroy();}
 }
 async function run(){
  process.umask(0o077);

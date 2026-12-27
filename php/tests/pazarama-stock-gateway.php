@@ -56,6 +56,29 @@ $response['data']['sellerProducts'][0]['stockCode']=$sku;
 $gateway->approvedPage($config,'a+b/c=',$deadline);
 must(end($requests)[2]==='Size=100&Cursor=a%2Bb%2Fc%3D','Katalog imleci bir değer olarak aktarılır.');
 
+$authCalls=0;
+$renewAuth=new PazaramaAuthClient(static function()use(&$authCalls,$token){
+    $authCalls++;
+    return ['status'=>200,'body'=>json_encode(['access_token'=>$token.$authCalls,'token_type'=>'Bearer','expires_in'=>600])];
+});
+$steps=[200,401,200,401,200,401,401,403,401];
+$calls=[];
+$renewGateway=new PazaramaStockGateway(static function($method,$url,$headers)use(&$steps,&$calls,$response,$token,&$authCalls){
+    must(in_array('Authorization: Bearer '.$token.$authCalls,$headers,true),'Sorgu en son doğrulanan bağlantıyı kullanır.');
+    $calls[]=[$method,$url];
+    return ['status'=>array_shift($steps),'body'=>json_encode($response)];
+},$renewAuth);
+$renewGateway->approvedPage($config,null,$deadline);
+$renewGateway->approvedPage($config,'next',$deadline);
+must($authCalls===2&&$calls[1]===$calls[2],'Aynı sayfa bir kez yeni yetkiyle alınır.');
+must($renewGateway->read($config,$sku,$deadline,$barcode)===$listing&&$authCalls===3&&$calls[3]===$calls[4],'Aynı barkod yeni yetkiyle okunur.');
+rejects(fn()=>$renewGateway->approvedPage($config,null,$deadline));
+must($authCalls===4&&count($calls)===7,'İkinci 401 durdurur.');
+rejects(fn()=>$renewGateway->approvedPage($config,null,$deadline));
+must($authCalls===5&&count($calls)===8,'Reddedilen token saklanmaz, 403 tekrar edilmez.');
+rejects(fn()=>$renewGateway->submit($config,$listing,7,$deadline));
+must(count($calls)===9&&$calls[8][0]==='POST'&&$authCalls===5,'Stok gönderimi 401 için tekrarlanmaz.');
+
 $legacy=['success'=>true,'data'=>[$item]];
 must(InventoryCatalogPage::normalize('pazarama',$legacy,0)['items'][0]['saleActive']===null,'Eski katalog satılabilirlik kanıtı değildir.');
 must(InventoryCatalogPage::normalize('pazarama',$legacy,0,1,true)['items'][0]['saleActive']===true,'Satıştaki ürünler kaynağı açık durumu doğrular.');

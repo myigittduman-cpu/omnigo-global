@@ -76,11 +76,10 @@ final class PazaramaCommissionAdapter implements ScheduledReadAdapter
         $from = $scan['window'];
         $to = min((new \DateTimeImmutable($from))->modify('+29 days')->format('Y-m-d'), $scan['to']);
         $credentials = PazaramaCredentials::fromArray($connection);
-        $token = ($this->auth ?? new PazaramaAuthClient())->authenticate($credentials, $deadline)['accessToken'];
-        PazaramaSellerIdentity::verify($token, $credentials->sellerId);
         $next = PazaramaDateWindow::financeNext($start, $end, $to);
         try {
-            $window = ($this->finance ?? new FinanceClient())->pazaramaCommission($token, $from, $to, $deadline);
+            $window = ($this->auth ?? new PazaramaAuthClient())->readVerified($credentials, $deadline,
+                fn(string $token): array => ($this->finance ?? new FinanceClient())->pazaramaCommission($token, $from, $to, $deadline));
         } catch (PazaramaFinanceFailure $error) {
             if ($error->noContent) {
                 $state['retryWindow'] = ['connection'=>$sourceVersion,'first'=>$start,'window'=>$next];

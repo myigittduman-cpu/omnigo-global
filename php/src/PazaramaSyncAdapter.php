@@ -24,11 +24,14 @@ final class PazaramaSyncAdapter implements ScheduledReadAdapter
         }
         $scan=$state['scan'];$stage='authentication';
         try{
-            $token=($this->auth??new PazaramaAuthClient())->authenticate(PazaramaCredentials::fromArray($config),$deadline);
-            PazaramaSellerIdentity::verify($token['accessToken'],$config['sellerId']);$state['sellerVerified']=true;
-            $stage='orders';$end=PazaramaDateWindow::end($scan['cursor'],$scan['end']);
+            $end=PazaramaDateWindow::end($scan['cursor'],$scan['end']);
             if($end<=$scan['cursor'])throw new SyncFailure(503,60);
-            $raw=($this->reader??new PazaramaReadClient())->orders($token['accessToken'],$scan['cursor'],$end,$scan['page'],$deadline);
+            $raw=($this->auth??new PazaramaAuthClient())->readVerified(PazaramaCredentials::fromArray($config),$deadline,
+                function(string $token) use (&$stage,$scan,$end,$deadline): array {
+                    $stage='orders';
+                    return ($this->reader??new PazaramaReadClient())->orders($token,$scan['cursor'],$end,$scan['page'],$deadline);
+                });
+            $state['sellerVerified']=true;
             $stage='preview';$mapped=array_map([PazaramaSalesMapper::class,'order'],$raw);$page=[];$eligible=[];
             // The API ignores the time portion: freeze the published snapshot at scan.through.
             foreach($mapped as $index=>$order)if(strtotime($order['createdAt'])>=strtotime($scan['from'])&&strtotime($order['createdAt'])<=strtotime($scan['through'])){$page[]=$order;$eligible[]=$raw[$index];}
@@ -45,6 +48,6 @@ final class PazaramaSyncAdapter implements ScheduledReadAdapter
             $old['failure']=PazaramaDiagnostics::failure($stage,$error);
             $store->commit($companyId,$row,$config,$old,[],false,false);
             throw $error;
-        }finally{unset($token);}
+        }
     }
 }

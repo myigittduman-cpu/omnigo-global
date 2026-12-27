@@ -229,9 +229,8 @@ final class UpcomingPayoutAdapter implements ScheduledReadAdapter
         }
         if ($this->provider === 'pazarama') {
             $credentials = PazaramaCredentials::fromArray($settings);
-            $auth = ($this->pazaramaAuth ?? new PazaramaAuthClient())->authenticate($credentials,$deadline);
-            PazaramaSellerIdentity::verify($auth['accessToken'],$credentials->sellerId);
-            return ($this->finance ?? new FinanceClient())->pazaramaUpcoming($auth['accessToken'],$from,$through,$deadline);
+            return ($this->pazaramaAuth ?? new PazaramaAuthClient())->readVerified($credentials, $deadline,
+                fn(string $token): array => ($this->finance ?? new FinanceClient())->pazaramaUpcoming($token,$from,$through,$deadline));
         }
         return ($this->reader ?? new N11FinanceClient())->settlements(
             N11Credentials::fromArray($settings),$from,$through,$cursor,$deadline);

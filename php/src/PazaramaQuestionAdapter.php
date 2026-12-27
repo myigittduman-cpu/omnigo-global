@@ -15,9 +15,8 @@ final class PazaramaQuestionAdapter implements ScheduledReadAdapter
         $row=$this->state($companyId);$state=$row?json_decode($row['payload'],true,32,JSON_THROW_ON_ERROR):[];
         $page=($state['revision']??null)===$config['revision']?($state['page']??1):1;
         try{
-            $token=($this->auth??new PazaramaAuthClient())->authenticate(PazaramaCredentials::fromArray($config),$deadline);
-            PazaramaSellerIdentity::verify($token['accessToken'],$config['sellerId']);
-            $data=($this->reader??new PazaramaReadClient())->questions($token['accessToken'],$page,$deadline);
+            $data=($this->auth??new PazaramaAuthClient())->readVerified(PazaramaCredentials::fromArray($config),$deadline,
+                fn(string $token): array => ($this->reader??new PazaramaReadClient())->questions($token,$page,$deadline));
             $emptyResponse=($data['empty']??false)===true&&$data['approvalAnswersByMerchantSearchs']===[]&&$data['pageResponse']['totalPages']===0;
             if(!$emptyResponse&&strcasecmp((string)($data['sellerId']??''),$config['sellerId'])!==0)throw new SyncFailure(403);
             $threads=array_map([PazaramaQuestionMapper::class,'thread'],$data['approvalAnswersByMerchantSearchs']);
@@ -28,7 +27,7 @@ final class PazaramaQuestionAdapter implements ScheduledReadAdapter
         }catch(\Throwable $error){
             $state['failure']=PazaramaDiagnostics::failure('questions',$error);
             $this->commit($companyId,$row,$config,$state,[]);throw $error;
-        }finally{unset($token);}
+        }
     }
     private function state(int $company): ?array{return $this->db->one("SELECT id,payload,version FROM records WHERE company_id=? AND kind='sync_pazarama_questions'",[$company]);}
     private function commit(int $company,?array $before,array $config,array $next,array $threads): void

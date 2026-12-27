@@ -116,3 +116,22 @@ test('Portal retry is bounded, renews the abort signal and never repeats a submi
  let calls=0;
  assert.equal((await requestPortal(async()=>new Response('',{status:++calls===1?502:200}),'test',{mode:'config'},{},async()=>{})).status,200);
 });
+
+test('A temporary seller 401 permits one verified read within the original budget',async()=>{
+ const {recoverPanelRead}=await import('./payout-session.mjs');
+ let clock=0;
+ const calls=[];
+ const result=await recoverPanelRead(async timeout=>{
+  calls.push(timeout);
+  if(calls.length===1){clock+=3000;throw new ReportError('seller-401');}
+  return report;
+ },async ms=>{clock+=ms;},()=>clock);
+ assert.deepEqual(calls,[130000,121000]);
+ assert.equal(result,report);
+ for(const reason of ['seller-401','seller-login','seller-403','wrong-seller','seller-429','invalid-report']){
+  let reads=0;
+  await assert.rejects(recoverPanelRead(async()=>{reads++;throw new ReportError(reason);},async()=>{}),{message:reason});
+  assert.equal(reads,reason==='seller-401'?2:1);
+ }
+ await assert.rejects(recoverPanelRead(async()=>{clock+=100000;throw new ReportError('seller-401');},async()=>assert.fail(),()=>clock),/seller-401/);
+});

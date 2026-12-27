@@ -21,8 +21,7 @@ final class PazaramaStockGateway implements MarketplaceStockGateway
     {
         $sku=StockGatewayReceipt::code($sku);
         $barcode=$this->barcode($barcode);
-        [$seller,$headers]=$this->connection($configuration,$deadline);
-        $page=$this->approved($headers,['code'=>$barcode],$deadline);
+        [$seller,$headers,$page]=$this->approved($configuration,['code'=>$barcode],$deadline);
         $rows=$page['sellerProducts'];
         if($includeClosed&&$rows===[]&&$page['nextCursor']===null){
             // Absence from the approved page alone cannot prove that the seller closed this offer.
@@ -66,9 +65,8 @@ final class PazaramaStockGateway implements MarketplaceStockGateway
 
     public function approvedPage(array $configuration,?string $cursor,int $deadline):array
     {
-        [, $headers]=$this->connection($configuration,$deadline);
         $query=$cursor===null?['Size'=>100]:['Size'=>100,'Cursor'=>$cursor];
-        return $this->approved($headers,$query,$deadline);
+        return $this->approved($configuration,$query,$deadline)[2];
     }
 
     public function submit(array $configuration,array $listing,int $quantity,int $deadline):string
@@ -144,14 +142,26 @@ final class PazaramaStockGateway implements MarketplaceStockGateway
         return $code;
     }
 
-    private function approved(array $headers,array $query,int $deadline):array
+    /** Only the catalogue GET may be replayed, never a submission or status change. */
+    private function approved(array $configuration,array $query,int $deadline):array
     {
-        $data=$this->http->request('GET',self::BASE.'product/products/approved?'.http_build_query($query),$headers,null,$deadline);
+        $url=self::BASE.'product/products/approved?'.http_build_query($query);
+        for($attempt=0; ; $attempt++){
+            [$seller,$headers]=$this->connection($configuration,$deadline);
+            try{
+                $data=$this->http->request('GET',$url,$headers,null,$deadline);
+                break;
+            }catch(MarketplaceStockFailure $error){
+                if($error->httpStatus!==401)throw $error;
+                $this->session=[];
+                if($attempt!==0||$deadline<=time())throw $error;
+            }
+        }
         $page=$data['data']??null;
         if(($data['success']??null)!==true||!is_array($page)||!is_array($page['sellerProducts']??null)||!array_is_list($page['sellerProducts'])
             ||!array_key_exists('nextCursor',$page)||($page['nextCursor']!==null&&(!is_string($page['nextCursor'])||$page['nextCursor']===''||strlen($page['nextCursor'])>2048)))
             throw new MarketplaceStockFailure();
-        return $page;
+        return [$seller,$headers,$page];
     }
 
     public function connection(array $configuration,int $deadline):array

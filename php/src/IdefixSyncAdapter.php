@@ -18,11 +18,20 @@ final class IdefixSyncAdapter implements ScheduledReadAdapter
         try{
             if(($scan['stream']??'orders')==='returns'){
                 $data=($this->returns??new IdefixReturnClient())->page($config,$scan['from'],$scan['end'],$scan['page'],$deadline);
-                if(isset($scan['claimTotal'])&&($scan['claimTotal']!==$data['total']||$scan['claimPages']!==$data['pages']))throw new SyncFailure(422);
+                if(isset($scan['claimTotal'])&&($scan['claimTotal']!==$data['total']||$scan['claimPages']!==$data['pages'])){
+                    // A moving page boundary invalidates staging, not the seller's API credentials.
+                    // Allow one fast restart per half hour, then retain the validation cooldown.
+                    $now=time();
+                    if($now-(int)($before['claimRestartAt']??0)<1800)throw new SyncFailure(422);
+                    unset($before['scan']);
+                    $before['claimRestartAt']=$now;
+                    throw new SyncFailure(409,60);
+                }
                 $scan['claimTotal']=$data['total'];$scan['claimPages']=$data['pages'];$scan['claimCount']=($scan['claimCount']??0)+$data['count'];
                 if($data['complete']&&$scan['claimCount']!==$data['total'])throw new SyncFailure(422);
                 if(!$data['complete']&&$scan['page']>=1000)throw new SyncFailure(422);
                 $scan['page']++;$state['scan']=$scan;$state['phase']='syncing';unset($state['code']);
+                if($data['complete'])unset($state['claimRestartAt']);
                 $store->commit($companyId,$row,$config,$state,[],false,$data['complete'],$data['claims'],$data['requests']??null);$this->delay=$data['complete']?900:60;return;
             }
             $data=($this->reader??new MarketplaceReadClient())->orders('idefix',$config,$start->setTimezone($zone)->format('Y-m-d H:i:s'),(new \DateTimeImmutable('@'.$end))->setTimezone($zone)->format('Y-m-d H:i:s'),$scan['page'],$deadline);

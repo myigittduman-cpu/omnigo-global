@@ -41,8 +41,13 @@ try{
  // The fixture contains two pages of the same scan, not a new set for each 14-day window.
  $db->run("UPDATE records SET payload=? WHERE company_id=1 AND kind='sync_idefix'",[json_encode(['phase'=>'pending','startDate'=>gmdate('c',time()-3600)])]);
  $returnMode='empty';
- $returns=new \Omnigo\IdefixReturnClient(new \Omnigo\QuestionReadTransport(function()use(&$returnMode){
+ $returns=new \Omnigo\IdefixReturnClient(new \Omnigo\QuestionReadTransport(function($url)use(&$returnMode){
   if($returnMode==='error')return ['status'=>429,'retryAfter'=>180];
+  if($returnMode==='moving'){
+   parse_str(parse_url($url,PHP_URL_QUERY),$query);
+   $page=(int)$query['page'];
+   return ['status'=>200,'body'=>json_encode(['items'=>[['items'=>[]]],'totalCount'=>50+$page,'pageCount'=>2,'currentPage'=>$page])];
+  }
   $items=$returnMode==='approved'?[['orderNumber'=>'100_2','items'=>[['id'=>91,'orderLineId'=>100,'state'=>'approved','discountedTotalPrice'=>'123.45']]]]:[];
   return ['status'=>200,'body'=>json_encode(['items'=>$items,'totalCount'=>count($items),'pageCount'=>count($items),'currentPage'=>1])];
  }));
@@ -70,6 +75,16 @@ try{
  check(json_decode($db->one('SELECT payload FROM records WHERE id=?',[$id])['payload'],true)['returnCents']===12345,'İade tamamlandığında siparişe atomik işlenir');
  $adapter->syncReadOnly(1,time()+30);while(isset($connection->status(1)['sync']['scan']))$adapter->syncReadOnly(1,time()+30);
  $record=$db->one('SELECT * FROM records WHERE id=?',[$id]);check(json_decode($record['payload'],true)['returnCents']===12345,'Tekrar tarama iadeyi iki kez düşmez');
+ $returnMode='moving';
+ foreach([409,422] as $expected){
+  for($step=0;$step<3;$step++)$adapter->syncReadOnly(1,time()+30);
+  try{$adapter->syncReadOnly(1,time()+30);throw new RuntimeException('Moving claims accepted');}
+  catch(SyncFailure $e){check($e->httpStatus===$expected&&($expected!==409||$e->retryAfter===60),'Only one quick restart after a changed claim total');}
+  check(!isset($connection->status(1)['sync']['scan'])&&$db->one('SELECT payload FROM records WHERE id=?',[$id])['payload']===$record['payload'],'Discard invalid cursor and preserve published snapshot');
+ }
+ $returnMode='approved';
+ for($step=0;$step<3;$step++)$adapter->syncReadOnly(1,time()+30);
+ check(!isset($connection->status(1)['sync']['claimRestartAt'])&&$connection->status(1)['sync']['phase']==='ready','Stable scan recovers without logging in again');
  $phase=422;$adapter->syncReadOnly(1,time()+30);try{$adapter->syncReadOnly(1,time()+30);throw new RuntimeException('Bozuk sayfa kabul edildi');}catch(SyncFailure $e){check($e->httpStatus===422,'Bozuk sayfa durduruldu');}
  check($db->one('SELECT payload FROM records WHERE id=?',[$id])['payload']===$record['payload'],'Eksik/bozuk tarama son tam listeyi bozmaz');
  $phase=1;$adapter->syncReadOnly(1,time()+30);$adapter->syncReadOnly(1,time()+30);check((int)$db->one("SELECT id FROM records WHERE kind='order_idefix'")['id']===$id&&$db->one('SELECT COUNT(*) n FROM shipment_entries')['n']===2,'Yeniden aktarım kimliği korur ve satır çoğaltmaz');

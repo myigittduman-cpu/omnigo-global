@@ -98,9 +98,8 @@ final class PazaramaHistoryWorker
             }
             $items=(new ProviderRequestGate($this->db))->run($company,'pazarama',$deadline,$preferLive,function(int $until)use($config,$start,$end,$page){
                 $credentials=PazaramaCredentials::fromArray($config);
-                $token=($this->auth??new PazaramaAuthClient())->authenticate($credentials,$until);
-                PazaramaSellerIdentity::verify($token['accessToken'],$credentials->sellerId);
-                return ($this->reader??new PazaramaReadClient())->orders($token['accessToken'],$start,$end,$page,$until);
+                return ($this->auth??new PazaramaAuthClient())->readVerified($credentials,$until,
+                    fn(string $token): array => ($this->reader??new PazaramaReadClient())->orders($token,$start,$end,$page,$until));
             });
             $full=count($items)===20;
             $hash=null;

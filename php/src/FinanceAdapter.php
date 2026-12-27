@@ -32,8 +32,12 @@ final class FinanceAdapter implements ScheduledReadAdapter
         try{
             if($this->provider==='pazarama'){
                 $end=min((new \DateTimeImmutable($scan['window'],$zone))->modify('+29 days')->format('Y-m-d'),$scan['to']);
-                $token=($this->auth??new PazaramaAuthClient())->authenticate(PazaramaCredentials::fromArray($config),$deadline);PazaramaSellerIdentity::verify($token['accessToken'],$config['sellerId']);
-                $stage='read';$data=$reader->pazarama($token['accessToken'],$scan['window'],$end,$deadline);$complete=$end===$scan['to'];
+                $data=($this->auth??new PazaramaAuthClient())->readVerified(PazaramaCredentials::fromArray($config),$deadline,
+                    static function(string $token) use (&$stage,$reader,$scan,$end,$deadline): array {
+                        $stage='read';
+                        return $reader->pazarama($token,$scan['window'],$end,$deadline);
+                    });
+                $complete=$end===$scan['to'];
                 $stage='dates';foreach($data['entries'] as $entry)if($entry['transactionDate']<$scan['window']||$entry['transactionDate']>$end)throw new SyncFailure(422);
                 $scan['window']=(new \DateTimeImmutable($end,$zone))->modify('+1 day')->format('Y-m-d');
             }else{
@@ -53,7 +57,7 @@ final class FinanceAdapter implements ScheduledReadAdapter
             if($this->provider==='koctas')unset($state['scan']);
             $this->commit($companyId,$before,$revision,$state,null);
             throw new SyncFailure($error instanceof SyncFailure?$error->httpStatus:503,max($wait,$error instanceof SyncFailure?$error->retryAfter:0));
-        }finally{unset($token);}
+        }
     }
     private function commit(int $company,?array $before,string $revision,array $state,?array $scan): void
     {
