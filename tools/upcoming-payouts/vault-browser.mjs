@@ -60,7 +60,7 @@ export async function savedLoginButton(page,provider){
  const user=login.locator('input:is([autocomplete="username"],[type="email"],[type="text"],[type="tel"]):visible:enabled:-webkit-autofill');
  await pass.first().waitFor({state:'visible',timeout:2500});
  if(await pass.count()!==1||await user.count()!==1)return null;
- const button=login.getByRole('button',{name:/^(giriş yap|giriş|oturum aç|sign in|log in)$/iu});
+ const button=login.getByRole('button',{name:/^(g[iİ]r[iİ]ş(?: yap)?|oturum aç|sign in|log in)$/iu});
  if(await button.count()!==1||!await button.isEnabled())return null;
  if(!await button.evaluate((b,expected)=>b.form && b.type==='submit' && !b.hasAttribute('formaction')
    && (!b.form.hasAttribute('method')||b.form.method==='post')

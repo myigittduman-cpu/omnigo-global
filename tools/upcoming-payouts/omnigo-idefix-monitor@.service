@@ -1,0 +1,21 @@
+[Unit]
+Description=Omnigo Idefix %i session recovery observer
+PartOf=omnigo-idefix-session@%i.service
+StartLimitBurst=3
+StartLimitIntervalSec=60
+
+[Service]
+User=og-fin-%i
+Group=og-fin-%i
+Environment=HOME=/var/lib/og-fin-%i
+ExecStart=/opt/omnigo/node24/bin/node /opt/omnigo/fiesta-ptt/idefix-monitor.mjs
+NoNewPrivileges=yes
+PrivateNetwork=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+InaccessiblePaths=-/var/lib/og-fin-%i/profile -/var/lib/og-fin-%i/secure-profile
+UMask=0077
+LimitCORE=0
+Restart=on-failure
+RestartSec=5
