@@ -34,6 +34,7 @@ final class IdefixStockReconcile
             if($actor)break;
         }
         $attempts=0;
+        $submitted=MarketplaceStockSchema::hasSubmissionTiming($db)?'submitted_at':'NULL AS submitted_at';
         foreach(array_chunk(array_keys($groups),100) as $cards){
             $sources=InventoryStockCard::sourceKeys($profile,$cards);
             if(!$sources){$counts['review']+=count($cards);continue;}
@@ -42,7 +43,7 @@ final class IdefixStockReconcile
                 foreach($offers as $id=>$offer)$batches[$aliases[$key]??$key][$id]=$offer+['key'=>$key];
             }
             $in=implode(',',array_fill(0,count($sources),'?'));
-            $jobs=$db->all("SELECT product_key,listing_key,request_id,quantity,state FROM marketplace_stock_requests
+            $jobs=$db->all("SELECT product_key,listing_key,request_id,quantity,state,receipt_id,$submitted FROM marketplace_stock_requests
                 WHERE company_id=? AND product_key IN ($in) AND (state NOT IN ('failed','succeeded')
                 OR (connection_version=? AND request_id LIKE 'pilot:idefix:init-%'))",[$company,...$sources,$version]);
             $blocked=[];$existing=[];
@@ -63,7 +64,7 @@ final class IdefixStockReconcile
                 $old=$existing[$plan['listingKey']]??null;
                 if($plan['quantity']===$plan['sourceQuantity']){
                     $counts['aligned']++;
-                    if($old&&$old['state']==='succeeded'&&(int)$old['quantity']===$plan['quantity'])$counts['verified']++;
+                    if($old&&self::confirmed($old,$plan))$counts['verified']++;
                     continue;
                 }
                 if($old||!$actor){$counts['review']++;continue;}
@@ -81,8 +82,20 @@ final class IdefixStockReconcile
                 }
             }
         }
-        $state=$counts['queued']||$counts['pending']?'pending':($counts['review']||!$counts['aligned']?'review':'verified');
+        $state=$counts['queued']||$counts['pending']?'pending':($counts['review']||!$counts['aligned']?'review':($counts['verified']?'verified':'aligned'));
         return ['state'=>$state]+$counts;
+    }
+
+    /** A worker can succeed without posting if its first read already matches. */
+    private static function confirmed(array $job,array $plan):bool
+    {
+        if($job['state']!=='succeeded'||$job['product_key']!==$plan['productKey']
+            ||(int)$job['quantity']!==$plan['quantity']||(int)$job['submitted_at']<1
+            ||(int)$job['submitted_at']>time()||!is_string($job['receipt_id']))return false;
+        try{
+            [, $quantity]=StockGatewayReceipt::split($job['receipt_id']);
+            return $quantity===$plan['quantity'];
+        }catch(\DomainException){return false;}
     }
 
     private static function snapshots(Database $db,int $company,array $keys):array

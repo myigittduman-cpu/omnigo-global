@@ -189,10 +189,29 @@ final class MarketplaceServiceHealth
         return $out;
     }
 
+    /** Only an explicit onboarding plan with a completed current import qualifies. */
+    private function hasPazaramaSetup(int $company):bool
+    {
+        $live=CustomerSetupSelection::stored(CustomerSetupSelection::profile($this->db,$company))['live']??[];
+        if(array_diff(['orders','payments'],$live)||!StoreSetupRun::available($this->db)||!IntegrationImportSchema::available($this->db))return false;
+        $row=$this->db->one("SELECT s.plan,r.id,r.version,i.credential_revision FROM store_setup_runs s
+            JOIN records r ON r.company_id=s.company_id AND r.kind='integration_pazarama'
+            JOIN integration_import_runs i ON i.company_id=s.company_id AND i.provider='pazarama'
+                AND i.credential_version=r.version AND i.state='complete' AND i.finished_at IS NOT NULL
+            WHERE s.company_id=?",[$company]);
+        if(!$row)return false;
+        $plan=json_decode($row['plan'],true,32,JSON_THROW_ON_ERROR);
+        $expected=$plan['providers']['pazarama']??[];
+        return ($plan['live']??null)===$live&&($expected['id']??null)===(int)$row['id']
+            &&($expected['version']??null)===(int)$row['version']&&$row['credential_revision']!==''
+            &&($expected['revision']??null)===$row['credential_revision']
+            &&in_array('pazarama',(new InventoryActivationRequest($this->db))->selectedProviders($company),true);
+    }
+
     public function emptyPazaramaPeriod(int $company): bool
     {
         try{
-            if(!InventoryWorkflow::enabled($this->db,$company)
+            if((!InventoryWorkflow::enabled($this->db,$company)&&!$this->hasPazaramaSetup($company))
                 ||!PazaramaCommissionStore::available($this->db)||!RecentOrderSchema::available($this->db))return false;
             foreach([UpcomingPayoutAdapter::stateKey('pazarama'),PazaramaCommissionStore::PROVIDER] as $key){
                 $state=$this->financeState($company,$key);

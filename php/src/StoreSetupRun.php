@@ -146,6 +146,7 @@ final class StoreSetupRun
             if(!self::matchesCredential($current,$expected)){
                 $issue=true;$waiting[]=$label.' · Bağlantının yeniden başlatılması bekleniyor.';continue;
             }
+            $emptyPayoutPeriod=false;
             foreach(StoreSetupServiceEvidence::jobs($provider,$plan['live']) as $job){
                 $task=$jobs[$job]??null;
                 if(!$task){
@@ -154,6 +155,14 @@ final class StoreSetupRun
                     continue;
                 }
                 if(!in_array($task['state'],['failed','blocked'],true)&&empty($task['error']))continue;
+                // An idle probe is neither a failed job nor evidence of a successful payment read.
+                if($provider==='pazarama'&&$job===UpcomingPayoutAdapter::JOBS['pazarama']
+                    &&$task['state']==='pending'&&(int)$task['attempts']===0
+                    &&$task['error']===PazaramaFinanceFailure::NO_CONTENT&&(int)$task['next_run']>=time()-120
+                    &&(new MarketplaceServiceHealth($db))->emptyPazaramaPeriod($company)){
+                    $emptyPayoutPeriod=true;
+                    continue;
+                }
                 $waiting[]=$job.' · Bağlantı kontrolünü inceleyin.';$issue=true;
             }
             $run=$db->one('SELECT state,started_at,finished_at,credential_revision,baseline FROM integration_import_runs
@@ -176,6 +185,10 @@ final class StoreSetupRun
                 if($scope==='payments'?!isset(UpcomingPayoutAdapter::JOBS[$provider])&&!isset(MarketplaceFinanceRead::JOBS[$provider])&&$provider!=='trendyol'
                     :!StoreSetupServiceEvidence::supported($provider,$scope))continue;
                 $since=$expected['serviceSince'][$scope]??$started;
+                if($scope==='payments'&&$emptyPayoutPeriod){
+                    $waiting[]=$label.' · Güncel sipariş yok. Hakediş kaydı ilk siparişte veya saatlik kontrolde yeniden sorgulanacak.';
+                    continue;
+                }
                 if($scope==='payments'&&self::payoutComplete($db,$company,$provider,$since))continue;
                 if($scope!=='payments'&&StoreSetupServiceEvidence::complete($db,$company,$provider,$scope,$since,$expected['revision'],$vault))continue;
                 $waiting[]=$label.' · '.$service.' aktarımı bekleniyor.';

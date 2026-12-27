@@ -41,7 +41,8 @@ $db->run("UPDATE inventory_catalog_jobs SET last_success=? WHERE provider='n11'"
 check55($run()['review']===1,'Stale peer');
 $db->run("UPDATE inventory_catalog_jobs SET last_success=? WHERE provider='n11'",[gmdate('c',$now-10)]);
 $change(5);
-check55($run()['aligned']===1,'Already aligned');
+$aligned=$run();
+check55($aligned['aligned']===1&&$aligned['state']==='aligned'&&$aligned['verified']===0,'Already aligned without a write');
 $change(8);
 $fixture->addListing('trendyol','test-other','SKU-32',$key);
 $db->run("UPDATE inventory_listings SET source_quantity=2, evidence=json_set(evidence,'$.saleActive',1) WHERE provider='Trendyol'");
@@ -67,7 +68,15 @@ check55($gateway->posts===1&&$gateway->reads>=2&&$db->one('SELECT state FROM mar
 $change(8);
 check55($run()['review']===1,'Mismatched readback');
 $change(5);
-check55($run()['verified']===1,'Confirmed');
+$testReceipt=fn(int $quantity)=>\Omnigo\StockGatewayReceipt::make('test-batch','42','code-1',$quantity);
+foreach([[null,null],[null,$testReceipt(5)],[$now,null],[$now,'invalid'],[$now,$testReceipt(4)]] as [$submitted,$receipt]){
+    $db->run('UPDATE marketplace_stock_requests SET submitted_at=?,receipt_id=?',[$submitted,$receipt]);
+    $aligned=$run();
+    check55($aligned['state']==='aligned'&&$aligned['verified']===0,'No verification without matching evidence');
+}
+$db->run('UPDATE marketplace_stock_requests SET submitted_at=?,receipt_id=?',[$now,$testReceipt(5)]);
+$confirmed=$run();
+check55($confirmed['state']==='verified'&&$confirmed['verified']===1&&$gateway->posts===1,'Confirmed without repeat');
 check55(count($db->all('SELECT * FROM marketplace_stock_requests'))===1,'No other channel');
 for($i=0;$i<7;$i++){
     $peer=$fixture->addListing('n11','peer-'.$i,'SKU-'.$i);

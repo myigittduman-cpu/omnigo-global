@@ -90,5 +90,40 @@ try{
     $direct->saveStore(12,'mediamarkt',['version'=>0,'storeName'=>'Example','action'=>'add'],$actor);
     StoreSetupRun::check($db,12,$key);
     checkSetup(str_contains(implode('',StoreSetupRun::status($db,12)['waiting']),'pazaryerleri değişti'),'Direct selection change was ignored');
+    $db->run("INSERT INTO companies VALUES(13,'New Pazarama Store')");
+    $profile['setupOptions']['live']=['orders','payments'];
+    $db->run('INSERT INTO company_profiles(company_id,payload,version) VALUES(?,?,1)',[13,json_encode($profile)]);
+    $channel['name']='Pazarama';
+    $db->run("INSERT INTO records(company_id,kind,payload,updated) VALUES(13,'channels',?,?)",[json_encode($channel),gmdate('c')]);
+    $pazarama=['version'=>0,'marketVersion'=>1,'sellerId'=>'00000000-0000-0000-0000-000000000001','apiKey'=>'fixture','apiSecret'=>'fixture'];
+    $result=$start->request($actor,13,['profileVersion'=>1,'connections'=>['pazarama'=>$pazarama]],true);
+    checkSetup($result['markets']->pazarama['state']==='scheduled','Pazarama queue was not scheduled');
+    $db->run("UPDATE integration_import_runs SET state='complete',finished_at=? WHERE company_id=13",[gmdate('c')]);
+    $db->run("UPDATE records SET payload=? WHERE company_id=13 AND kind='sync_pazarama'",
+        [json_encode(['salesPublished'=>true,'watermark'=>gmdate('c')])]);
+    $service=new Omnigo\MarketplaceServiceHealth($db);
+    checkSetup($service->emptyPazaramaPeriod(13),'Confirmed empty period not recognized for a newly onboarded store');
+    $db->run("UPDATE records SET version=version+1 WHERE kind='integration_pazarama' AND company_id=13");
+    checkSetup(!$service->emptyPazaramaPeriod(13),'Stale import evidence accepted after credential change');
+    $db->run("UPDATE records SET version=version-1 WHERE kind='integration_pazarama' AND company_id=13");
+    $payout=Omnigo\UpcomingPayoutAdapter::JOBS['pazarama'];
+    $db->run("INSERT OR REPLACE INTO jobs(company_id,provider,state,next_run,attempts,error) VALUES(13,?,'pending',?,0,?)",
+        [$payout,time()+3600,Omnigo\PazaramaFinanceFailure::NO_CONTENT]);
+    StoreSetupRun::check($db,13,$key);
+    $status=StoreSetupRun::status($db,13);
+    checkSetup($events(13)===[StoreSetupRun::STARTED]&&$status['state']==='waiting'
+        &&count($status['waiting'])===1&&str_contains($status['waiting'][0],'Güncel sipariş yok'),
+        'A verified empty period should wait without an error or a false completion');
+    $db->run("INSERT INTO recent_orders(company_id,provider,external_id,payload,updated) VALUES(13,'pazarama','first','{}',?)",[gmdate('c')]);
+    StoreSetupRun::check($db,13,$key);
+    checkSetup($events(13)===[StoreSetupRun::STARTED,StoreSetupRun::ISSUE],'First order must restore the Pazarama issue');
+    $db->run("DELETE FROM recent_orders WHERE company_id=13 AND provider='pazarama'");
+    $idle=Omnigo\PazaramaFinanceFailure::NO_CONTENT;
+    foreach([[$idle,time()-600,0],[$idle,time()+3600,1],[Omnigo\PazaramaFinanceFailure::MESSAGE,time()+3600,0]] as $probe){
+        $db->run("UPDATE jobs SET error=?,next_run=?,attempts=? WHERE company_id=13 AND provider=?",[...$probe,$payout]);
+        StoreSetupRun::check($db,13,$key);
+        checkSetup(str_contains(implode(' ',StoreSetupRun::status($db,13)['waiting']),'Bağlantı kontrolünü inceleyin'),
+            'An overdue, failed or generic MER-2 probe must stay actionable');
+    }
     echo "Setup lifecycle OK\n";
 }finally{unlink($key);}

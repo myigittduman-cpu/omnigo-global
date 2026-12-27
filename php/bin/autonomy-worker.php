@@ -114,7 +114,8 @@ try{
                 'stage_pending'=>$stageMessage,
                 'approval_required'=>'Test tamamlandı. Mağazanın yazılı stok yetkisi bekleniyor.',
                 'pending'=>'Stok gönderimi ve geri okuma sürüyor.',
-                'verified'=>'Açık ilanlarda stok uyumu doğrulandı. Eşleşen ilan sayısı '.(int)$result['aligned'].'.',
+                'aligned'=>'Açık ilanlarda stoklar eşit. Yeni gönderim ve geri okuma doğrulanmadı.',
+                'verified'=>'Stok gönderimi ve geri okuması doğrulanan ilan sayısı '.(int)$result['verified'].'. Stokları eşleşen toplam ilan sayısı '.(int)$result['aligned'].'.',
                 'review'=>'Stok farkı veya ilan eşleştirmesi inceleme bekliyor.',
                 default=>'Bağlantı, yetki veya aktarım verisi doğrulanamadı.',
             };
