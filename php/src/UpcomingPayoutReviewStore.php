@@ -225,8 +225,13 @@ final class UpcomingPayoutReviewStore
             if(!empty($before[0]['manualAmountApproval'])&&self::automatic($items))continue;
             $pending = $record['pending_payload'] ? self::rows($record['pending_payload']) : [];
             $freshest = $pending ?: $before;
-            if (self::olderObservation($freshest,$items)) continue;
-            if(!empty($pending[0]['sourceUnavailable'])&&$items[0]['source']==='marketplace'
+            // Vizyona's Koçtaş browser reader has no sourceConnection. Its poll time cannot
+            // outrank a valid API observation for the same day, even during recovery.
+            $apiReplacesPanel=$items[0]['channel']==='Koçtaş' && $items[0]['source']==='marketplace'
+                && isset($items[0]['sourceConnection']) && self::automatic($freshest)
+                && !isset($freshest[0]['sourceConnection']);
+            if (!$apiReplacesPanel && self::olderObservation($freshest,$items)) continue;
+            if(!$apiReplacesPanel&&!empty($pending[0]['sourceUnavailable'])&&$items[0]['source']==='marketplace'
                 &&($items[0]['observedAt']??0)<=($pending[0]['observedAt']??0))continue;
             if($autoRecover&&!empty($pending[0]['sourceUnavailable'])&&$items[0]['source']==='marketplace'
                 &&isset($items[0]['observedAt'],$pending[0]['observedAt'])

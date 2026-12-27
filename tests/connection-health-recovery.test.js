@@ -138,7 +138,11 @@ test('Panel renewal is scoped to active managed stores and never appears to cust
    assert.ok(html.includes('omnigo-'+store+'-idefix://renew/'));
    assert.match(html,/Hakediş kontrolü güncel/);
    items[0].services.payouts.status='retry';
-   assert.match(view(true),/Hakediş oturumunu kontrol edin/);
+   assert.match(view(true),/Ek ödeme takvimi henüz doğrulanmadı/);
+   items[0].services.payouts={status:'probe',readVerified:true,lastSuccessAt:checkedAt};
+   const panel=view(true).split('data-panel-session')[1].split('</section>')[0];
+   assert.match(panel,/API sipariş kazançlarını doğruladı/);
+   assert.doesNotMatch(panel,/Hakediş kontrolü güncel|Son başarılı kontrol/);
    items.forEach(item=>item.active=false);
    assert.doesNotMatch(view(true),/data-panel-session/);
   }

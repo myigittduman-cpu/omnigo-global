@@ -81,10 +81,12 @@ final class UpcomingPayoutStore
                 }
             }
         }
-        return [...$rows,
-            ...MarketplaceFinanceRead::upcoming($this->db,$company,$channels,$today),
-            ...DirectMarketplaceFinance::upcoming($this->db,$company,$channels,$today),
-        ];
+        // Both Koçtaş sources use the same provider:day identity. Keep the panel only for uncovered dates.
+        $byId=array_column($rows,null,'id');
+        foreach(MarketplaceFinanceRead::upcoming($this->db,$company,$channels,$today) as $row){
+            $byId[$row['id']]=$row;
+        }
+        return [...array_values($byId),...DirectMarketplaceFinance::upcoming($this->db,$company,$channels,$today)];
     }
 
     private function fresh(int $at,int $now): bool

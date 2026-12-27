@@ -64,3 +64,33 @@ test('Missing, unsafe, foreign or symlinked paths fail without falling back to t
   }
  }
 });
+
+test('A verified profile can recover once and never repeats a failed saved login',async()=>{
+ const {sessionRecovery,savedLoginButton}=await import('./vault-browser.mjs');
+ const {mkdtemp,rm}=await import('node:fs/promises');
+ const {tmpdir}=await import('node:os');
+ const home=await mkdtemp(tmpdir()+'/og-session-');
+ try{
+  const page={url:()=> 'https://satici.idefix.com/login',locator:()=>({count:async()=>0})};
+  assert.equal(await savedLoginButton(page,'ptt'),null);
+  let clicks=0;
+  const settings={find:async()=>({click:async()=>{clicks++;}}),wait:async()=>{}};
+  const login=async()=>{throw new Error('seller-login');};
+  const recover=sessionRecovery(home,'idefix',settings);
+  for(const reason of ['wrong-seller','seller-403','seller-429','invalid-report']){
+   await assert.rejects(recover(page,async()=>{throw new Error(reason);}),{message:reason});
+  }
+  assert.equal(clicks,0);
+  await assert.rejects(recover(page,login),/seller-login/);
+  await assert.rejects(sessionRecovery(home,'idefix',settings)(page,login),/seller-login/);
+  assert.equal(clicks,1);
+  await recover(page,async()=>({rows:[]}));
+  let calls=0;
+  assert.deepEqual(await recover(page,async()=>++calls===1?login():{rows:[]}),{rows:[]});
+  assert.equal(clicks,2);
+  await assert.rejects(recover({...page,locator:()=>({count:async()=>1})},login),/seller-login/);
+  assert.equal(clicks,3);
+  await assert.rejects(recover(page,login),/seller-login/);
+  assert.equal(clicks,3);
+ }finally{await rm(home,{recursive:true,force:true});}
+});

@@ -69,11 +69,13 @@ function panelControl(item,checkedAt){
  const service=item.services.payouts;
  const info=payoutInfo(service);
  const age=Date.parse(checkedAt)-Date.parse(info.last);
- const fresh=age>=0&&age<=30*60*1000&&['ready','probe','no_records'].includes(service.status)
+ // Idefix can verify order earnings independently of the estimated payment report.
+ const earningsOnly=item.channel==='idefix'&&service.readVerified===true&&service.coverage!=='estimated_payouts';
+ const fresh=!earningsOnly&&age>=0&&age<=30*60*1000&&['ready','probe','no_records'].includes(service.status)
   &&(service.readVerified===true||service.coverage==='estimated_payouts'&&service.status!=='probe');
  return i18nHtml`<section data-panel-session class="report-note">
-  <strong role="status">${fresh?i18nT('Hakediş kontrolü güncel'):i18nT('Hakediş oturumunu kontrol edin')}</strong>
-  <p>${esc(info.description||i18nT('Henüz doğrulanmış okuma yok.'))}</p>
+  <strong role="status">${fresh?i18nT('Hakediş kontrolü güncel'):i18nT('Ek ödeme takvimi henüz doğrulanmadı')}</strong>
+  <p>${esc(earningsOnly?i18nT('API sipariş kazançlarını doğruladı. Bu kontrol ödeme tarihlerini kapsamaz.'):(info.description||i18nT('Henüz doğrulanmış okuma yok.')))}</p>
   <a class="btn secondary" href="${target}">Oturumu Yenile</a>
   <p>Yetkili Windows bilgisayarında açılır. Mağazayı kontrol edin. SMS kodunu yalnızca pazaryerinin kendi ekranına girin. Girişten sonra özel pencereyi kapatın.</p>
  </section>`;

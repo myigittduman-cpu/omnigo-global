@@ -1,4 +1,4 @@
-import {lstat} from 'node:fs/promises';
+import {lstat,writeFile,unlink} from 'node:fs/promises';
 
 const approvedHome=/^\/var\/lib\/(?:omnigo-(?:fiesta|terzioglu|vizyona)-ptt|og-fin-(?:fiesta|terzioglu|vizyona)|og-rpt-fiesta)$/;
 
@@ -40,4 +40,61 @@ export async function vaultBrowser(home,options,uid=process.getuid?.(),source=pr
  requireVault(!args.some(arg=>arg.startsWith('--password-store')||arg==='--use-mock-keychain'));
  return {profile,options:{...options,env,args:[...args,'--password-store=gnome-libsecret'],
   ignoreDefaultArgs:['--password-store=basic','--use-mock-keychain']}};
+}
+
+// Only the browser may supply a saved account. No password or cookie is read by the worker.
+const loginOrigins = new Map([
+ ['idefix','https://satici.idefix.com'],
+ ['cicek','https://seller.ciceksepeti.com'],
+ ['ptt','https://merchant.pttavm.com']
+]);
+
+export async function savedLoginButton(page,provider){
+ const origin=loginOrigins.get(provider);
+ if(!origin||new URL(page.url()).origin!==origin)return null;
+ const challenge='input[autocomplete="one-time-code"],input[name*="otp" i],input[name*="captcha" i],iframe[src*="captcha" i],iframe[src*="challenge" i],[data-sitekey]';
+ const login=page.locator('form:visible').filter({has:page.locator('input[type="password"]:visible')});
+ await login.first().waitFor({state:'visible',timeout:3500});
+ if(await login.count()!==1||await page.locator(challenge).count())return null;
+ const pass=login.locator('input[type="password"]:visible:enabled:-webkit-autofill');
+ const user=login.locator('input:is([autocomplete="username"],[type="email"],[type="text"],[type="tel"]):visible:enabled:-webkit-autofill');
+ await pass.first().waitFor({state:'visible',timeout:2500});
+ if(await pass.count()!==1||await user.count()!==1)return null;
+ const button=login.getByRole('button',{name:/^(giriş yap|giriş|oturum aç|sign in|log in)$/iu});
+ if(await button.count()!==1||!await button.isEnabled())return null;
+ if(!await button.evaluate((b,expected)=>b.form && b.type==='submit' && !b.hasAttribute('formaction')
+   && (!b.form.hasAttribute('method')||b.form.method==='post')
+   && (!b.form.hasAttribute('action')||b.form.method==='post')
+   && new URL(b.form.action).origin===expected && location.origin===expected,origin))return null;
+ if(await page.locator(challenge).count())return null;
+ return button;
+}
+
+// One automatic submission per verified session. The latch survives process restarts.
+export function sessionRecovery(home,provider,{find=savedLoginButton,clock=Date.now,wait=ms=>new Promise(resolve=>setTimeout(resolve,ms))}={}){
+ const latch=home+'/seller-login-pending';
+ let nextAttempt=0;
+ return async function recover(page,read){
+  let result;
+  try{result=await read();}
+  catch(error){
+   if(!['seller-login','seller-401'].includes(error?.message)||clock()<nextAttempt)throw error;
+   nextAttempt=clock()+3600000;
+   try{
+    const button=await find(page,provider);
+    if(!button)throw error;
+    await writeFile(latch,'pending\n',{flag:'wx',mode:0o600});
+    await button.click({timeout:3000});
+    await wait(3500);
+    if(new URL(page.url()).origin!==loginOrigins.get(provider)||
+       await page.locator('input[type="password"]:visible,input[autocomplete="one-time-code"]:visible,iframe[src*="captcha" i]').count())throw error;
+   }catch{throw error;}
+   result=await read();
+  }
+  if(result?.ok===true||Array.isArray(result?.rows)){
+   nextAttempt=0;
+   await unlink(latch).catch(error=>{if(error.code!=='ENOENT')console.error('session-latch-unavailable');});
+  }
+  return result;
+ };
 }

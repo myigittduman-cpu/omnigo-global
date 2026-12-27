@@ -127,7 +127,10 @@ async function run() {
     name=>readFile(new URL('./browser/'+name,import.meta.url),'utf8')));
   const {chromium}=await import('playwright-core');
   const context=await chromium.launchPersistentContext(launch.profile,launch.options);
-  const read=sessionReader(store,()=>sellerReader(context,scripts,'linux'));
+  const recover=process.env.OMNIGO_VAULT==='1'
+    ?(await import('./vault-browser.mjs')).sessionRecovery(directory,'ptt')
+    :null;
+  const read=sessionReader(store,()=>sellerReader(context,scripts,'linux',undefined,recover));
   const clients=new Set();
   const server=createServer({allowHalfOpen:true},socket=>{
     clients.add(socket);

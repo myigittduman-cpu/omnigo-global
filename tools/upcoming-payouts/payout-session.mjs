@@ -128,6 +128,9 @@ async function run(){
  const {chromium}=await import('playwright-core');
  const open=cicek?(await import('./cicek-worker.mjs')).openCicekSession:(await import('./idefix-worker.mjs')).openIdefixSession;
  const session=await open(chromium,home);
+ const recover=process.env.OMNIGO_VAULT==='1'
+  ?(await import('./vault-browser.mjs')).sessionRecovery(home,cicek?'cicek':'idefix')
+  :null;
  const clients=new Set();
  let finish;
  const ended=new Promise(resolve=>{finish=resolve;});
@@ -141,7 +144,10 @@ async function run(){
   let inFlight=false;
   try{return await readWithRetry(async()=>{
    inFlight=true;
-   try{return await session.read(identity);}finally{inFlight=false;}
+   try{
+    const read=()=>session.read(identity);
+    return await (recover?recover(session.context.pages()[0],read):read());
+   }finally{inFlight=false;}
   });}
   finally{if(inFlight)draining=true;else clearTimeout(watchdog);}
  });

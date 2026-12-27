@@ -357,6 +357,21 @@ try {
     $panelRows=$upcoming->rows($pilot,['Koçtaş'],$scanDay);
     check(count($panelRows)===1 && $panelRows[0]['amountCents']===15000 && $panelRows[0]['verification']==='estimated',
         'Panelden otomatik okunan kayıt, tahmini hakediş olarak yayımlanır.');
+    $reviewStore=new \Omnigo\UpcomingPayoutReviewStore($db);
+    $reviewStore->observe($pilot,UpcomingPayments::snapshot([],['Koçtaş'],$scanDay,$panelRows));
+    $financeStore->publish($pilot,'koctas',[['key'=>'koctas-test','transactionDate'=>$scanDay,
+        'expectedDate'=>$day,'netCents'=>22500,'state'=>'pending']],$scanDay,$scanDay);
+    $financeState=['publishedConnection'=>$koctas['connection'],'lastSuccessAt'=>gmdate('c',$seenAt-60),
+        'publishedFrom'=>$scanDay,'publishedThrough'=>$scanDay];
+    $financeStore->writeState($pilot,'koctas',$financeState,null);
+    $apiRows=$upcoming->rows($pilot,['Koçtaş'],$scanDay);
+    check(count($apiRows)===1 && $apiRows[0]['amountCents']===22500,'Same-day API and panel forecasts must not stack.');
+    $reviewed=$reviewStore->observe($pilot,UpcomingPayments::snapshot([],['Koçtaş'],$scanDay,$apiRows));
+    check(in_array(22500,array_column($reviewed['pendingChanges'],'proposedCents'),true),
+        'A newer browser timestamp must not suppress a valid API change or bypass its approval.');
+    $financeStore->writeState($pilot,'koctas',[...$financeState,'lastSuccessAt'=>gmdate('c',time()-172800)],
+        $financeStore->state($pilot,'koctas'));
+    check($upcoming->rows($pilot,['Koçtaş'],$scanDay)===$panelRows,'Panel remains available when the API has expired.');
     $manualKoctas=[...$pending,'channel'=>'Koçtaş','expectedDate'=>$day,'expectedCents'=>9201];
     $zero=[(object)['date'=>$day,'amountCents'=>0]];
     check($savePanel($pilot,'Vizyona',$koctas['connection'],$zero,$seenAt+1)===['accepted'=>true,'count'=>0],

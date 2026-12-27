@@ -72,6 +72,7 @@ export async function readSellerPage(page, scripts, kind, identity=identities.fi
     return current.origin+current.pathname===url;
   };
   const res=await page.goto(url,{waitUntil:'domcontentloaded',timeout:30000});
+  if (server && [403,429].includes(res?.status?.())) throw Object.assign(new TaskError('seller-request'),{retryable:false});
   if (!onExpectedPage()) throw new TaskError('seller-login');
   if (server && res?.status?.()>=500) throw new TaskError('seller-request');
   if (!res?.ok()) throw new TaskError('seller-login');
@@ -98,7 +99,7 @@ export async function readSellerPage(page, scripts, kind, identity=identities.fi
 
 // Each attempt owns its page and request events. The only retry budget is shared
 // across both identity checks and the schedule read, never the portal write.
-export function sellerReader(context, scripts, platform=process.platform, wait=delay) {
+export function sellerReader(context, scripts, platform=process.platform, wait=delay, recover=null) {
   const server=platform==='linux';
   const backoff=server ? [2000,6000,12000] : [0];
   let retries=0;
@@ -118,11 +119,12 @@ export function sellerReader(context, scripts, platform=process.platform, wait=d
           failed=true;
           if (response.status()<500) rejected=true;
         });
-        const result=await readSellerPage(page,scripts,kind,identity,server);
+        const read=()=>readSellerPage(page,scripts,kind,identity,server);
+        const result=server&&recover&&kind==='pttavmIdentity'?await recover(page,read):await read();
         if (failed || pending.size) throw new TaskError('seller-request');
         return result;
       } catch (error) {
-        if (error instanceof TaskError && error.message==='seller-login') throw error;
+        if (error instanceof TaskError && (error.message==='seller-login'||error.retryable===false)) throw error;
         const transient=server && /net::ERR_(CONNECTION_RESET|CONNECTION_CLOSED|TIMED_OUT|NETWORK_CHANGED|NAME_NOT_RESOLVED)\b/.test(error.message);
         if (!failed && !transient && error.name!=='TimeoutError' && !(error instanceof TaskError)) throw error;
         if (rejected || retries>=backoff.length) throw new TaskError('seller-request');
