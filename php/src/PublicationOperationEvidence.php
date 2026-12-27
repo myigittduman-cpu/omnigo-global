@@ -113,12 +113,15 @@ final class PublicationOperationEvidence
         }
         $receipt=$stock?'receipt_id':'receipt';
         $message=$stock?'error':'message';
+        // A locally cancelled, never sent price job says nothing about the provider.
+        $filter=$stock?'':" AND NOT (state='failed' AND COALESCE(LENGTH(receipt),0)=0 AND HEX(COALESCE(message,''))=HEX(?))";
+        $params=$stock?[$company]:[$company,'Kullanıcı isteğiyle fiyat gönderimi durduruldu.'];
         $rows=$db->all("SELECT * FROM (
             SELECT $provider AS channel,request_id,connection_version,state,$receipt AS proof,$message AS reason,
                 ROW_NUMBER() OVER (PARTITION BY $provider,connection_version ORDER BY created DESC,
                     CASE WHEN state='succeeded' THEN 1 ELSE 0 END,request_id DESC,listing_key DESC) AS row_num
-            FROM $table WHERE company_id=?
-        ) AS recent WHERE row_num=1",[$company]);
+            FROM $table WHERE company_id=?$filter
+        ) AS recent WHERE row_num=1",$params);
         foreach($rows as $row){
             $channel=$row['channel'];
             if(($versions[$channel]??null)!==(int)$row['connection_version'])continue;

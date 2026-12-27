@@ -32,6 +32,14 @@ try{
     check(!\Omnigo\ShopifyPageScope::visible($db,4,$client,[],$connections),'Client without a Shopify section');
     check(!\Omnigo\ShopifyPageScope::visible($db,5,$client,$access,$connections),'Shopify navigation cannot cross stores');
     check($setup['transfer']['stock']['state']==='unused','Shopify shows order-only transfer scope');
+    $health=new \Omnigo\DirectMarketplaceHealth($db,$store);
+    $card=static fn()=>array_column($health->cards(4,'Fixture'),null,'provider')['shopify'];
+    $row=$card();
+    check($row['services']['catalog']['status']==='on_demand'&&$row['transfers']['catalog']['status']==='unused','On-demand read, no automatic transfer');
+    check($row['services']['questions']['status']==='seller_panel'&&!$row['updatesEnabled'],'Shopify Inbox is external');
+    $db->run('INSERT INTO company_profiles(company_id,payload,version) VALUES(4,?,1)',[json_encode(['setupOptions'=>['live'=>['orders']]])]);
+    check($card()['services']['catalog']['status']==='unused','No on-demand access outside File Center scope');
+    $db->run('DELETE FROM company_profiles WHERE company_id=4');
     check(in_array('shopify',array_column($connections->listing(5),'provider'),true),'Customer opt-in');
     $connections->saveStore(5,'shopify',['action'=>'add','storeName'=>'Other','version'=>0],$actor);
     try{$connections->saveAndSchedule(5,'shopify',$fields+['version'=>1],$actor);throw new RuntimeException('Shared store');}

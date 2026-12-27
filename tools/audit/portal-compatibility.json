@@ -1,7 +1,7 @@
 {
   "connection-health.js": {
-    "source": "69050d089d9a035b00faed95f33abdce118f024f1c0c1a1e28d1986ca68ab4ea",
-    "expected": "f744b1f29b117aba72ef2922a3f75b40b348df5e695ee46b42c00b9f481e5145",
+    "source": "fb259f48b1dbff77d7d2ebb8c47dd22b27f9e0b70ffd35a3ea3265938c054b43",
+    "expected": "843a04d32337086b8b2efd4b302f32a1fb0c7e335fac073ace93df06cfbce346",
     "changes": [
       {
         "line": 10,
@@ -11,29 +11,29 @@
         ]
       },
       {
-        "line": 429,
+        "line": 431,
         "remove": 8,
         "insert": []
       },
       {
-        "line": 449,
+        "line": 451,
         "remove": 1,
         "insert": [
           " const {admin=Boolean(report.commerce),shopify=false}=options;"
         ]
       },
       {
-        "line": 453,
+        "line": 455,
         "remove": 3,
         "insert": [
           " return i18nHtml`<p class=\"report-note\">${esc(report.company.name)} · Son kontrol ${timestamp(report.checkedAt)}</p>",
           "  ${items.length&&report.commerce&&!shopify?systemHealth(items,report.company,!/^v[iİı]zyona$/iu.test(report.company.name?.trim()??'')):''}",
-          "  ${items.length?healthChart(items,report.checkedAt,!/^v[iİı]zyona$/iu.test(report.company.name?.trim()??''),Boolean(report.commerce)):web?'':i18nHtml('<p class=\"report-empty\">Bu sayfada eşleşen bağlantı bulunmuyor.</p>')}",
+          "  ${items.length?healthChart(items,report.checkedAt,!/^v[iİı]zyona$/iu.test(report.company.name?.trim()??''),shopify?admin:Boolean(report.commerce)):web?'':i18nHtml('<p class=\"report-empty\">Bu sayfada eşleşen bağlantı bulunmuyor.</p>')}",
           "  <div class=\"health-grid health-marketplace-grid\">${items.map(i=>i18nHtml`<article class=\"health-card\"><div class=\"health-card-body\">"
         ]
       },
       {
-        "line": 468,
+        "line": 470,
         "remove": 10,
         "insert": [
           "  </article>`).join('')+web}</div><div class=\"health-grid\">${shopify?'':commerceHealthCard(report.commerce)}</div>",

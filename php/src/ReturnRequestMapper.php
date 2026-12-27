@@ -94,7 +94,8 @@ final class ReturnRequestMapper
                 'InAnalysis'=>['pending','İnceleniyor'],'Accepted'=>['approved','Kabul edildi'],
                 'Cancelled'=>['cancelled','Talep iptal edildi'],'Rejected'=>['rejected','Reddedildi'],
             ],
-            'pttavm'=>['iade'=>['approved','İade edildi (sipariş durumu)'],'gondericisine_teslim_edildi'=>['approved','Göndericiye teslim edildi']],
+            'pttavm'=>['iade'=>['approved','İade edildi (sipariş durumu)'],'gondericisine_teslim_edildi'=>['approved','Göndericiye teslim edildi'],
+                'iptal'=>['cancelled','Sipariş iptal edildi (sipariş durumu)']],
             'hepsiburada'=>['NewRequest'=>['pending','Yeni talep'],'AwaitingAction'=>['pending','İşlem bekliyor'],'InDispute'=>['pending','İtiraz sürecinde'],'Accepted'=>['approved','Kabul edildi'],'Rejected'=>['rejected','Reddedildi'],'Refunded'=>['refunded','Geri ödeme tamamlandı'],'Cancelled'=>['cancelled','Talep iptal edildi'],'AwaitingPreApproval'=>['pending','Ön onay bekliyor']],
             // n11 uses CANCELLED for both withdrawn claims and approved rejection requests.
             'n11'=>['REQUESTED'=>['pending','Yeni talep'],'APPROVAL_WAITING'=>['pending','Onay bekliyor'],'CANCELLED'=>['cancelled','İade talebi kapandı (iptal / ret)'],'DENIED'=>['rejected','Reddedildi'],'PENDING'=>['pending','Beklemede'],'PENDED'=>['pending','Ertelendi'],'APPROVED'=>['approved','Onaylandı'],'MANUAL_REFUND'=>['refunded','Manuel geri ödeme']],

@@ -49,7 +49,22 @@ try{
     check(array_column($sort['images'],'id')===array_reverse($ids),'Galeri sırası kalıcı olmalı.');
     $row=$db->one('SELECT * FROM inventory_product_content WHERE company_id=1');
     check(count(BackupFiles::references(InventoryProductContent::TABLE,$row,new DeliveryCipher($folder.'/private.key')))===2,'Galeri dosyaları yedeğe dahil olmalı.');
-    $content->update(1,$sku,$sort['version'],$descriptions,[$ids[0]]);
+    $external='https://example.org/photo.jpg';
+    $draft=$content->configure(1,$sku,['version'=>$sort['version'],'section'=>'listingDraft','draft'=>[
+        'provider'=>'n11','submissionFields'=>['images'=>['gallery:'.$ids[1],$external,'gallery:'.$ids[0]]],
+    ]]);
+    $payload=json_decode($db->one('SELECT payload FROM inventory_product_content WHERE company_id=1')['payload'],true,16,JSON_THROW_ON_ERROR);
+    $payload['listingDrafts']['amazontr']=['provider'=>'amazontr','publicationDraft'=>[
+        'image'=>'gallery:'.$ids[1],'images'=>['gallery:'.$ids[1],'gallery:'.$ids[0],$external],
+    ]];
+    $db->run('UPDATE inventory_product_content SET payload=? WHERE company_id=1',[json_encode($payload,JSON_THROW_ON_ERROR)]);
+    rejects(fn()=>$content->update(1,$sku,$sort['version'],$descriptions,[]),DomainException::class);
+    $afterDelete=$content->update(1,$sku,$draft['version'],$descriptions,[$ids[0]]);
+    $direct=$afterDelete['listingDrafts']['amazontr']['publicationDraft'];
+    check($direct['image']==='gallery:'.$ids[0]&&$direct['images']===['gallery:'.$ids[0],$external],
+        'Silinen kapak yerine taslakta kalan ilk görsel seçilmeli.');
+    check($afterDelete['listingDrafts']['n11']['submissionFields']['images']===[$external,'gallery:'.$ids[0]],
+        'Silinen görselin taslak bağlantısı temizlenmeli, kalan görseller sırasını korumalı.');
     rejects(fn()=>$content->image(1,$sku,$ids[1]),OutOfBoundsException::class);
     $template=['categoryId'=>$parent['id'],'provider'=>'n11','version'=>0,'title'=>'[name] ([sku])','description'=>'[description] / [description1]'];
     $templates->save(1,$template);

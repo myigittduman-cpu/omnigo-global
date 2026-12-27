@@ -242,6 +242,8 @@ function healthChart(items,checkedAt,showStockUpdates,admin){
    const next=key==='orders'?item.nextRunAt:service?.nextRunAt;
    const state=holding?i18nT('Yeniden kontrol ediliyor'):symbol==='✓'?i18nT('Doğrulandı'):symbol==='✕'?i18nT('Kontrol gerekli'):symbol;
    const headline=i18nText`${item.channel} · ${title}`;
+   const shopifyInbox=admin&&!item.readOnly&&item.active&&item.channel==='Shopify'&&key==='questions'&&status==='seller_panel'
+    ?i18nHtml`<p class="report-note"><a href="https://inbox.shopify.com/" target="_blank" rel="noopener noreferrer">Shopify Inbox’ı aç</a></p>`:'';
    const amazonAction=!item.readOnly&&item.channel==='Amazon Türkiye'&&['questions','requests'].includes(key)
     ?i18nHtml`<p class="report-note">${i18nT(key==='questions'?'Seller Central → Alıcı-satıcı mesajları':'Seller Central → Siparişler → İadeleri yönet')} <a href="https://sellercentral.amazon.com.tr/" target="_blank" rel="noopener noreferrer">Seller Central’ı aç</a></p>`:'';
    return i18nHtml`<td><small class="health-mobile-label">${i18nT(title)}</small>
@@ -249,7 +251,7 @@ function healthChart(items,checkedAt,showStockUpdates,admin){
     <template><header class="health-matrix-detail-head"><h3>${esc(headline)}</h3><span class="health-badge ${symbol==='✓'?'ready':failed?'error':'waiting'}">${esc(state)}</span></header>
      ${recoveryAction(item,key,admin)}
      <dl><div><dt>${esc(label)}</dt><dd>${timestamp(last)}</dd></div><div><dt>Kaynak durumu</dt><dd>${esc(hint)}</dd></div><div><dt>Sonraki deneme</dt><dd>${timestamp(next)}</dd></div>
-     ${holding?i18nHtml`<div><dt>Yeniden kontrol süresi</dt><dd>${timestamp(grace.until*1000)}</dd></div>`:''}</dl>${amazonAction}</template></td>`;
+     ${holding?i18nHtml`<div><dt>Yeniden kontrol süresi</dt><dd>${timestamp(grace.until*1000)}</dd></div>`:''}</dl>${amazonAction}${shopifyInbox}</template></td>`;
   }).join('');
   return i18nHtml`<tr><th scope="row">${platform(item.channel)}</th>${cells}</tr>`;
  }).join('');

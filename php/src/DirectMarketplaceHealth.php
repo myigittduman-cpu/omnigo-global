@@ -140,7 +140,11 @@ final class DirectMarketplaceHealth
         if($transfer['provider']==='amazontr'&&$transfer['configured']){
             $questions=['status'=>'seller_panel','message'=>'Amazon müşteri yazışmaları Seller Central’da izlenir. Mesaj API’si gelen görüşmeleri listelemez.'];
         }
+        $catalog=$transfer['stock'];
         if($transfer['provider']==='shopify'&&$transfer['configured']){
+            if(CustomerSetupSelection::hasLive($this->db,$company,'fileCenter')){
+                $catalog=['status'=>'on_demand','message'=>'Shopify → Dosya Merkezi açıldığında ürünler ve toplam stok okunur. Ürün okuma izni gerekir. Ortak stok ve fiyat gönderimi kapalıdır.'];
+            }
             $questions=['status'=>'seller_panel','message'=>'Müşteri görüşmeleri Shopify Inbox üzerinden izlenir.'];
         }
         if($transfer['provider']==='teknosa'&&isset($stages['orderQuestions'])){
@@ -220,7 +224,7 @@ final class DirectMarketplaceHealth
             $payouts['message']='Amazon’un Türkiye işlemleriyle eşleşen gönderilmiş ödemeleri Hakedişlerim ekranında gösterilir. Banka tahsilatı ayrıca doğrulanır.';
         }
         return [
-            'catalog'=>$transfer['stock'],
+            'catalog'=>$catalog,
             'questions'=>$questions,
             'payouts'=>$payouts,
             'requests'=>$requests,

@@ -173,6 +173,24 @@ final class InventoryProductContent
         return $this->files->read($company,$id);
     }
 
+    /** Remove only deleted local references from editable drafts. Keep submitted payloads intact. */
+    private static function detachPhotos(array $drafts,array $removed):array
+    {
+        $refs=array_map(static fn(string $id):string=>'gallery:'.$id,$removed);
+        foreach($drafts as $provider=>$draft){
+            foreach(['submissionFields','publicationDraft'] as $section){
+                $fields=$draft[$section]??null;
+                if(!is_array($fields))continue;
+                if(is_array($fields['images']??null)){
+                    $fields['images']=array_values(array_filter($fields['images'],static fn($value)=>!in_array($value,$refs,true)));
+                }
+                if(in_array($fields['image']??null,$refs,true))$fields['image']=$fields['images'][0]??'';
+                $drafts[$provider][$section]=$fields;
+            }
+        }
+        return $drafts;
+    }
+
     public function update(int $company,mixed $key,int $version,?array $descriptions,array $images,?string $upload=null,mixed $uploadId=null):array
     {
         if(!array_is_list($images)||count($images)>12||count(array_unique($images,SORT_REGULAR))!==count($images))throw new \InvalidArgumentException('En fazla 12 farklı görsel kullanılabilir.');
@@ -197,8 +215,10 @@ final class InventoryProductContent
                 if($descriptions!==null&&isset($old['publication']))$descriptions=array_map(InventoryDescriptionMarkup::clean(...),$descriptions);
                 $old['uploadIds']=array_intersect($old['uploadIds']??[],$images);
                 if($uploadId!==null)$old['uploadIds'][$uploadId]=$new;
+                $removed=array_diff($old['images'],$images);
+                if($removed&&!empty($old['listingDrafts']))$old['listingDrafts']=self::detachPhotos($old['listingDrafts'],$removed);
                 $this->save($company,$product,$version,[...$old,'descriptions'=>$descriptions??$old['descriptions'],'images'=>$images]);
-                return array_diff($old['images'],$images);
+                return $removed;
             });
         }catch(\Throwable $error){if($new!==null)$this->files->remove($company,$new);throw $error;}
         foreach($removed as $id)$this->files->remove($company,$id);

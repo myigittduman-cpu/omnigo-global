@@ -47,7 +47,8 @@ final class ReturnRequestList
                 }
                 continue;
             }
-            if(!$includeReturns)continue;
+            $pttCancellations=$key==='pttavm'&&$includeCancellations&&$type!=='return';
+            if(!$includeReturns&&!$pttCancellations)continue;
             $row=$this->db->one('SELECT payload FROM records WHERE company_id=? AND kind=?',[$company,'sync_'.$key]);
             if($key==='trendyol'&&!$row&&!$selectedTrendyol)continue;
             $sync=$row?json_decode($row['payload'],true,64,JSON_THROW_ON_ERROR):[];
@@ -64,7 +65,7 @@ final class ReturnRequestList
             $source=['provider'=>$label,'key'=>$key,'lastSuccessAt'=>$last,'from'=>$snapshot['from']??($sync['startDate']??null),'through'=>$snapshot['through']??($sync['watermark']??null),
                 'coverage'=>$partial?'completed_only':($key==='pazarama'?'order_line_returns':'claims'),'state'=>!$row&&!$snapshot?'unavailable':(!$last?'waiting':($stale?'stale':($partial?'partial':'ready')))];
             if($key==='pttavm'||($key==='trendyol'&&!$snapshot))$source['coverage']='order_status_returns';
-            $sources[]=$source;
+            if($includeReturns)$sources[]=$source;
             $entries=$snapshot['items']??[];
             if($key==='hepsiburada')$entries=array_values(array_filter($entries,HepsiburadaClaims::reportsReturn(...)));
             if($key==='pttavm'){
@@ -72,7 +73,7 @@ final class ReturnRequestList
                 $orders=RecentOrderSchema::available($this->db)
                     ?$this->db->all("SELECT payload FROM recent_orders WHERE company_id=? AND provider='pttavm'",[$company])
                     :$this->db->all("SELECT payload FROM records WHERE company_id=? AND kind='order_pttavm'",[$company]);
-                $entries=PttavmReturnProjection::orders(array_map(static fn($row)=>json_decode($row['payload'],true,64,JSON_THROW_ON_ERROR),$orders));
+                $entries=PttavmReturnProjection::orders(array_map(static fn($row)=>json_decode($row['payload'],true,64,JSON_THROW_ON_ERROR),$orders),$pttCancellations);
             }
             $entries=NewReturnRecords::merge($this->db,$company,$key,$entries,$last,$snapshot['through']??null);
             if($key==='trendyol'&&$row&&RecentOrderSchema::available($this->db))$entries=$this->trendyolOrders($company,$entries);
@@ -81,14 +82,18 @@ final class ReturnRequestList
                 $represented=array_fill_keys(array_column($entries,'orderNumber'),true);
                 foreach($this->completed($company,$key) as $legacy)if(!isset($represented[$legacy['orderNumber']]))$entries[]=$legacy;
             }
-            if($type==='cancellation')continue;
+            if($type==='cancellation'&&!$pttCancellations)continue;
+            if($key==='pttavm'&&$type!=='all'){
+                $entries=array_values(array_filter($entries,static fn(array $item):bool=>($item['status']==='iptal')===($type==='cancellation')));
+            }
             $entries=(new ReturnRequestEnrichment($this->db,$this->details))->apply($company,$key,$entries);
             foreach($entries as $item){
                 $legacy=($item['status']??'')==='recorded_return';
                 [$group,$text]=$legacy?['approved','Onaylanmış iade kaydı']:ReturnRequestMapper::status($key,$item['status']);
                 if($status!=='all'&&$group!==$status)continue;
                 if($search!==''&&mb_stripos(implode(' ',[$item['id'],$item['orderNumber'],$item['product']??'',$item['customerName']??'',...($item['skus']??[])]),$search)===false)continue;
-                $entry=[...$item,'type'=>'return','provider'=>$label,'providerKey'=>$key,'group'=>$group,'statusLabel'=>$text,'checkedAt'=>$last,
+                $kind=$pttCancellations&&$item['status']==='iptal'?'cancellation':'return';
+                $entry=[...$item,'type'=>$kind,'provider'=>$label,'providerKey'=>$key,'group'=>$group,'statusLabel'=>$text,'checkedAt'=>$last,
                     'partial'=>$legacy||($key==='trendyol'&&$item['status']==='Returned')];
                 $items[]=[...$entry,'dossierRef'=>OperationTargets::returnRef($entry)];
             }

@@ -3,6 +3,22 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {healthResult} from '../public/connection-health.js';
 
+test('Shopify Inbox is scoped to an active admin card and on-demand stock is not a transfer',()=>{
+ const item={companyId:4,channel:'Shopify',provider:'shopify',active:true,direct:true,status:'ready',
+  transfers:{catalog:{status:'unused'}},services:{catalog:{status:'on_demand'},questions:{status:'seller_panel'}}};
+ const report={company:{id:4,name:'Fixture'},items:[item]};
+ const render=(admin=true)=>healthResult(report,'',{admin,shopify:true});
+ assert.match(render(),/İstek üzerine/);
+ assert.doesNotMatch(render(),/data-health-transfer="catalog"/);
+ assert.equal(render().split('https://inbox.shopify.com/').length,2);
+ assert.doesNotMatch(render(false),/inbox.shopify.com/);
+ report.readOnly=true;
+ assert.doesNotMatch(render(),/inbox.shopify.com/);
+ report.readOnly=false;
+ item.active=false;
+ assert.doesNotMatch(render(),/inbox.shopify.com/);
+});
+
 test('sistem sağlığı seçili mağaza ve yöneticiyle sınırlıdır',()=>{
  const report={company:{id:1,name:'Fiesta Ankastre',pendingListings:3},items:[
   {companyId:1,channel:'Amazon Türkiye',provider:'amazontr',active:true,direct:true,status:'ready',shippingReportStatus:'permission_required',updatesEnabled:true,updateResult:'error'},

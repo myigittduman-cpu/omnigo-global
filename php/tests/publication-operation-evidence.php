@@ -107,7 +107,11 @@ evidenceCheck($result['n11']['stock']==='pending'&&$result['hepsiburada']['stock
     'Latest current-version price and stock evidence must distinguish a no-op from an actual write.');
 evidenceCheck($result['n11']['open']==='verified'&&$result['n11']['close']==='unchanged',
     'Opening a sale does not prove closing a sale.');
-$price(3,'failed',null,'Yerel kontrol başarısız.');
+$price(3,'failed',null,'Kullanıcı isteğiyle fiyat gönderimi durduruldu.');
+evidenceCheck($read()['amazontr']['price']==='rejected','A cancelled unsent job must preserve the previous provider outcome.');
+$price(4,'failed','receipt','Kullanıcı isteğiyle fiyat gönderimi durduruldu.');
+evidenceCheck($read()['amazontr']['price']==='failed','A receipt must never be filtered as an unsent cancellation.');
+$price(5,'failed',null,'Yerel kontrol başarısız.');
 evidenceCheck($read()['amazontr']['price']==='failed','A local failure is not a remote denial.');
 $db->run("UPDATE application_preferences SET version=4 WHERE preference_key='direct_marketplace:7:amazontr'");
 $before=$db->one('SELECT total_changes() AS total');

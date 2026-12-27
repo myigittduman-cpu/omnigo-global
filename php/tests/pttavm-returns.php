@@ -28,6 +28,18 @@ try{
  check($returns->listing($admin,1,['provider'=>'pttavm','status'=>'approved','search'=>'PTT-TWO'])['total']===1,'Sipariş ve durum filtresi');
  check($returns->listing($admin,1,['provider'=>'pttavm','search'=>'Test ürün'])['total']===2,'Ürün araması');
  check($delivery->listing(1,'Ankara','PTT AVM','all',0)['items']===[],'İade satırları teslimat evraklarına girmez');
+ $save([fixture('PTT-FOUR','iptal'),fixture('PTT-FIVE','odeme_gecersiz')]);
+ $filters=['provider'=>'pttavm','type'=>'cancellation'];
+ $cancel=$returns->listing($admin,1,$filters,includeCancellations:true);
+ check($cancel['total']===1&&$cancel['items'][0]['orderNumber']==='PTT-FOUR','Yalnız açıkça iptal edilmiş siparişler gösterilir');
+ $line=$cancel['items'][0];
+ check($line['type']==='cancellation'&&$line['group']==='cancelled'&&$line['amountCents']===18000&&$line['quantity']===2,'İptal tutarı ve adedi iade ile karışmaz');
+ check($line['createdAt']===null&&$returns->listing($admin,1,$filters+['status'=>'pending'],includeCancellations:true)['total']===0,'İptal kaydı bekleyen talep değildir');
+ check($returns->listing($admin,1,['provider'=>'pttavm'],includeCancellations:true)['total']===3,'İptal ve iadeler aynı listede birer kez görünür');
+ check($returns->listing($admin,1,['provider'=>'pttavm','type'=>'return'],includeCancellations:true)['total']===2,'İade süzgeci iptal satırlarını içermez');
+ check(Omnigo\PttavmReturnProjection::orders([PttavmOrderMapper::map(fixture('PTT-FOUR','iptal'))['order']])===[],'İptaller yeni iade bildirimi üretmez');
+ $save([fixture('PTT-FOUR','iptal')]);
+ check($returns->listing($admin,1,$filters,includeCancellations:true)['total']===1,'Tekrarlanan tarama iptal kayıtlarını çoğaltmaz');
  $foreign=PttavmOrderMapper::map(fixture('PTT-OTHER','iade'))['order'];
  $db->run('INSERT INTO recent_orders(company_id,provider,external_id,payload,updated) VALUES(?,?,?,?,?)',[2,'pttavm','PTT-OTHER',json_encode($foreign),gmdate('c')]);
  check($returns->listing($admin,1,['provider'=>'pttavm'])['total']===2,'Başka firmanın iadesi görünmez');
