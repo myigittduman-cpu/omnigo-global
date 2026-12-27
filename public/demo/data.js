@@ -1,7 +1,7 @@
 // Deliberately synthetic records. This module has no server, credential or storage dependency.
 export const providers=['n11','Pazarama','Koçtaş','idefix'];
 export const company={id:900001,name:'Örnek Ev & Yaşam',hasLogo:false};
-export const user={id:900001,company_id:company.id,role:'client',name:'Demo Ziyaretçisi',email:'demo@example.invalid'};
+export const user={id:900001,companyId:company.id,company_id:company.id,role:'client',name:'Demo Ziyaretçisi',email:'demo@example.invalid'};
 export const today=()=>new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Istanbul'});
 export const shift=(day,offset)=>new Date(Date.parse(day+'T12:00:00Z')+offset*86400000).toISOString().slice(0,10);
 export const stamp=()=>today()+'T10:00:00+03:00';
@@ -22,7 +22,9 @@ export function totals(rows){
 }
 export function period(channel,from,to){const rows=dates(from,to).map(day=>daily(channel,day)),sum=totals(rows);return {...sum,available:true,amountCents:sum.netCents,quantity:sum.quantity,orders:sum.orders};}
 function paymentsForMonth(month){
- return providers.flatMap((channel,i)=>[7,16,24].map((day,n)=>{
+ const last=new Date(month+'-01T12:00:00Z');
+ last.setUTCMonth(last.getUTCMonth()+1,0);
+ return providers.flatMap((channel,i)=>[7,16,last.getUTCDate()].map((day,n)=>{
   const date=month+'-'+String(day).padStart(2,'0');
   return {id:100+i*3+n,channel,expectedDate:date,calendarDate:date,inCalendar:true,
    status:n===0?'paid':'pending',verification:n===2?'estimated':'confirmed',
@@ -37,11 +39,12 @@ function upcomingPayments(date){
  const periodItems=[...paymentsForMonth(month),...paymentsForMonth(nextMonth)]
   .filter(item=>item.status==='pending'&&item.expectedDate>=date)
   .map(item=>({channel:item.channel,date:item.expectedDate,amountCents:item.expectedCents,verification:item.verification,source:'manual'}));
- return {today:date,periodItems};
+ const paidThisMonthCents=paymentsForMonth(month).reduce((sum,item)=>sum+(item.actualCents||0),0);
+ return {today:date,periodItems,paidThisMonthCents};
 }
-export function paymentReport(from,to){
- const items=paymentsForMonth(from.slice(0,7));
- return {from,to,channel:'all',marketplaces:providers,upcoming:upcomingPayments(today()),items,
+export function paymentReport(from,to,channel='all'){
+ const items=paymentsForMonth(from.slice(0,7)).filter(item=>channel==='all'||item.channel===channel);
+ return {from,to,channel,marketplaces:providers,upcoming:upcomingPayments(today()),items,
   summary:{estimatedCents:items.filter(x=>x.verification==='estimated').reduce((s,x)=>s+x.expectedCents,0),confirmedCents:items.filter(x=>x.status!=='paid'&&x.verification==='confirmed').reduce((s,x)=>s+x.expectedCents,0),receivedCents:items.reduce((s,x)=>s+(x.actualCents||0),0)}};
 }
 export function products(channels){
@@ -54,9 +57,9 @@ export function analytics(from,to,channel='all'){
  const series=channels.map(value=>({channel:value,available:true,asOf:stamp(),days:days.map(day=>daily(value,day))}));
  return {company,from,to,previousFrom,previousTo,generatedAt:stamp(),availableChannels:channels.length,selectedChannels:channels.length,comparisonAvailable:true,refundsVerified:true,notes:['Bu rapordaki tüm bilgiler tanıtım amaçlı örnek verilerdir.'],series,totals:totals(series.flatMap(s=>s.days)),previousTotals:totals(channels.flatMap(value=>dates(previousFrom,previousTo).map(day=>daily(value,day)))),products:products(channels),payments:paymentReport(from,to)};
 }
-export function dashboard(month=today().slice(0,7)){
+export function dashboard(month=today().slice(0,7),start,end){
  const date=today(),from=month+'-01',last=new Date(Date.UTC(Number(month.slice(0,4)),Number(month.slice(5)),0)).toISOString().slice(0,10),to=month===date.slice(0,7)?date:last;
- const report=analytics(from,to),{items:payments,upcoming}=paymentReport(from,last);
+ const report=analytics(start||from,end||to),{items:payments,upcoming}=paymentReport(from,last);
  const currentMonthTurnoverCents=providers.reduce((sum,channel)=>sum+period(channel,date.slice(0,7)+'-01',date).netCents,0);
  return {company,channels:providers.map((name,index)=>({id:index+1,name,status:'active',storeName:'Örnek Ev & Yaşam',connection:'connected',lastSyncAt:stamp(),health:{status:'healthy',message:'Demo: örnek bağlantı durumu, gerçek pazaryeri bağlantısı değildir.'}})),sales:providers.map(channel=>({...totals(dates(from,to).map(day=>daily(channel,day))),id:providers.indexOf(channel)+1,month,channel,integration:false,updated:stamp()})),payments,tasks:[{id:1,channel:'Tüm pazaryerleri',title:'Ürün içeriklerinin güncellenmesi',description:'Ürün başlıkları, görselleri ve açıklamaları için örnek çalışma planı.',owner:'Örnek operasyon ekibi',date:from,status:'done',visibility:'client'},{id:2,channel:'Pazarama',title:'Aylık satış değerlendirmesi',description:'Satış dağılımı ve ürün performansının değerlendirilmesi.',owner:'Örnek raporlama ekibi',date:month+'-12',status:'running',visibility:'client'},{id:3,channel:'n11',title:'Yeni dönem mağaza planı',description:'Sonraki dönemde ele alınacak mağaza çalışmalarının hazırlanması.',owner:'Örnek operasyon ekibi',date:month+'-24',status:'planned',visibility:'client'}],reports:[{id:900,title:"Örnek aylık çalışma raporu",month,content:"Bu rapor yalnızca tanıtım için oluşturulmuş örnektir.\n\nTamamlanan çalışmalar: Ürün içerikleri kontrol edildi.\nDevam eden çalışmalar: Dönem değerlendirmesi hazırlanıyor.\nSonraki adım: Yeni dönem mağaza planını birlikte incelemek.",visibility:"client"}],summary:{...report.totals,expectedCents:payments.filter(p=>p.status!=='paid').reduce((s,p)=>s+p.expectedCents,0),paidCents:payments.reduce((s,p)=>s+(p.actualCents||0),0),refundsVerified:true},upcoming,marketplaceSales:{currentMonthTurnoverCents,channels:providers.map(channel=>({channel,available:true,refundsVerified:true,asOf:stamp(),days:dates(shift(date,-29),date).map(day=>daily(channel,day)),periods:{today:{...period(channel,date,date),previous:period(channel,shift(date,-1),shift(date,-1))},seven:{...period(channel,shift(date,-6),date),previous:period(channel,shift(date,-13),shift(date,-7))},thirty:{...period(channel,shift(date,-29),date),previous:period(channel,shift(date,-59),shift(date,-30))},month:period(channel,from,to)}}))}};
 }

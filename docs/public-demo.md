@@ -1,16 +1,16 @@
-# Herkese açık müşteri demosu
+# OG İş Ortağım müşteri demosu
 
-Adres: `https://portal.omnigoglobal.com/demo/`
+[Örnek mağaza](https://portal.omnigoglobal.com/demo/) kargo fişlerini, mağaza e-postası kısayollarını ve Shopify sekmelerini gösterir. [Araçla teslimat](https://portal.omnigoglobal.com/demo/?mode=delivery) görünümünde teslimat listeleri, sevkiyatlar ve şehir dışı ürünler bulunur. Bunlar sentetik bir mağazanın iki kullanım örneğidir. Gerçek müşteri izinlerini veya hesapları değiştirmezler.
 
-Demo gerçek müşteri arayüzünü (`app.js` ve mevcut modüller) kullanır. HTML import map yalnızca demo sayfasında `api.js` yerine ağ erişimi olmayan örnek veri sağlayıcısını, bildirim/canlı senkronizasyon servisleri yerine etkisiz uygulamaları seçer. Mevcut uygulama kaynakları ve üretim veritabanı değiştirilmez.
+## Mimari
 
-- Tek örnek firma: Örnek Ev & Yaşam. Sabit müşteri rolü; yönetici sayfası yok.
-- Veriler kodla üretilir. Gerçek sipariş, müşteri, telefon, vergi numarası, e-posta veya erişim anahtarı içermez.
-- Satışlar, stoklar, siparişler, iadeler, teslimat listeleri, analizler, çalışmalar, hakedişler ve destek görüşmeleri incelenebilir. Filtreler ve ayrıntı ekranları yalnız örnek kayıtları kullanır; raporlar örnek veriden üretilir.
-- Düzenleme, belge yükleme, mesaj gönderme, gerçek oturumu kapatma ve bilinmeyen API yolları reddedilir. Hiçbir demo verisi sunucuya veya tarayıcı depolamasına kaydedilmez.
-- Demo için tanımlanan CSP yalnızca yerel görsel/rapor varlıklarına fetch izni verir; üretim API'si için connect izni yoktur. Cihaz kaydı, arka plan bildirimi ve canlı yenileme başlamaz.
-- Yalnızca müşteri alan adında çalışır. Arama motorları için noindex; yeni demo service worker kurulmaz.
+- `node tools/build-public-demo.mjs` güncel `public/app.js` kabuğunu, ortak stil bağlantılarını, import map ve CSP özetini üretir. Giriş dalındaki değişiklik yalnız demo kopyasında uygulanır. Giriş denetimini gerçek uygulamada değiştirmeyin.
+- `entry.js` ortak sohbet panelini ve Omnigo AI düğmesini bağlar. `assistant.js` örnek mağazanın satış, stok ve ödeme kayıtlarından soruya göre yanıt ve grafik oluşturur. Harici yapay zekâ hizmeti çağrılmaz.
+- `api.js` yalnızca tanımlı örnek yolları kabul eder. Üretim API’sine geçiş yoktur. `operations.js` pazaryeri işlemlerini, `customer.js` hesap ve müşteri modüllerini, `delivery.js` teslimat belgelerini, `chat.js` örnek konuşmaları besler.
+- Örnek destek talepleri, sohbetler, bildirim tercihleri ve ekran ayarları yalnızca bellek içinde değişir. `isolation.js` diğer sekmelerin tarayıcı depolamasından bağımsızdır. Yenileme veya görünüm değiştirme örnek oturumu sıfırlar.
+- Gerçek belge yükleme, hesap güvenliği değişiklikleri, pazaryeri güncellemeleri, harici e-posta gönderimi, cihaz kaydı ve arka plan eşitlemesi kapalıdır. Kişisel bilgi ve gerçek kimlik bilgileri kullanmayın.
+- CSP yalnızca yerel görsel ve rapor kaynaklarına bağlantı izni verir. Import map değişirse HTML ve CSP birlikte yayımlanır. Yalnız müşteri alan adında çalışır.
 
-`node tools/build-public-demo.mjs` güncel `public/app.js` dosyasından demo kabuğunu, tüm ortak stil bağlantılarını, HTML import map ve buna eşleşen CSP hash'ini üretir. Üretim giriş denetimi değişmez; yalnız üretilen demo kabuğu örnek oturumla açılır. Map değiştiğinde HTML ve CSP birlikte dağıtılmalıdır. `node --test tests/public-demo.test.js` veri/erişim sınırlarını ve kabuğun güncel kaynakla aynı kaldığını kontrol eder. Üretim arayüzü yeni bir API yolu eklerse demo sağlayıcısına örnek karşılığı açıkça eklenmelidir; bilinmeyen yollar gerçek sunucuya yönlendirilmez.
+## Doğrulama
 
-2 Kasım 2026: 11 menü, üç ekran ölçüsü (masaüstü, mobil dikey/yatay), sipariş ve stok ayrıntıları doğrulandı. Web sitesindeki üç görsel gerçek demo ekranından alınmıştır; üretim müşteri verisi içermez. Yayın öncesi yedek ve kontroller `verification/portal-website-20261102/` içindedir.
+`node --test tests/public-demo.test.js tests/demo-*.test.js` ile örnek veri, erişim, ortak kabuk ve güvenlik sınırlarını denetleyin. İki görünümü masaüstü, telefon ve yatay ekranda açın. Menüleri, alt sekmeleri, Omnigo AI sorularını ve raporları kontrol edin. Ağ kaydında üretim API çağrısı olmamalıdır.

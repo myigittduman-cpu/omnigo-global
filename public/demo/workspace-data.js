@@ -2,14 +2,22 @@ import {company,providers,products,today,stamp,shipmentRows} from './data.js';
 import {matchesText,matchesDate,paginate} from './record-filters.js';
 import {cityProductCities} from '../turkey-cities.js';
 
-const pages=['overview','channels','orders','inventory','shipments','deliveries','cityProducts','returns','analytics','payments','tasks','reports','support'];
-export const access={pages:Object.fromEntries(pages.map(page=>[page,'shown'])),grants:Object.fromEntries(pages.map(page=>[page,{view:true,export:['analytics','reports','shipments','cityProducts'].includes(page)}])),inventory:{mode:'both'},cities:['Ankara','Eskişehir','Kayseri','Kırıkkale','Kırşehir','Nevşehir']};
+export const deliveryMode=new URLSearchParams(globalThis.location?.search).get('mode')==='delivery';
+const pages=['fileCenter','inbox','financeProfitability','overviewSales','overviewTop','shipmentInvoices','overview','channels','orders','inventory','shipments','deliveries','cityProducts','returns','analytics','payments','tasks','reports','support'];
+const actions={
+ inventory:['viewMarketplaceStocks','viewMovements','viewSales','viewPurchasePrice'],
+ returns:['viewCancelledRecords','viewReturnedRecords'],
+ shipments:['export','documents','select'],shipmentInvoices:['documents'],
+ support:['create','reply'],financeProfitability:['export'],orders:['export'],payments:['export'],
+ analytics:['export'],reports:['export'],cityProducts:['export'],deliveries:['export','selectDocuments']
+};
+export const access={overviewLayout:'tabs',notifications:{newOrder:true,stock:true,deliveryAdded:true,shipmentAdded:true,support:true,payments:true},interfacePreset:'customer-standard',storeOverview:!deliveryMode,cityProductsAvailable:deliveryMode,pages:Object.fromEntries(pages.map(page=>[page,'shown'])),grants:Object.fromEntries(pages.map(page=>[page,{view:true,...Object.fromEntries((actions[page]??[]).map(key=>[key,true]))}])),inventory:{mode:'both'},cities:['Ankara','Eskişehir','Kayseri','Kırıkkale','Kırşehir','Nevşehir']};
 export const preferences={theme:'classic-navy',fontSize:'standard',fontFamily:'system',density:'comfortable',reducedMotion:false,language:'tr'};
 const providerKeys={n11:'n11',Pazarama:'pazarama','Koçtaş':'koctas',idefix:'idefix'};
-const categories=[['washing-machines','Çamaşır Makineleri'],['dishwashers','Bulaşık Makineleri'],['refrigerators','Buzdolapları'],['dryers','Kurutma Makineleri'],['ovens','Fırınlar'],['vacuum-cleaners','Elektrikli Süpürgeler'],['water-dispensers','Su Sebilleri'],['hobs','Ocaklar']].map(([value,label])=>({value,label}));
+const categories=[['washing-machines','Çamaşır Makineleri'],['dishwashers','Bulaşık Makineleri'],['refrigerators','Buzdolapları'],['dryers','Kurutma Makineleri'],['ovens','Fırınlar'],['vacuum-cleaners','Elektrikli Süpürgeler'],['water-dispensers','Su Sebilleri'],['hobs','Ocaklar']].map(([value,label])=>({value,label,count:1}));
 const catalog=products(['n11']).map((product,index)=>({...product,key:'demo-product-'+index,sku:'DEMO-'+String(index+1).padStart(3,'0'),barcode:'',version:1,quantity:3+index,storeQuantity:3+index,marketplaceQuantity:5+index,totalQuantity:8+2*index,pending:false,critical:false,eligibility:{active:true,stocked:true},sources:providers.map(provider=>({provider,sku:'DEMO-'+String(index+1).padStart(3,'0'),quantity:5+index,saleable:true,saleState:'active',observedAt:stamp(),freshness:'fresh'})),sales:providers.map(provider=>({provider,sold:8+index,cancelled:1,returned:0,net:7+index,averageInvoiceCents:260000+index*90000})),links:[]}));
 export function inventory(query){
- const category=query.get('category'),provider=query.get('provider'),filter=query.get('filter');
+ const category=query.get('stockCategory')||query.get('category'),provider=query.get('provider'),filter=query.get('filter');
  const items=catalog.filter((item,index)=>matchesText([item.title,item.sku],query.get('query'))&&(!category||category==='all'||categories[index].value===category)&&(!provider||provider==='all'||item.sources.some(source=>source.provider===provider))&&(!filter||['stocked','all'].includes(filter)));
  return {company,...paginate(items,query,query.get('pageSize')==='50'?50:10),settings:{mode:'both'},providers,categories,pendingProducts:[],issues:0,sync:{lastSuccess:stamp(),error:null},activation:{marketplaceActive:true,canStart:false},initialImport:{complete:true},catalog:[]};
 }
@@ -17,7 +25,7 @@ export function orders(query){
  let items=shipmentRows(today().slice(0,7),'n11').map((row,index)=>({id:row.id,provider:providerKeys[providers[index%4]],externalId:'DEMO-'+row.id,orderNumbers:['DEMO-'+row.id],customerNames:[row.customerName],recipientNames:[row.recipientName],phones:[row.phone],cities:[row.province],createdAt:row.orderedAt,state:'STAGING',statusLabel:'Hazırlanıyor',grossCents:row.invoiceCents,cancelCents:0,returnCents:0,netCents:row.invoiceCents,amountCents:row.invoiceCents,quantity:row.quantity,products:[{title:row.productName,quantity:row.quantity,sku:'DEMO-'+(index%8+1)}]}));
  const provider=query.get('provider');
  items=items.filter(item=>(!provider||provider==='all'||item.provider===provider||item.provider===providerKeys[provider])&&matchesText(item,query.get('query'))&&matchesDate(item.createdAt,query));
- return {...paginate(items,query,20),providers,sources:[]};
+ return {...paginate(items,query,query.get('pageSize')==='15'?15:20),providers,sources:[]};
 }
 export function orderDetail(id){
  const row=orders(new URLSearchParams()).items.find(item=>item.id===Number(id));if(!row)return null;
@@ -31,11 +39,32 @@ export function returns(query){
  return {...paginate(include?[row]:[],query,20),sources:[]};
 }
 export function deliveries(query){
- const all=shipmentRows(today().slice(0,7),'n11').map(row=>({id:row.id,provider:'n11',orderNumber:'DEMO-'+row.id,externalId:'DEMO-'+row.id,active:true,issues:[],queue:null,city:row.province,buyerName:row.customerName,recipientName:row.recipientName,phone:row.phone,address:row.deliveryAddress,createdAt:row.orderedAt,status:'Hazırlanıyor',deliveryStatus:'Sevk bekliyor',products:[{title:row.productName,quantity:row.quantity,sku:catalog[(row.id-1000)%catalog.length].sku}],details:{recipientName:row.recipientName,district:row.district},fulfillmentChecks:[]}));
- const city=query.get('city')||'all',mode=query.get('mode')||'all',needle=(query.get('query')||'').toLocaleLowerCase('tr-TR');
- const items=all.filter(row=>(city==='all'||row.city===city)&&mode==='all'&&(!needle||JSON.stringify(row).toLocaleLowerCase('tr-TR').includes(needle)));
+ const city=query.get('city')||'all',selected=query.getAll('cities[]'),mode=query.get('mode')||'all';
+ const provider=query.get('provider'),needle=query.get('query');
+ const month=today().slice(0,7),previous=new Date(Date.parse(month+'-01T00:00:00Z')-1).toISOString().slice(0,7);
+ const rows=(period,active)=>shipmentRows(period,'n11').map((row,index)=>{
+  const id=active?row.id:row.id+100,orderNumber='DEMO-'+id;
+  return {id,version:row.version,provider:providers[index%providers.length],orderNumber,externalId:orderNumber,
+   active,issues:[],queue:active?null:'delivered',city:row.province,buyerName:row.customerName,
+   recipientName:row.recipientName,phone:row.phone,address:row.deliveryAddress,createdAt:row.orderedAt,
+   status:active?'Hazırlanıyor':'Tamamlandı',deliveryStatus:active?'Sevk bekliyor':'Teslim edildi',
+   products:[{title:row.productName,quantity:row.quantity,sku:catalog[index%catalog.length].sku}],
+   details:{recipientName:row.recipientName,district:row.district},fulfillmentChecks:[]};
+ }).filter(row=>access.cities.includes(row.city)&&(!provider||provider==='all'||provider===row.provider)
+  &&matchesDate(row.createdAt,query)&&matchesText([row.orderNumber,row.recipientName,row.city,row.products,row.address,row.phone],needle));
+ const all=rows(month,true),history=rows(previous,false);
+ const active=all.filter(row=>selected.length?selected.includes(row.city):city==='all'||row.city===city);
+ const items=mode==='all'?active:mode==='delivered'?history:[];
+ const limit=Number(query.get('limit'));
  const quantity=rows=>rows.reduce((sum,row)=>sum+row.products[0].quantity,0);
- return {company,items,total:items.length,page:0,hasMore:false,revision:'demo-1',sync:{},queues:{cancelled:0,delivered:0},cities:[{name:'all',count:all.length,productCount:quantity(all)},...access.cities.map(name=>({name,count:all.filter(row=>row.city===name).length,productCount:quantity(all.filter(row=>row.city===name))})),{name:'Diğer / Kontrol',count:0,productCount:0}],summary:{orders:all.length,quantity:quantity(all),cancelled:0,delivered:0}};
+ const cities=['all',...access.cities,'Diğer / Kontrol'].map(name=>{
+  const entries=name==='all'?all:all.filter(row=>row.city===name);
+  return {name,count:entries.length,productCount:quantity(entries)};
+ });
+ const queues={cancelled:0,delivered:history.length};
+ return {company,providers,cities,queues,...paginate(items,query,[10,20,50,100].includes(limit)?limit:20),
+  revision:'demo-1',sync:{},sensitiveVisibility:{cancellations:false,returns:false},
+  summary:{orders:all.length,quantity:quantity(all),...queues}};
 }
 for(const item of catalog){item.marketplaceStocks=item.sources.map(source=>({...source,saleActive:true,health:'current'}));item.markets=item.sales.map(market=>({...market,gross:market.sold}));item.listedOn=[...providers];item.storeSales=2;}
 function sortCityOrders(items,sort){
