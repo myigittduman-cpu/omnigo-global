@@ -99,7 +99,7 @@ final class SiteContent
   <div>
    <span class="og-eyebrow">OG İŞ ORTAĞIM</span>
    <h2 id="og-app-title">Bugün mağazanızda neler oldu?</h2>
-   <p>OG İş Ortağım, Omnigo müşterilerinin mağazalarını takip ettiği uygulamadır. Günün sipariş sayısını görün, pazaryerlerinin satışlarını karşılaştırın ve yaklaşan ödemeleri takvimde inceleyin.</p>
+   <p>OG İş Ortağım, Omnigo müşterilerinin mağazalarını takip ettiği uygulamadır. Omnigo AI’a bugün hangi pazaryerinde ne kadar satış yaptığınızı sorun. Stokları, sevkiyat belgelerini ve yaklaşan ödemeleri aynı uygulamada inceleyin.</p>
    <a class="og-textlink" href="{$url}">OG İş Ortağım’ı tanıyın <span aria-hidden="true">→</span></a>
   </div>
   <figure><img src="{$image}" loading="lazy" width="1498" height="475" alt="Dört pazaryerinin aylık satış paylarını gösteren halka grafik"><figcaption>Örnek mağaza · Aylık satış dağılımı</figcaption></figure>
@@ -132,7 +132,7 @@ HTML;
                 'yanlış eşleştirmeleri araştırmayı kolaylaştırır.' => 'hatalı eşleşmeleri bulmanızı kolaylaştırır. OG İş Ortağım’da tarih aralığını seçip pazaryerlerine göre satış sonuçlarını karşılaştırabilirsiniz.',
             ],
             '/blog/musteri-portalinda-neleri-takip-edebilirsiniz/' => [
-                'Demo, gerçek müşteri arayüzünü örnek firma ve sipariş bilgileriyle gösterir; yalnızca inceleme içindir.' => 'Örnek mağazanın aylık satış dağılımını inceleyebilir, ürün bazında satış raporlarını ve hakediş takvimini görebilirsiniz.',
+                'Demo, gerçek müşteri arayüzünü örnek firma ve sipariş bilgileriyle gösterir; yalnızca inceleme içindir.' => 'Örnek mağazada Omnigo AI’a hazır sorular sorabilir, ürünlerin stoklarını ve satış raporlarını inceleyebilir, ödeme takvimini ve destek taleplerini görebilirsiniz.',
                 'Panel satışları: Mağazalarınızı birlikte görün' => 'Genel bakışta satışlarınızı izleyin',
                 'Panel satışları bölümünde' => 'Genel bakış bölümünde',
                 'Aktif hakedişler: Ödeme kayıtlarını takip edin' => 'Hakedişlerim bölümünde ödemeleri takip edin',

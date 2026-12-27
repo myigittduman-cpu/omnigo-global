@@ -27,7 +27,10 @@ $template = file_get_contents(Omnigo\Blog\ROOT . '/templates/portal.php');
 if (!$template || preg_match('/Yönetici Portalı|Bağlantı kontrolü|Kârlılık|Rakip Fiyat|yonetici-/iu', $template . json_encode($features, JSON_UNESCAPED_UNICODE))) {
     throw new RuntimeException('Müşteri tanıtımında sınırlı alanlar var.');
 }
-foreach (['summary','analytics','calendar'] as $image) {
+if (substr_count($template, '<details name="ogb-ai"') !== 3 || !str_contains($template, 'Omnigo AI’ı deneyin')) {
+    throw new RuntimeException('Omnigo AI örnekleri eksik.');
+}
+foreach (['summary','analytics','calendar','overview','stock','shipping','support'] as $image) {
     $info = getimagesize(Omnigo\Blog\ROOT . "/assets/og-demo-{$image}-1227.webp");
     if (!$info || $info[0] < 1400 || $info[2] !== IMAGETYPE_WEBP) throw new RuntimeException($image);
 }
