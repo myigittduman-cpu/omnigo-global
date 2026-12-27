@@ -43,6 +43,22 @@ final class DirectMarketplaceSyncAdapter implements ScheduledReadAdapter
             unset($state['financeStartedAt'],$state['draft'],$state['from'],$state['through'],$state['page'],$state['cursor'],$state['fingerprint']);
         }
         $client=$this->client??new DirectMarketplaceReadClient();
+        if($this->type==='workspaceCatalog'){
+            if($this->provider!=='shopify'||!empty($config['hidden'])||!empty($config['removed'])
+                ||!CustomerSetupSelection::hasLive($this->db,$companyId,'fileCenter'))return;
+            if(isset($state['catalogStartedAt'])&&time()-$state['catalogStartedAt']>86400){
+                unset($state['cursor'],$state['page'],$state['catalogStartedAt'],$state['catalogDraftKeys']);
+            }
+            try{
+                $state=$client->shopify($config,$deadline)->scanProducts($state);
+            }catch(SyncFailure $failure){
+                if(!in_array($failure->httpStatus,[400,409,410,422],true))throw $failure;
+                $this->restartPage($companyId,$key,$before,$state,$failure->retryAfter);
+            }
+            $this->delay=isset($state['page'])?60:900;
+            $this->commit($companyId,$key,$before,$state,[]);
+            return;
+        }
         if(in_array($this->type,['amazonReturns','amazonFbaReturns'],true)){
             $fba=$this->type==='amazonFbaReturns';
             $state=(new AmazonReturnReport($client))->step($config,$state,$deadline,$fba);

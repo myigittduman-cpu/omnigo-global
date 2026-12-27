@@ -35,11 +35,57 @@ try{
     $health=new \Omnigo\DirectMarketplaceHealth($db,$store);
     $card=static fn()=>array_column($health->cards(4,'Fixture'),null,'provider')['shopify'];
     $row=$card();
-    check($row['services']['catalog']['status']==='on_demand'&&$row['transfers']['catalog']['status']==='unused','On-demand read, no automatic transfer');
+    check($row['services']['catalog']['status']==='waiting'&&$row['transfers']['catalog']['status']==='unused','Read scheduled, no automatic stock transfer');
     check($row['services']['questions']['status']==='seller_panel'&&!$row['updatesEnabled'],'Shopify Inbox is external');
     $db->run('INSERT INTO company_profiles(company_id,payload,version) VALUES(4,?,1)',[json_encode(['setupOptions'=>['live'=>['orders']]])]);
     check($card()['services']['catalog']['status']==='unused','No on-demand access outside File Center scope');
+    $calls=0;$duplicate=false;$changeVersion=false;
+    $scan=new DirectMarketplaceSyncAdapter($db,$store,'shopify','workspaceCatalog',new DirectMarketplaceReadClient(
+        static function($url,$headers,$deadline,$body)use(&$calls,&$duplicate,&$changeVersion,$db){
+            ++$calls;
+            if(str_ends_with($url,'/access_token'))return ['access_token'=>'fixture-token'];
+            $req=json_decode($body,true,flags:JSON_THROW_ON_ERROR);
+            check(str_contains($req['query'],'productVariants(')&&!str_contains($req['query'],'mutation')
+                &&!str_contains($req['query'],'locationId'),'Read-only catalogue');
+            $first=$req['variables']['after']===null;
+            $id=$first||$duplicate?'1':'2';
+            if($changeVersion)$db->run("UPDATE application_preferences SET version=version+1 WHERE preference_key='direct_marketplace:4:shopify'");
+            return ['data'=>['shop'=>['currencyCode'=>'TRY'],'productVariants'=>[
+                'nodes'=>[['id'=>'gid://shopify/ProductVariant/'.$id,'displayName'=>'PrivateName','sku'=>'SecretSku',
+                    'inventoryItem'=>['tracked'=>true],'inventoryQuantity'=>0]],
+                'pageInfo'=>['hasNextPage'=>$first,'endCursor'=>$first?'page2':null],
+            ]]];
+        }
+    ));
+    $step=static fn()=>$scan->syncReadOnly(4,time()+20);
+    $step();
+    check($calls===0,'File Center must be enabled before requesting access');
     $db->run('DELETE FROM company_profiles WHERE company_id=4');
+    $step();
+    $partial=$card()['services']['catalog'];
+    check($partial['status']==='running'&&$partial['lastSuccessAt']===null&&$scan->nextDelay()===60,'Partial reads wait for next page');
+    $duplicate=true;
+    try{$step();throw new RuntimeException('Duplicate variant accepted');}
+    catch(\Omnigo\SyncFailure $error){check($error->httpStatus===502,'Duplicate recovery');}
+    check($card()['services']['catalog']['lastSuccessAt']===null,'No completion from a duplicate');
+    $duplicate=false;
+    $step();$step();
+    $complete=$card()['services']['catalog'];
+    check($complete['status']==='ready'&&$complete['count']===2&&$scan->nextDelay()===900,'Full catalogue confirmed');
+    $snapshot=static fn()=>$db->one("SELECT preference_value FROM application_preferences WHERE preference_key='direct_sync:4:shopify:workspaceCatalog'")['preference_value'];
+    $completedSnapshot=$snapshot();
+    check(!preg_match('/PrivateName|SecretSku|ProductVariant|page2|catalogDraftKeys/',$completedSnapshot),'No product data persisted');
+    $setSnapshot=static fn(string $value)=>$db->run("UPDATE application_preferences SET preference_value=? WHERE preference_key='direct_sync:4:shopify:workspaceCatalog'",[$value]);
+    $stale=json_decode($completedSnapshot,true,flags:JSON_THROW_ON_ERROR);
+    $stale['lastCompletedAt']=gmdate('c',time()-3600);
+    $setSnapshot(json_encode($stale,JSON_THROW_ON_ERROR));
+    check($card()['services']['catalog']['status']==='stale','Old evidence is not green');
+    $setSnapshot($completedSnapshot);
+    $changeVersion=true;
+    try{$step();throw new RuntimeException('Stale version accepted');}
+    catch(\Omnigo\SyncFailure $error){check($error->httpStatus===409,'Revision guard');}
+    check($snapshot()===$completedSnapshot&&$card()['services']['catalog']['lastSuccessAt']===null,'Stale proof discarded');
+    $db->run("UPDATE application_preferences SET version=version-1 WHERE preference_key='direct_marketplace:4:shopify'");
     check(in_array('shopify',array_column($connections->listing(5),'provider'),true),'Customer opt-in');
     $connections->saveStore(5,'shopify',['action'=>'add','storeName'=>'Other','version'=>0],$actor);
     try{$connections->saveAndSchedule(5,'shopify',$fields+['version'=>1],$actor);throw new RuntimeException('Shared store');}

@@ -17,27 +17,67 @@ final class ShopifyRead
     /** Read-only product list. Never feed store totals into location-specific stock transfers. */
     public function workspaceProducts(?string $cursor,string $search):array
     {
+        return $this->productPage($cursor,$search,false);
+    }
+
+    /** Advance one scoped page. Only fingerprints, progress and completion evidence survive a call. */
+    public function scanProducts(array $state):array
+    {
+        $page=$this->productPage($state['cursor']??null,'',true);
+        $seen=$state['catalogDraftKeys']??[];
+        foreach($page['identities'] as $id){
+            $key=substr(hash('sha256',$id),0,32);
+            if(isset($seen[$key]))throw new SyncFailure(409);
+            $seen[$key]=true;
+        }
+        $next=$page['next'];
+        if(count($seen)>25000||($next!==null&&count($seen)>=25000))throw new SyncFailure(422,3600);
+        unset($state['pageRecovery']);
+        if($next!==null){
+            $state['page']=($state['page']??0)+1;
+            $state['cursor']=$next;
+            $state['catalogDraftKeys']=$seen;
+            $state['catalogStartedAt']??=time();
+        }else{
+            $state['catalogCount']=count($seen);
+            $state['lastCompletedAt']=gmdate('c');
+            unset($state['page'],$state['cursor'],$state['catalogDraftKeys'],$state['catalogStartedAt']);
+        }
+        return $state;
+    }
+
+    private function productPage(?string $cursor,string $search,bool $scan):array
+    {
         $term=addcslashes($search,"\\\"");
         $filter=$term===''?null:'sku:"'.$term.'" OR barcode:"'.$term.'" OR "'.$term.'"';
         $data=($this->graphql)('query($after:String,$filter:String){
             shop{currencyCode} productVariants(first:50,after:$after,query:$filter){
-                pageInfo{hasNextPage endCursor} nodes{displayName sku barcode price inventoryQuantity inventoryItem{tracked} product{status}}
+                pageInfo{hasNextPage endCursor} nodes{id displayName sku barcode price inventoryQuantity inventoryItem{tracked} product{status}}
             }}',['after'=>$cursor,'filter'=>$filter]);
         $page=$data['productVariants']??[];
         $currency=$data['shop']['currencyCode']??'';
         if(!is_array($page['nodes']??null)||!array_is_list($page['nodes'])||!is_string($currency)
             ||!preg_match('/^[A-Z]{3}$/D',$currency))throw new SyncFailure(502);
         $next=self::next($page);
-        if($next!==null&&($next===$cursor||strlen($next)>2048||!$page['nodes']))throw new SyncFailure(502);
-        $items=[];
+        if($next!==null&&($next===$cursor||strlen($next)>2048||!$page['nodes']))throw new SyncFailure($scan?409:502);
+        $items=[];$identities=[];
         foreach($page['nodes'] as $variant){
             if(!is_string($variant['displayName']??null))throw new SyncFailure(502);
             // A variant with inventory tracking off has no usable stock count, even when Shopify returns zero.
             $quantity=($variant['inventoryItem']['tracked']??null)===true?($variant['inventoryQuantity']??null):null;
             if($quantity!==null&&!is_int($quantity))throw new SyncFailure(502);
+            if($scan){
+                $id=$variant['id']??null;
+                if(!is_string($id)||!preg_match('~^gid://shopify/ProductVariant/[1-9][0-9]*$~D',$id)
+                    ||!is_bool($variant['inventoryItem']['tracked']??null)
+                    ||($variant['inventoryItem']['tracked']&&$quantity===null))throw new SyncFailure(502);
+                $identities[]=$id;
+                continue;
+            }
             $items[]=['name'=>$variant['displayName'],'sku'=>$variant['sku']??'','barcode'=>$variant['barcode']??'',
                 'price'=>$variant['price']??null,'quantity'=>$quantity,'status'=>$variant['product']['status']??null];
         }
+        if($scan)return ['identities'=>$identities,'next'=>$next];
         return ['items'=>$items,'currency'=>$currency,'next'=>$next];
     }
 

@@ -143,7 +143,19 @@ final class DirectMarketplaceHealth
         $catalog=$transfer['stock'];
         if($transfer['provider']==='shopify'&&$transfer['configured']){
             if(CustomerSetupSelection::hasLive($this->db,$company,'fileCenter')){
-                $catalog=['status'=>'on_demand','message'=>'Shopify → Dosya Merkezi açıldığında ürünler ve toplam stok okunur. Ürün okuma izni gerekir. Ortak stok ve fiyat gönderimi kapalıdır.'];
+                $catalog=$stages['workspaceCatalog']??['status'=>'idle'];
+                if($catalog['status']==='ready'){
+                    $at=strtotime((string)$catalog['lastSuccessAt']);
+                    if(!$at||$at>time()||time()-$at>1800||!is_int($catalog['count']))$catalog['status']='stale';
+                }
+                $message=match($catalog['status']){
+                    'stale'=>'Son ürün taraması güncel değil.',
+                    'ready'=>'Tamamlanan taramadaki ürün varyantı sayısı: '.(int)$catalog['count'].'.',
+                    'running'=>'Ürün varyantları sayfa sayfa okunuyor.',
+                    'error','retry'=>'Shopify bağlantısını ve ürün okuma iznini kontrol edin.',
+                    default=>'İlk otomatik ürün okuması bekleniyor.',
+                };
+                $catalog['message']=$message.' Dosya Merkezi açıldığında güncel verileri doğrudan okur. Ortak stok ve fiyat gönderimi kapalıdır.';
             }
             $questions=['status'=>'seller_panel','message'=>'Müşteri görüşmeleri Shopify Inbox üzerinden izlenir.'];
         }

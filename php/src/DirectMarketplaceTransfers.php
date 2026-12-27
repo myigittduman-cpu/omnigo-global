@@ -31,7 +31,7 @@ final class DirectMarketplaceTransfers
                 'finance'=>'Teknosa Finans Dönemleri',
                 'reconciliation'=>'Teknosa Sipariş Mutabakatı',
             ],
-            'shopify'=>['requests'=>'Shopify İptal ve İade Durumları','finance'=>'Shopify Finans Hareketleri','reconciliation'=>'Shopify Sipariş Mutabakatı'],
+            'shopify'=>['workspaceCatalog'=>'Shopify Ürün Okuması','requests'=>'Shopify İptal ve İade Durumları','finance'=>'Shopify Finans Hareketleri','reconciliation'=>'Shopify Sipariş Mutabakatı'],
             default=>[],
         };
     }
@@ -43,7 +43,7 @@ final class DirectMarketplaceTransfers
 
     public static function scope(string $type):string
     {
-        return match($type){'stock'=>'inventory','requests','amazonReturns','amazonFbaReturns'=>'returns','finance','amazonPayments'=>'payments','productQuestions','orderQuestions'=>'inbox',default=>'orders'};
+        return match($type){'workspaceCatalog'=>'fileCenter','stock'=>'inventory','requests','amazonReturns','amazonFbaReturns'=>'returns','finance','amazonPayments'=>'payments','productQuestions','orderQuestions'=>'inbox',default=>'orders'};
     }
 
     public static function jobNames(): array
@@ -97,7 +97,7 @@ final class DirectMarketplaceTransfers
     {
         $queue=new SyncQueue($db);
         $services=['amazontr'=>['requests','amazonReturns','amazonFbaReturns','amazonPayments','finance'],'mediamarkt'=>['finance'],
-            'teknosa'=>['orderQuestions','requests','finance'],'shopify'=>['requests','finance']];
+            'teknosa'=>['orderQuestions','requests','finance'],'shopify'=>['requests','finance','workspaceCatalog']];
         foreach(DirectOrderReconciliation::PROFILES as $provider)$services[$provider][]='reconciliation';
         foreach($services as $provider=>$types){
             foreach($types as $type){
@@ -236,6 +236,7 @@ final class DirectMarketplaceTransfers
             $row=$this->db->one('SELECT state,next_run,attempts,error FROM jobs WHERE company_id=? AND provider=?',[$company,$job]);
             $snapshot=$this->db->one('SELECT preference_value FROM application_preferences WHERE preference_key=?',[DirectMarketplaceSyncAdapter::stateKey($company,$provider,$type)]);
             $progress=$row&&$snapshot?json_decode($snapshot['preference_value'],true,64,JSON_THROW_ON_ERROR):[];
+            if($type==='workspaceCatalog'&&$progress&&($progress['connectionVersion']??null)!==$this->store->version($company,$provider))$progress=[];
             $completed=$progress['lastCompletedAt']??null;
             $result[$type]=['state'=>$row['state']??'idle','error'=>SyncQueue::errorMessage($row['error']??null),'lastSuccessAt'=>$completed,
                 'reportStatus'=>$progress['returnReportStatus']??null,'attempts'=>(int)($row['attempts']??0),'partial'=>isset($progress['page']),
@@ -253,6 +254,7 @@ final class DirectMarketplaceTransfers
             if($type==='stock'&&$provider==='ciceksepeti'&&isset($progress['catalogPending'])
                 &&($progress['connectionVersion']??null)===$this->store->version($company,$provider))
                 $result[$type]['pendingApprovalCount']=count($progress['catalogPending']);
+            if($type==='workspaceCatalog')$result[$type]['count']=$progress['catalogCount']??null;
             if($type==='amazonPayments')$result[$type]['count']=count($progress['payoutItems']??[]);
             if($type==='reconciliation'){
                 $result[$type]['comparison']=$progress['comparison']??null;
