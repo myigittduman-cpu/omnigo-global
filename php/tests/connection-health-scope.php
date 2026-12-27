@@ -111,6 +111,10 @@ check($readPazarama()['status']==='error','Arızadan önceki başarılı kontrol
 $db->run("UPDATE jobs SET state='pending',attempts=0 WHERE company_id=? AND provider='Pazarama Sorular'",[$one]);
 $saveState('sync_pazarama_questions',['phase'=>'syncing','lastPageAt'=>gmdate('c',$observed)]);
 check($readPazarama()['services']['questions']['status']==='running','A new page is progress, not a completed recovery');
+$db->run("UPDATE records SET payload=? WHERE company_id=? AND kind='sync_pazarama_questions'",[json_encode([
+    'phase'=>'syncing','lastSuccessAt'=>gmdate('c',$observed-120),'lastPageAt'=>gmdate('c',$observed)
+],JSON_THROW_ON_ERROR),$one]);
+check($readPazarama()['services']['questions']['status']==='running','Recent pre-incident completion must not obscure fresh scan progress');
 $db->run("UPDATE jobs SET attempts=1 WHERE company_id=? AND provider='Pazarama Sorular'",[$one]);
 check($readPazarama()['services']['questions']['status']==='error','A new retry stays visible');
 $db->run("UPDATE jobs SET attempts=0 WHERE company_id=? AND provider='Pazarama Sorular'",[$one]);
