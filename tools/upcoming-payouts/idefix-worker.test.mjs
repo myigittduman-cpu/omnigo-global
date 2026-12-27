@@ -1,11 +1,23 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {synchronize,workerApi,readPanel} from './idefix-worker.mjs';
+import {synchronize,workerApi,readPanel,scheduleDelay,receiptWindow} from './idefix-worker.mjs';
 
 const date=n=>new Date(Date.now()+n*86400000).toISOString().slice(0,10);
 const row={date:date(2),amountCents:500};
 const source={store:'fiesta',identity:'123',connection:'77:5'};
 const result={ok:true,rows:[row],observedAt:Math.floor(Date.now()/1000)};
+
+test('scheduled calls are staggered and bounded; ambiguous receipts never replay',async()=>{
+ assert.deepEqual(['fiesta','terzioglu','vizyona'].map(scheduleDelay),[0,7000,14000]);
+ assert.throws(()=>scheduleDelay('unknown'),/store/);
+ assert.deepEqual([0,140000,175000,200000].map(receiptWindow),[45000,35000,0,0]);
+ const calls=[];
+ const send=async(url,o)=>{calls.push(o.body);throw new DOMException('private','TimeoutError');};
+ const payload={store:'vizyona',rows:[row]};
+ await assert.rejects(workerApi('a'.repeat(64),send,()=>20000)(payload),{message:'portal'});
+ await assert.rejects(workerApi('a'.repeat(64),send,()=>173000)(payload),{message:'portal'});
+ assert.deepEqual(calls,[JSON.stringify(payload)]);
+});
 
 test('one read per store, no extra fields, zero entries omitted',async()=>{
  for(const store of ['fiesta','terzioglu','vizyona']){

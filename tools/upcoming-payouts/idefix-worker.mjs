@@ -1,3 +1,4 @@
+import {setTimeout as wait} from 'node:timers/promises';
 import {lstat,readFile} from 'node:fs/promises';
 import {isAbsolute,join} from 'node:path';
 import {pathToFileURL} from 'node:url';
@@ -9,12 +10,28 @@ const stores=['fiesta','terzioglu','vizyona'];
 class WorkerError extends Error {}
 function requireValue(value,code){if(!value)throw new WorkerError(code);}
 
-export function workerApi(token,request=fetch){
+// The three timers fire together. Spread scheduled reads, never manual checks.
+export function scheduleDelay(store){
+ requireValue(stores.includes(store),'store');
+ return stores.indexOf(store)*7000;
+}
+
+// Leave five seconds before the service timeout. Never replay a lost receipt.
+export function receiptWindow(elapsed){
+ return Math.max(0,Math.min(45000,175000-Math.ceil(elapsed)));
+}
+
+export function workerApi(token,request=fetch,elapsed=()=>performance.now()){
  requireValue(typeof token==='string'&&/^[a-f0-9]{64}$/.test(token),'credential');
  return async payload=>{
   try{
-   const response=await requestPortal(request,endpoint,payload,{method:'POST',redirect:'error',
-    headers:{'Content-Type':'application/json','Accept':'application/json','X-Omnigo-Idefix':token}});
+   const options={method:'POST',redirect:'error',
+    headers:{'Content-Type':'application/json','Accept':'application/json','X-Omnigo-Idefix':token}};
+   const config=payload.mode==='config';
+   const timeout=receiptWindow(elapsed());
+   if(!config&&timeout<5000)throw new Error();
+   const response=config?await requestPortal(request,endpoint,payload,options)
+    :await request(endpoint,{...options,body:JSON.stringify(payload),signal:AbortSignal.timeout(timeout)});
    if(!response.ok)throw new Error();
    return await response.json();
   }catch{throw new WorkerError('portal');}
@@ -86,6 +103,7 @@ async function main(){
   console.log('config OK');
   return;
  }
+ if(!args.length)await wait(scheduleDelay(store));
  const result=await synchronize(store,api,async identity=>({ok:true,...await requestReport(HOME,identity)}),args[0]==='--check');
  console.log(JSON.stringify(result));
 }
