@@ -54,7 +54,7 @@ final class DirectMarketplaceHealth
             $stage['state']==='idle'=>'idle',
             default=>'waiting',
         };
-        return ['status'=>$status,'error'=>$stage['error'],'lastSuccessAt'=>$stage['lastSuccessAt'],
+        return (isset($stage['locationCheck'])?['locationCheck'=>$stage['locationCheck']]:[])+['status'=>$status,'error'=>$stage['error'],'lastSuccessAt'=>$stage['lastSuccessAt'],
             'returnDetails'=>$stage['returnDetails']??false,
             'pages'=>$stage['pages'],'totalPages'=>$stage['totalPages'],'reportStatus'=>$stage['reportStatus']??null,'count'=>$stage['count']??null];
     }
@@ -155,6 +155,15 @@ final class DirectMarketplaceHealth
                     'error','retry'=>'Shopify bağlantısını ve ürün okuma iznini kontrol edin.',
                     default=>'İlk otomatik ürün okuması bekleniyor.',
                 };
+                if($catalog['status']==='ready'&&isset($catalog['locationCheck'])){
+                    $check=$catalog['locationCheck'];
+                    $message.=match($check['status']??null){
+                        'checked'=>sprintf(' Depo miktarı eşleşen %d, farklı %d, doğrulanamayan %d.',$check['matched'],$check['different'],$check['unknown']),
+                        'ambiguous'=>' Tek bir etkin depo belirlenemedi.',
+                        'no_scope'=>' Depo miktarlarını okumak için stok izni gerekli.',
+                        default=>' Depo miktarları doğrulanamadı.',
+                    };
+                }
                 $catalog['message']=$message.' Dosya Merkezi açıldığında güncel verileri doğrudan okur. Ortak stok ve fiyat gönderimi kapalıdır.';
             }
             $questions=['status'=>'seller_panel','message'=>'Müşteri görüşmeleri Shopify Inbox üzerinden izlenir.'];

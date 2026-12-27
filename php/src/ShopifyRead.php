@@ -32,13 +32,20 @@ final class ShopifyRead
         }
         $next=$page['next'];
         if(count($seen)>25000||($next!==null&&count($seen)>=25000))throw new SyncFailure(422,3600);
+        $draft=isset($state['cursor'])?($state['locationDraft']??['status'=>'unverified']):null;
+        if($draft===null||($draft['status']??null)==='checked'){
+            $draft=$this->locationCheck($page['identities'],$page['scopes'],$draft);
+        }
         unset($state['pageRecovery']);
         if($next!==null){
             $state['page']=($state['page']??0)+1;
             $state['cursor']=$next;
             $state['catalogDraftKeys']=$seen;
+            $state['locationDraft']=$draft;
             $state['catalogStartedAt']??=time();
         }else{
+            unset($state['locationDraft'],$draft['key']);
+            $state['locationCheck']=$draft;
             $state['catalogCount']=count($seen);
             $state['lastCompletedAt']=gmdate('c');
             unset($state['page'],$state['cursor'],$state['catalogDraftKeys'],$state['catalogStartedAt']);
@@ -46,11 +53,61 @@ final class ShopifyRead
         return $state;
     }
 
+    /** Compare availability by variant. Never select an arbitrary warehouse or persist its ID. */
+    private function locationCheck(array $ids,array $scopes,?array $draft):array
+    {
+        $unavailable=['status'=>'unverified'];
+        if(!array_intersect(['read_inventory','write_inventory'],$scopes))return ['status'=>'no_scope'];
+        if(!$ids)return $draft??$unavailable;
+        try{
+            $data=($this->graphql)('query($ids:[ID!]!){
+            locations(first:2){nodes{id isActive fulfillsOnlineOrders} pageInfo{hasNextPage}}
+            nodes(ids:$ids){... on ProductVariant{id inventoryQuantity inventoryItem{
+                tracked inventoryLevels(first:2){pageInfo{hasNextPage} nodes{location{id} quantities(names:["available"]){name quantity}}}
+            }}}
+        }',compact('ids'));
+        }catch(SyncFailure $error){
+            // The optional check must not invalidate an otherwise complete catalogue page.
+            return $unavailable;
+        }
+        $locations=$data['locations']??[];
+        $nodes=$locations['nodes']??null;
+        if(!is_array($nodes)||($locations['pageInfo']['hasNextPage']??null)!==false)return $unavailable;
+        if(count($nodes)!==1)return ['status'=>'ambiguous'];
+        $location=$nodes[0]??[];
+        $id=$location['id']??null;
+        if(!is_string($id)||!preg_match('~^gid://shopify/Location/[1-9][0-9]*$~D',$id)
+            ||($location['isActive']??null)!==true||($location['fulfillsOnlineOrders']??null)!==true)return $unavailable;
+        $key=hash('sha256',$id);
+        $draft??=['status'=>'checked','key'=>$key,'matched'=>0,'different'=>0,'unknown'=>0];
+        if(($draft['key']??null)!==$key)return $unavailable;
+        $rows=$data['nodes']??null;
+        if(!is_array($rows)||count($rows)!==count($ids))return $unavailable;
+        foreach($ids as $i=>$expected){
+            $row=$rows[$i]??[];
+            if(($row['id']??null)!==$expected)return $unavailable;
+            $item=$row['inventoryItem']??[];
+            $levels=$item['inventoryLevels']??[];
+            $level=$levels['nodes'][0]??[];
+            $amount=$level['quantities'][0]??[];
+            if(($item['tracked']??null)!==true||!is_int($row['inventoryQuantity']??null)
+                ||($levels['pageInfo']['hasNextPage']??null)!==false||!is_array($levels['nodes']??null)
+                ||count($levels['nodes'])!==1||($level['location']['id']??null)!==$id
+                ||($amount['name']??null)!=='available'||!is_int($amount['quantity']??null)){
+                ++$draft['unknown'];
+                continue;
+            }
+            ++$draft[$row['inventoryQuantity']===$amount['quantity']?'matched':'different'];
+        }
+        return $draft;
+    }
+
     private function productPage(?string $cursor,string $search,bool $scan):array
     {
         $term=addcslashes($search,"\\\"");
         $filter=$term===''?null:'sku:"'.$term.'" OR barcode:"'.$term.'" OR "'.$term.'"';
-        $data=($this->graphql)('query($after:String,$filter:String){
+        $access=$scan?'currentAppInstallation{accessScopes{handle}}':'';
+        $data=($this->graphql)('query($after:String,$filter:String){'.$access.'
             shop{currencyCode} productVariants(first:50,after:$after,query:$filter){
                 pageInfo{hasNextPage endCursor} nodes{id displayName sku barcode price inventoryQuantity inventoryItem{tracked} product{status}}
             }}',['after'=>$cursor,'filter'=>$filter]);
@@ -77,7 +134,8 @@ final class ShopifyRead
             $items[]=['name'=>$variant['displayName'],'sku'=>$variant['sku']??'','barcode'=>$variant['barcode']??'',
                 'price'=>$variant['price']??null,'quantity'=>$quantity,'status'=>$variant['product']['status']??null];
         }
-        if($scan)return ['identities'=>$identities,'next'=>$next];
+        if($scan)return ['identities'=>$identities,'next'=>$next,
+            'scopes'=>array_column($data['currentAppInstallation']['accessScopes']??[],'handle')];
         return ['items'=>$items,'currency'=>$currency,'next'=>$next];
     }
 

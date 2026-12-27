@@ -53,7 +53,7 @@ $denied=$service->channel($one,'pttavm',[],$jobs,true,true)['requests'];
 check($denied['status']==='error'&&str_contains($denied['message'],'erişimi reddediyor'),'Yetki hatası güvenli açıklamayla gösterilmeli');
 $jobs['PTT AVM']['error']='PRIVATE body token';
 $pttFailure=$service->channel($one,'pttavm',[],$jobs,true,true)['requests'];
-check($pttFailure['status']==='error'&&$pttFailure['message']==='Siparişteki iptal ve iade durumları okunur. Açık talepler ayrıca kontrol edilir.'
+check($pttFailure['status']==='error'&&$pttFailure['message']==='Siparişteki iptal ve iade durumları okunur. Açık iade taleplerini satıcı panelinden kontrol edin.'
     &&!str_contains(json_encode($pttFailure,JSON_THROW_ON_ERROR),'PRIVATE'),'Ham kuyruk hatası yerine yalnız güvenli kapsam açıklaması gösterilir.');
 $jobs=['Yaklaşan: Pazarama'=>['state'=>'pending','next_run'=>$now+3600,'attempts'=>2,'error'=>Omnigo\PazaramaFinanceFailure::MESSAGE]];
 check($service->payout($one,'pazarama',$jobs,true,true)['message']===Omnigo\PazaramaFinanceFailure::MESSAGE,'Yalnız tanınan sabit finans açıklaması gösterilir');

@@ -22,9 +22,11 @@ final class MarketplaceProviderWrites
         if($decisions){
             $data=json_decode($decisions[0]['payload'],true);
             if(($data['approved']??null)!==true||($data['stageVerified']??null)!==true)return false;
-            if((new UpcomingPayoutStore($db))->fiesta()===$company&&(count($decisions)!==1||self::revoked($data)))return false;
-            $connection=$db->one("SELECT version FROM records WHERE company_id=? AND kind='integration_idefix'",[$company]);
-            return $connection&&is_int($data['connectionVersion']??null)&&$data['connectionVersion']===(int)$connection['version'];
+            if(count($decisions)!==1||self::revoked($data))return false;
+            $connections=$db->all("SELECT version FROM records WHERE company_id=? AND kind='integration_idefix' LIMIT 2",[$company]);
+            if(count($connections)!==1||(int)$connections[0]['version']<1)return false;
+            $connection=$connections[0];
+            return is_int($data['connectionVersion']??null)&&$data['connectionVersion']===(int)$connection['version'];
         }
         if((new UpcomingPayoutStore($db))->fiesta()!==$company||!InventoryWorkflow::enabled($db,$company)||
             !IntegrationImportSchema::tableAvailable($db,'application_preferences','preference_value'))return false;

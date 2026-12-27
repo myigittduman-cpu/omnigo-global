@@ -145,7 +145,7 @@ final class MarketplaceServiceHealth
             $status=$this->status($jobs['PTT AVM']??null,$last,$configured,$active,
                 5*SyncFreshness::TARGET_SECONDS,isset($sync['scan']));
             if($status['status']==='ready')$status=array_replace($status,['status'=>'probe','readVerified'=>true]);
-            return [...$status,'coverage'=>'order_status_returns','message'=>$status['message']??'Siparişteki iptal ve iade durumları okunur. Açık talepler ayrıca kontrol edilir.'];
+            return [...$status,'coverage'=>'order_status_returns','message'=>$status['message']??'Siparişteki iptal ve iade durumları okunur. Açık iade taleplerini satıcı panelinden kontrol edin.'];
         }
         if($provider==='trendyol'){
             $state=$configured?(new TrendyolClaimStore($this->db))->read($company):[];

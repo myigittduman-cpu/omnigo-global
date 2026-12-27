@@ -3,6 +3,28 @@ declare(strict_types=1);
 require dirname(__DIR__).'/bootstrap.php';
 use Omnigo\{Database,DirectMarketplaceConnections,DirectMarketplaceReadClient,DirectMarketplaceStore,DirectMarketplaceSyncAdapter,HttpError,InventoryCatalog,InventorySchema,InventorySource,MarketplaceStockJob,RecentOrderSchema};
 function check(bool $ok,string $message):void{if(!$ok)throw new RuntimeException($message);}
+foreach(['matched','different','unknown','ambiguous','unverified','no_scope'] as $case){
+    $reader=new \Omnigo\ShopifyRead('',static function(string $query,array $variables)use($case){
+        check(!str_contains($query,'mutation'),'No Shopify writes during inventory verification');
+        $id='gid://shopify/ProductVariant/123';
+        if(isset($variables['ids'])){
+            check($case!=='no_scope'&&$variables['ids']===[$id],'Scoped inventory IDs');
+            if($case==='unverified')throw new \Omnigo\SyncFailure(403);
+            $loc=['id'=>'gid://shopify/Location/55','isActive'=>true,'fulfillsOnlineOrders'=>true];
+            $level=['location'=>$loc,'quantities'=>[['name'=>'available','quantity'=>$case==='different'?2:0]]];
+            $levels=['pageInfo'=>['hasNextPage'=>false],'nodes'=>$case==='unknown'?[]:[$level]];
+            return ['locations'=>['nodes'=>$case==='ambiguous'?[$loc,$loc]:[$loc],'pageInfo'=>['hasNextPage'=>false]],
+                'nodes'=>[['id'=>$id,'inventoryQuantity'=>0,'inventoryItem'=>['tracked'=>true,'inventoryLevels'=>$levels]]]];
+        }
+        return ['currentAppInstallation'=>['accessScopes'=>$case==='no_scope'?[]:[['handle'=>'read_inventory']]],
+            'shop'=>['currencyCode'=>'TRY'],'productVariants'=>['pageInfo'=>['hasNextPage'=>false,'endCursor'=>null],
+            'nodes'=>[['id'=>$id,'displayName'=>'Test','inventoryQuantity'=>0,'inventoryItem'=>['tracked'=>true]]]]];
+    });
+    $result=$reader->scanProducts([]);
+    $audit=$result['locationCheck'];
+    check($result['catalogCount']===1&&!isset($audit['key'])&&!isset($result['locationDraft']),'No location identity retained');
+    check(($audit[$case]??null)===1||$audit['status']===$case,'Location check '.$case);
+}
 $db=new Database(['dsn'=>'sqlite::memory:']);
 $db->pdo->exec(file_get_contents(__DIR__.'/schema.sqlite.sql'));
 InventorySchema::install($db);

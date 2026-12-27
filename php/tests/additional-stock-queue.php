@@ -45,6 +45,12 @@ queue660(!MarketplaceProviderWrites::idefixApproved($db,2),'GET bağlantısı İ
 $db->run("INSERT INTO records(company_id,kind,payload,version,updated) VALUES(2,'integration_idefix','{}',3,?)",[gmdate('c')]);
 $db->run("INSERT INTO records(company_id,kind,payload,version,updated) VALUES(2,'idefix_write_access',?,1,?)",[json_encode(['approved'=>true,'stageVerified'=>true,'connectionVersion'=>3]),gmdate('c')]);
 queue660(MarketplaceProviderWrites::idefixApproved($db,2),'Ayrı Stage doğrulaması ve bağlantıya bağlı onay testte tanınır.');
+$grant=['approved'=>true,'stageVerified'=>true,'connectionVersion'=>3];
+foreach([['revoked'=>true],['expiresAt'=>time()-1],['status'=>'denied'],['cancelled'=>true]] as $flag){
+    $db->run("UPDATE records SET payload=? WHERE company_id=2 AND kind='idefix_write_access'",[json_encode($grant+$flag)]);
+    queue660(!MarketplaceProviderWrites::idefixApproved($db,2),'Revoked or expired approvals must not authorize writes.');
+}
+$db->run("UPDATE records SET payload=? WHERE company_id=2 AND kind='idefix_write_access'",[json_encode($grant)]);
 $db->run("UPDATE records SET version=4 WHERE company_id=2 AND kind='integration_idefix'");queue660(!MarketplaceProviderWrites::idefixApproved($db,2),'Bağlantı değişirse önceki İdefix onayı başka anahtara taşınmaz.');
 
 $written=false;$pending=true;$posts=0;

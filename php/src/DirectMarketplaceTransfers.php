@@ -254,7 +254,10 @@ final class DirectMarketplaceTransfers
             if($type==='stock'&&$provider==='ciceksepeti'&&isset($progress['catalogPending'])
                 &&($progress['connectionVersion']??null)===$this->store->version($company,$provider))
                 $result[$type]['pendingApprovalCount']=count($progress['catalogPending']);
-            if($type==='workspaceCatalog')$result[$type]['count']=$progress['catalogCount']??null;
+            if($type==='workspaceCatalog'){
+                $result[$type]['count']=$progress['catalogCount']??null;
+                $result[$type]['locationCheck']=$progress['locationCheck']??null;
+            }
             if($type==='amazonPayments')$result[$type]['count']=count($progress['payoutItems']??[]);
             if($type==='reconciliation'){
                 $result[$type]['comparison']=$progress['comparison']??null;
