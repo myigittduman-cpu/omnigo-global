@@ -17,6 +17,13 @@ require dirname(__DIR__) . '/omnigo-blog/src/MarketplaceSection.php';
 require dirname(__DIR__) . '/omnigo-blog/src/PartnersPage.php';
 use Omnigo\Blog\MarketplaceSection;
 MarketplaceSection::boot();
+$logos = require \Omnigo\Blog\ROOT . '/templates/marketplace-list.php';
+$flow = require \Omnigo\Blog\ROOT . '/templates/marketplace-flow.php';
+foreach ($logos as $label => $logo) {
+    if (!is_file(\Omnigo\Blog\ROOT . '/assets/marketplaces/' . $logo) || !str_contains($flow, 'alt="' . $label . '"')) {
+        throw new RuntimeException('Akış logosu eksik ' . $label);
+    }
+}
 $original = '<div class="og-site"><main><h1>Mevcut başlık</h1><script>const existing=true;</script></main><footer class="og-footer-v2">Mevcut alt alan</footer></div>';
 foreach (['home', 'uzmanlik-alanlarimiz', 'hakkimizda'] as $route) {
     $GLOBALS['route'] = $route;
@@ -29,9 +36,9 @@ foreach (['home', 'uzmanlik-alanlarimiz', 'hakkimizda'] as $route) {
         if ($result !== $original) throw new RuntimeException('İlgisiz sayfa değişti.');
         continue;
     }
-    if (substr_count($result, 'id="pazaryerleri"') !== 1 || substr_count($result, '<li>') !== 9) throw new RuntimeException('Bölüm veya logo sayısı yanlış.');
+    if (substr_count($result, 'id="pazaryerleri"') !== 1 || substr_count($result, '<li>') !== 11) throw new RuntimeException('Bölüm veya logo sayısı yanlış.');
     if (!str_contains($result, '<h1>Mevcut başlık</h1><script>const existing=true;</script>') || !str_contains($result, '<footer class="og-footer-v2">Mevcut alt alan</footer>')) throw new RuntimeException('Mevcut içerik değişti.');
     if (MarketplaceSection::insert($result, 'duplicate') !== $result) throw new RuntimeException('Bölüm tekrarlandı.');
-    foreach (['Trendyol', 'Hepsiburada', 'n11', 'Pazarama', 'idefix', 'PTT AVM', 'Koçtaş', 'Teknosa', 'MediaMarkt'] as $name) if (!str_contains($result, $name)) throw new RuntimeException('Pazaryeri eksik.');
+    foreach (['Trendyol', 'Hepsiburada', 'n11', 'Pazarama', 'idefix', 'PTT AVM', 'Koçtaş', 'Teknosa', 'MediaMarkt', 'Amazon Türkiye', 'Çiçeksepeti'] as $name) if (!str_contains($result, $name)) throw new RuntimeException('Pazaryeri eksik.');
 }
 echo "Pazaryerleri bölümü: ana sayfa, hizmetlerden ayrılma, çıktı tamponu ve mevcut içerik koruma kontrolleri başarılı.\n";
