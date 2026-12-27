@@ -18,7 +18,7 @@ export function scheduleDelay(store){
 
 // Leave five seconds before the service timeout. Never replay a lost receipt.
 export function receiptWindow(elapsed){
- return Math.max(0,Math.min(45000,175000-Math.ceil(elapsed)));
+ return Math.max(0,Math.min(90000,175000-Math.ceil(elapsed)));
 }
 
 export function workerApi(token,request=fetch,elapsed=()=>performance.now()){
@@ -34,7 +34,10 @@ export function workerApi(token,request=fetch,elapsed=()=>performance.now()){
     :await request(endpoint,{...options,body:JSON.stringify(payload),signal:AbortSignal.timeout(timeout)});
    if(!response.ok)throw new Error();
    return await response.json();
-  }catch{throw new WorkerError('portal');}
+  }catch(error){
+   if(payload?.mode!=='config'&&error?.name==='TimeoutError')throw new WorkerError('portal-receipt-timeout');
+   throw new WorkerError('portal');
+  }
  };
 }
 

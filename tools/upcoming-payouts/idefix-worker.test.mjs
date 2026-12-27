@@ -10,11 +10,11 @@ const result={ok:true,rows:[row],observedAt:Math.floor(Date.now()/1000)};
 test('scheduled calls are staggered and bounded; ambiguous receipts never replay',async()=>{
  assert.deepEqual(['fiesta','terzioglu','vizyona'].map(scheduleDelay),[0,7000,14000]);
  assert.throws(()=>scheduleDelay('unknown'),/store/);
- assert.deepEqual([0,140000,175000,200000].map(receiptWindow),[45000,35000,0,0]);
+ assert.deepEqual([0,62000,85001,140000,175000,200000].map(receiptWindow),[90000,90000,89999,35000,0,0]);
  const calls=[];
  const send=async(url,o)=>{calls.push(o.body);throw new DOMException('private','TimeoutError');};
  const payload={store:'vizyona',rows:[row]};
- await assert.rejects(workerApi('a'.repeat(64),send,()=>20000)(payload),{message:'portal'});
+ await assert.rejects(workerApi('a'.repeat(64),send,()=>20000)(payload),{message:'portal-receipt-timeout'});
  await assert.rejects(workerApi('a'.repeat(64),send,()=>173000)(payload),{message:'portal'});
  assert.deepEqual(calls,[JSON.stringify(payload)]);
 });
