@@ -109,7 +109,14 @@ $db->run("UPDATE jobs SET state='pending',attempts=0,lease_until=NULL WHERE comp
 $db->run("UPDATE records SET payload=? WHERE company_id=? AND kind='sync_pazarama'",[json_encode(['salesPublished'=>true,'watermark'=>gmdate('c',$observed-60)],JSON_THROW_ON_ERROR),$one]);
 check($readPazarama()['status']==='error','Arızadan önceki başarılı kontrol arızayı kapatmaz');
 $db->run("UPDATE jobs SET state='pending',attempts=0 WHERE company_id=? AND provider='Pazarama Sorular'",[$one]);
-$saveState('sync_pazarama_questions',['lastSuccessAt'=>gmdate('c',$observed)]);
+$saveState('sync_pazarama_questions',['phase'=>'syncing','lastPageAt'=>gmdate('c',$observed)]);
+check($readPazarama()['services']['questions']['status']==='running','A new page is progress, not a completed recovery');
+$db->run("UPDATE jobs SET attempts=1 WHERE company_id=? AND provider='Pazarama Sorular'",[$one]);
+check($readPazarama()['services']['questions']['status']==='error','A new retry stays visible');
+$db->run("UPDATE jobs SET attempts=0 WHERE company_id=? AND provider='Pazarama Sorular'",[$one]);
+$db->run("UPDATE records SET payload=? WHERE company_id=? AND kind='sync_pazarama_questions'",[json_encode(['phase'=>'syncing','lastPageAt'=>gmdate('c',$observed-600)],JSON_THROW_ON_ERROR),$one]);
+check($readPazarama()['services']['questions']['status']==='error','Old progress does not suppress an incident');
+$db->run("UPDATE records SET payload=? WHERE company_id=? AND kind='sync_pazarama_questions'",[json_encode(['lastSuccessAt'=>gmdate('c',$observed)],JSON_THROW_ON_ERROR),$one]);
 check($readPazarama()['services']['questions']['status']==='ready','Diğer kapsam açık olsa da doğrulanmış soru aktarımı kendi durumunda iyileşir');
 
 // Older test/restored schemas may not yet have finance storage. The health screen

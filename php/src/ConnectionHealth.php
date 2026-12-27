@@ -282,6 +282,17 @@ final class ConnectionHealth
                              'requests'=>($key==='trendyol'?TrendyolClaimAdapter::JOB:null),
                              'payouts'=>UpcomingPayoutAdapter::JOBS[$key]??null] as $scope=>$job){
                         if($job===null||!array_key_exists($job,$waiting)||!isset($services[$scope]))continue;
+                        // A committed page proves progress, but only a completed scan confirms recovery.
+                        if($scope==='questions'&&$services[$scope]['status']==='running'){
+                            $progress=$services[$scope]['lastProgressAt']??null;
+                            $jobRow=$jobs[$job]??[];
+                            $activeRead=($jobRow['state']??null)==='running'&&(int)($jobRow['attempts']??0)===1
+                                &&(int)($jobRow['lease_until']??0)>time();
+                            $betweenPages=($jobRow['state']??null)==='pending'&&(int)($jobRow['attempts']??0)===0;
+                            if(($activeRead||$betweenPages)&&empty($jobRow['error'])&&is_string($progress)
+                                &&strtotime($progress)<=time()&&strtotime($progress)>=time()-300
+                                &&IntegrationHealthSnapshot::successAfterIncident($job,$progress,$incident))continue;
+                        }
                         if($services[$scope]['status']!=='ready'||!IntegrationHealthSnapshot::successAfterIncident($job,$services[$scope]['lastSuccessAt'],$incident)){
                             $services[$scope]['status']='error';
                         }
