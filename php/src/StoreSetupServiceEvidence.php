@@ -5,14 +5,31 @@ namespace Omnigo;
 /** Read-only proof of a complete, current-credential automatic service scan. */
 final class StoreSetupServiceEvidence
 {
-    private const QUESTION_PROVIDERS=['n11','idefix','pazarama'];
-    private const RETURN_PROVIDERS=['n11','trendyol'];
+    private const QUESTION_JOBS=['n11'=>'n11 Sorular','idefix'=>'idefix Sorular','pazarama'=>'Pazarama Sorular',
+        'pttavm'=>PttavmQuestionClient::JOB,'trendyol'=>TrendyolQuestionClient::JOB,
+        'hepsiburada'=>HepsiburadaQuestionClient::JOB,'koctas'=>KoctasQuestionAdapter::JOB];
+
+    public static function jobs(string $provider,array $live):array
+    {
+        $jobs=[CustomerMarketplaces::PROVIDERS[$provider]];
+        if(in_array('inbox',$live,true))$jobs[]=self::QUESTION_JOBS[$provider];
+        if(in_array('returns',$live,true)){
+            if($provider==='trendyol')$jobs[]=TrendyolClaimAdapter::JOB;
+            if($provider==='hepsiburada')$jobs[]='Hepsiburada Satış';
+        }
+        if(in_array('payments',$live,true)){
+            $job=UpcomingPayoutAdapter::JOBS[$provider]??MarketplaceFinanceRead::JOBS[$provider]??null;
+            if($provider==='trendyol')$job=TrendyolPaymentOrderSync::JOB;
+            if($job)$jobs[]=$job;
+        }
+        return $jobs;
+    }
 
     public static function supported(string $provider,string $scope): bool
     {
         return match($scope){
-            'inbox'=>in_array($provider,self::QUESTION_PROVIDERS,true),
-            'returns'=>in_array($provider,self::RETURN_PROVIDERS,true),
+            'inbox'=>isset(self::QUESTION_JOBS[$provider]),
+            'returns'=>isset(CustomerMarketplaces::PROVIDERS[$provider],ReturnRequestList::PROVIDERS[$provider]),
             default=>false,
         };
     }
@@ -29,11 +46,35 @@ final class StoreSetupServiceEvidence
         $since=max($since,$updated);
 
         if($scope==='inbox'){
-            $state=self::record($db,$company,'sync_'.$provider.'_questions');
+            $key=match($provider){
+                'hepsiburada'=>HepsiburadaQuestionClient::STATE_KEY,
+                'trendyol'=>TrendyolQuestionAdapter::STATE_KEY,
+                'pttavm'=>PttavmQuestionClient::STATE_KEY,
+                default=>null,
+            };
+            if($key!==null){
+                if(!PazaramaCommissionStore::available($db))return false;
+                $row=(new FinanceStore($db))->state($company,$key);
+                $state=json_decode($row['payload']??'{}',true,64,JSON_THROW_ON_ERROR);
+                if($provider==='pttavm')$credentialRevision=hash('sha256',json_encode($configuration,JSON_THROW_ON_ERROR));
+            }elseif($provider==='koctas'){
+                $row=$db->one('SELECT preference_value FROM application_preferences WHERE preference_key=?',[KoctasQuestionAdapter::stateKey($company)]);
+                $state=json_decode($row['preference_value']??'{}',true,64,JSON_THROW_ON_ERROR);
+            }else $state=self::record($db,$company,'sync_'.$provider.'_questions');
             return self::questions($provider,$state,$since,$credentialRevision);
         }
         // TrendyolClaimStore gates the complete snapshot by the current credential record's ID and version.
-        $state=$provider==='trendyol'?(new TrendyolClaimStore($db))->read($company):self::record($db,$company,'sync_n11');
+        $state=$provider==='trendyol'?(new TrendyolClaimStore($db))->read($company):self::record($db,$company,'sync_'.$provider);
+        if($provider==='pttavm'){
+            // PTT returns are status changes within the full order pass, not a separate claim feed.
+            $marker=$state['importCompletion']??[];
+            $checked=self::timestamp($marker['completedAt']??null);
+            return ($marker['revision']??null)===$credentialRevision&&$checked>=$since&&$checked<=time()&&empty($state['failure']);
+        }
+        if($provider==='hepsiburada'){
+            if(($state['importCompletion']['revision']??null)!==$credentialRevision)return false;
+            $state=$state['financial']??[];
+        }
         return self::returns($provider,$state,$since,$credentialRevision);
     }
 
@@ -55,6 +96,10 @@ final class StoreSetupServiceEvidence
             'idefix'=>($state['historyComplete']??false)===true&&($state['page']??null)===1
                 &&($state['stream']??null)==='unanswered',
             'pazarama'=>($state['page']??null)===1,
+            'hepsiburada'=>($state['page']??null)===1&&!isset($state['pending'])&&!isset($state['listed'])&&!empty($state['historyComplete']),
+            'pttavm'=>($state['page']??null)===1&&($state['answered']??null)===false&&!isset($state['through']),
+            'koctas'=>!empty($state['checkpoint'])&&!isset($state['cursor']),
+            'trendyol'=>!isset($state['stream'])&&!isset($state['page'])&&!isset($state['pending']),
             default=>false,
         };
     }
@@ -72,6 +117,11 @@ final class StoreSetupServiceEvidence
             'n11'=>($state['snapshotRevision']??null)===$revision&&($state['startDate']??null)===$snapshot['from']
                 &&($state['watermark']??null)===$snapshot['through'],
             'trendyol'=>is_int($state['throughMs']??null)&&intdiv($state['throughMs'],1000)===$through,
+            'hepsiburada'=>self::timestamp($state['lastSuccessAt']??null)>=$through,
+            'koctas'=>($state['verifiedRevision']??null)===$revision,
+            'pazarama'=>($state['snapshotRevision']??null)===$revision,
+            'idefix'=>($state['publishedRevision']??null)===$revision&&($state['refundsVerified']??false)===true
+                &&($state['refundsAsOf']??null)===$snapshot['through'],
             default=>false,
         };
     }

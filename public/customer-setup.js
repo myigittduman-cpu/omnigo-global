@@ -12,7 +12,7 @@ import {acceptDialogFieldDefaults,canLeaveDialogDrafts} from './dialog-drafts.js
 import {ensureMarketplaceAccess,finishAccessCover} from './marketplace-access.js';
 import {confirmAction} from './action-confirmation.js';
 import {paintContent} from './content-paint.js';
-import {createTransferPlan,transferStartFeedback} from './customer-transfer-plan.js';
+import {createTransferPlan,transferStartFeedback,setupMarkets,transferReady} from './customer-transfer-plan.js';
 import {showFeedback} from './save-feedback.js';
 
 export async function customerSetup(state,onSave,{provider=null,onBack=null,companyId=null,onManageAccounts=null,resumeAccounts=false,newCustomer=false,screen=null}={}){
@@ -29,7 +29,8 @@ export async function customerSetup(state,onSave,{provider=null,onBack=null,comp
   if(!sameWorkspace(state,token))return;
   const company={...selectedCompany};
   const firstStep=provider?4:0;
-  let markets=catalog.items,step=resumeAccounts&&!provider?2:firstStep,busy=false,changed=false,health=null,connectionsMounted=false;
+  const listMarkets=source=>provider?source.items:setupMarkets(source);
+  let markets=listMarkets(catalog),step=resumeAccounts&&!provider?2:firstStep,busy=false,changed=false,health=null,connectionsMounted=false;
   const plan=provider?null:createTransferPlan({companyId,start:input=>api('/management/marketplaces/start?company='+companyId,'POST',input)});
   let configuration=null,started=null,setupRun=catalog.setupRun??null;
   const operations=provider?null:data.profile;
@@ -44,12 +45,15 @@ export async function customerSetup(state,onSave,{provider=null,onBack=null,comp
   const connections=dialog.querySelector('[data-setup-connections]');
   const marketForm=dialog.querySelector('[data-setup-markets]');
   const marketInputs=[...marketForm.querySelectorAll('[data-setup-market]')];
-  const mayStart=()=>!!configuration&&markets.some(m=>m.selected&&(m.configured||plan?.has(m.provider)));
+  let submitted=false,awaitingRefresh=false;
+  const mayStart=()=>Boolean(plan)&&!submitted&&!awaitingRefresh&&transferReady(markets,plan,configuration);
   const markChanged=()=>{changed=true;};
   function syncMarketChoices(draft=new Map()){
    for(const input of marketInputs){
     const providerKey=input.dataset.setupMarket;
     const market=markets.find(entry=>entry.provider===providerKey);
+    if(!market){input.checked=false;input.disabled=true;input.closest('label').hidden=true;continue;}
+    input.closest('label').hidden=false;
     input.checked=market.selected;
     input.disabled=market.selected&&market.configured;
     input.closest('label').querySelector('[data-setup-market-status]').textContent=setupMarketStatus(market);
@@ -65,10 +69,13 @@ export async function customerSetup(state,onSave,{provider=null,onBack=null,comp
    dialog.querySelectorAll('[data-step-label]').forEach(label=>{label.setAttribute('aria-current',Number(label.dataset.stepLabel)===step?'step':'false');label.classList.toggle('is-complete',Number(label.dataset.stepLabel)<step);});
    dialog.querySelector('[data-setup-back]').disabled=step<=firstStep||busy;
    dialog.querySelector('[data-setup-counter]').textContent=i18nText`Adım ${provider?step-3:step+1} / ${provider?2:setupSteps.length}`;
-   dialog.querySelector('[data-setup-next]').textContent=step===5?(provider?i18nT('Tamamla'):i18nT('Kurulumu tamamla')):step===0?i18nT('Kuruluma başla'):[1,3].includes(step)?i18nT('Kaydet ve ilerle'):i18nT('İlerle');
+   dialog.querySelector('[data-setup-next]').textContent=step===5?(provider?i18nT('Tamamla'):i18nT(plan.count?'Başlatmadan çık':'Kapat')):step===0?i18nT('Kuruluma başla'):[1,3].includes(step)?i18nT('Kaydet ve ilerle'):i18nT('İlerle');
    dialog.querySelector('[data-setup-next]').disabled=busy;
    deferApi.disabled=busy;reviewRefresh.disabled=busy;
-   if(startButton)startButton.disabled=busy||!mayStart();
+   if(startButton){
+    startButton.disabled=busy||!mayStart();
+    startButton.textContent=i18nT(submitted?'Aktarım isteği alındı':'Kaydet ve Aktarımı Başlat');
+   }
   };
   const activeSection=()=>body.querySelector(`[data-step="${step}"]`);
   const run=async(work,progress='',notifyError=false)=>{
@@ -87,15 +94,33 @@ export async function customerSetup(state,onSave,{provider=null,onBack=null,comp
   };
   const refreshReview=async()=>{
    const [fresh,report,accounts]=await Promise.all([api(endpoint('marketplaces')),api('/admin/connection-health?company='+companyId),api(endpoint('customer'))]);
-   if(!current())return;markets=fresh.items;health=report;data.users=accounts.users;
+   if(!current())return;
+   markets=listMarkets(fresh);health=report;data.users=accounts.users;
+   if(plan){
+    plan.reconcile(markets);
+    awaitingRefresh=false;
+    connectionsMounted=false;
+    connections.replaceChildren();
+   }
    configuration=accounts.configuration??null;
-   setupRun=fresh.setupRun??setupRun;
+   setupRun=fresh.setupRun??null;
    paintContent(review,reviewView(provider?markets.filter(m=>m.provider===provider):markets,health,data.users,{plan,configuration,started,setupRun:provider?null:setupRun,operations}));
   };
   if(startButton)startButton.onclick=()=>run(async()=>{
-   if(!mayStart())return false;
-   const result=await plan.send(configuration.version);
+   if(step!==5||!mayStart())return false;
+   let result;
+   try{result=await plan.send(configuration.version);}
+   catch(failure){
+    if(!failure.cancelled&&current()){
+     awaitingRefresh=true;
+     try{await refreshReview();}
+     catch{throw new Error(i18nT('Kayıt sonucu doğrulanamadı. Yeniden göndermeden önce bağlantı durumlarını yenileyin.'));}
+    }
+    throw failure;
+   }
    if(!current())return false;
+   submitted=markets.filter(m=>m.selected).every(m=>['scheduled','active'].includes(result.markets[m.provider]?.state))&&!['error','waiting_connections'].includes(result.inventory);
+   awaitingRefresh=true;
    started=result;
    setupRun=result.setupRun??setupRun;
    const feedback=transferStartFeedback(result);
@@ -105,7 +130,8 @@ export async function customerSetup(state,onSave,{provider=null,onBack=null,comp
    catch(error){
     // Preserve the committed queue result if refreshing connection status fails.
     if(current()){
-     paintContent(review,reviewView(markets,health,data.users,{plan,configuration,started,setupRun,operations}));
+     const confirmed=markets.map(m=>result.markets[m.provider]?.state==='scheduled'?{...m,configured:true}:m);
+     paintContent(review,reviewView(confirmed,null,data.users,{plan,configuration,started,setupRun,operations}));
      dialog.querySelector('[data-setup-error]').textContent=error.message;
     }
    }
@@ -117,7 +143,10 @@ export async function customerSetup(state,onSave,{provider=null,onBack=null,comp
    if(target!==step)prior.inert=true;
    try{
      if(target===4&&!connectionsMounted){
-     await mountSetupConnections(connections,{company,markets:provider?markets.filter(m=>m.provider===provider):markets,current,onChange:markChanged,plan});
+     await mountSetupConnections(connections,{company,markets:provider?markets.filter(m=>m.provider===provider):markets,current,onChange:markChanged,plan,onCredentialsSaved:key=>{
+      if(started?.markets)delete started.markets[key];
+      submitted=false;
+     }});
      connectionsMounted=current();
     }
     if(target===5)await refreshReview();
@@ -159,16 +188,17 @@ export async function customerSetup(state,onSave,{provider=null,onBack=null,comp
    for(const input of marketInputs){
     const key=input.dataset.setupMarket;
     const market=markets.find(entry=>entry.provider===key);
-    if(!input.disabled&&input.checked!==market.selected)draft.set(key,input.checked);
+    if(market&&!input.disabled&&input.checked!==market.selected)draft.set(key,input.checked);
    }
    if(!draft.size)return;
+   submitted=false;started=null;
    for(const input of marketInputs)input.disabled=true;
    const requested=draft.size;
    let failure=null;
    try{
     for(const [key,selected] of draft){
      const market=markets.find(entry=>entry.provider===key);
-     const payload=selected?{action:'add',version:market.version,storeName:market.storeName}
+     const payload=selected?{action:'add',version:market.version,storeName:market.storeName||(market.direct?company.name:'')}
       :{action:'delete',version:market.version,unconfiguredOnly:true};
      await api(endpoint('marketplaces/'+key),'POST',payload);
      if(!current())return false;
@@ -187,7 +217,7 @@ export async function customerSetup(state,onSave,{provider=null,onBack=null,comp
    try{
     const fresh=await api(endpoint('marketplaces'));
     if(!current())return false;
-    markets=fresh.items;
+    markets=listMarkets(fresh);
    }catch(error){failure??=error;}
    if(!current())return false;
    syncMarketChoices(draft);

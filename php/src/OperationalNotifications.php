@@ -28,7 +28,7 @@ final class OperationalNotifications
         }
         if(array_intersect([InventoryOrderCatalogueMatch::EVENT,MarketplaceChangeNotice::EVENT],$summary['events']??[]))
             return [...$summary,'message'=>ActivityNotification::message($summary),'view'=>'inventory','createdAt'=>$row['created']];
-        if(StoreSetupRun::isNotice($summary))return [...$summary,'message'=>StoreSetupRun::presentation()['title'],'createdAt'=>$row['created']];
+        if(StoreSetupRun::isNotice($summary))return [...$summary,'message'=>StoreSetupRun::presentation($summary)['title'],'createdAt'=>$row['created']];
         if(UpcomingPayoutNotice::isEvent($summary))return [...$summary,'message'=>UpcomingPayoutNotice::presentation()['title'],'createdAt'=>$row['created']];
         if($notice=CustomerOrderNotifications::presentation($summary))return [...$summary,'message'=>$notice['title'],'view'=>$notice['view'],'provider'=>$row['provider'],'createdAt'=>$row['created']];
         if(in_array('payment_updated',$summary['events']??[],true))return [...$summary,'message'=>CustomerServiceNotifications::paymentMessage($summary),'createdAt'=>$row['created']];
@@ -98,7 +98,7 @@ final class OperationalNotifications
 
     public static function presentation(string $type,array $detail): array
     {
-        if($type==='operation'&&StoreSetupRun::isNotice($detail))return StoreSetupRun::presentation();
+        if($type==='operation'&&StoreSetupRun::isNotice($detail))return StoreSetupRun::presentation($detail);
         if($type==='operation'&&IntegrationImportPresentation::isEvent($detail))return IntegrationImportPresentation::presentation($detail);
         if($type==='operation'&&UpcomingPayoutNotice::isEvent($detail))return UpcomingPayoutNotice::presentation();
         if($type==='operation'&&ReconciliationPresentation::isEvent($detail))return ReconciliationPresentation::presentation($detail);

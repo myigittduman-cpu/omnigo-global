@@ -110,6 +110,12 @@ final class PushDevices
   if(!$notification)return;
   $scope=$clientCompany===null?'':" AND user_id IN (SELECT id FROM users WHERE company_id=? AND role='client')";
   $args=$clientCompany===null?[time()]:[time(),$clientCompany];
+  $detail=json_decode($notification['payload']??'{}',true);
+  if(is_array($detail)&&StoreSetupRun::isNotice($detail)&&array_key_exists('recipientId',$detail)){
+   if(($detail['audience']??null)!=='admin'||!is_int($detail['recipientId'])||$detail['recipientId']<1)return;
+   $scope.=" AND user_id IN (SELECT id FROM users WHERE id=? AND role='admin')";
+   $args[]=$detail['recipientId'];
+  }
   foreach($this->db->all("SELECT id,kind,generation,(SELECT role FROM users WHERE users.id=notification_devices.user_id) AS role FROM notification_devices WHERE kind IN ('web','android','ios') AND enabled=1 AND expires>?$scope",$args) as $device){
    if(!MobileNotificationPolicy::allows($device,$notification))continue;
    $insert=$this->db->mysql()?'INSERT IGNORE':'INSERT OR IGNORE';

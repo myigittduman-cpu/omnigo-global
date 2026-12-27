@@ -8,6 +8,9 @@ test('daily orders preserve unknown amounts and fill connected channels with zer
  const html=dailyOrderFigures({channels:rows,showAmounts:true},['n11','Trendyol','PTT AVM','Shopify']);
  assert(html.includes('<strong>3 sipariş · —</strong>'));
  assert(html.includes('2 · '+money(12549)));assert(html.includes('PTT AVM <b>0 · '+money(0)));
+ assert(html.includes('<span data-daily-sales="positive">n11 <b>2'));
+ assert(html.includes('<span data-daily-sales="zero">PTT AVM <b>0'));
+ assert(html.includes('<span data-daily-sales="positive">Trendyol <b>1 · —'));
  assert(!html.includes('Shopify'));assert.equal(html.split('n11').length,2);
  assert(!dailyOrderFigures({channels:rows,showAmounts:false}).includes('₺'));
  const empty=dailyOrderFigures({channels:[],showAmounts:true});

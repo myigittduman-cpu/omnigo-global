@@ -1,3 +1,4 @@
+import {missingConnection} from './customer-transfer-plan.js';
 import {shippingScopeFields} from './shipping-scope.js';
 import {setupOperationSummary} from './customer-setup-operations.js';
 import {t as i18nT,text as i18nText,html as i18nHtml,labelList} from './i18n.js';
@@ -16,30 +17,37 @@ export function setupView(company,data,markets,{provider=null,initialStep=provid
   ${canManageAccounts?i18nHtml`<button type="button" class="btn" data-setup-manage-accounts>Kullanıcı hesaplarını ve yetkilerini yönet</button><p class="form-help">Bu mağazanın hesap ayarlarını tamamladıktan sonra bu adıma geri dönebilirsiniz.</p>`:i18nHtml`<p class="form-help">Mağaza kullanıcılarını Mağazalar → Kullanıcı Yetkileri bölümünden yönetin.</p>`}
  </section>
  <section data-step="3" ${initialStep===3?'':'hidden'}><h3>Çalışılan pazaryerlerini seçin</h3>
-  <p>Pazaryeri eklemek için işaretleyin. API bağlantısı henüz kaydedilmemiş bir pazaryerini işaretini kaldırarak çıkarabilirsiniz. Diğer bağlantılar için Pazaryeri ayarlarında ilgili karttan “Mağazayı Ekle” ve “API Bağlantısı” adımlarını izleyin.</p>
+  <p>Pazaryeri eklemek için işaretleyin. API bağlantısı henüz kaydedilmemiş bir pazaryerini işaretini kaldırarak çıkarabilirsiniz. Kayıtlı API bilgilerini Pazaryeri ayarlarından yönetin.</p>
   <form data-setup-markets class="form-grid setup-market-selection">${markets.map(item=>i18nHtml`<label>
    <input type="checkbox" name="market_${item.provider}" data-setup-market="${item.provider}" ${item.selected?'checked':''} ${item.selected&&item.configured?'disabled':''}>
    ${platform(item.name)}<small data-setup-market-status>${setupMarketStatus(item)}</small>
   </label>`).join('')}</form>
  </section>
  <section data-step="4" ${initialStep===4?'':'hidden'}><h3>Mağaza ve API bilgileri</h3>
-  <p>${i18nT(provider?'API bilgilerini kaydettiğinizde bağlantı kontrolü sıraya alınır.':'API bilgilerini hazırlayın. Son kontrolde “Canlı Aktarımı Başlat” düğmesine basarak bağlantı kontrolünü sıraya alın.')}</p>
+  <p>${i18nT(provider?'API bilgilerini kaydettiğinizde bağlantı kontrolü sıraya alınır.':'API bilgilerini hazırlayın. Son kontrolde “Kaydet ve Aktarımı Başlat” düğmesine basarak bağlantı kontrolünü sıraya alın.')}</p>
   <p class="form-help">Önce pazaryerindeki mağaza adını kaydedin. API alanlarına yalnızca o mağazanın entegrasyon bilgilerini girin.</p>
   <div data-setup-connections></div><button type="button" class="text-btn" data-defer-api>Daha sonra ekle ve son kontrole geç</button>
  </section>
  <section data-step="5" ${initialStep===5?'':'hidden'}><h3>Son kontrol</h3><p class="form-help">Aktarım sıraya alındıktan sonra “Bağlantı durumlarını yenile” ile sonucu kontrol edin. Hizmetlerin son aktarım saatlerini Bağlantı kontrolü ekranında görebilirsiniz.</p><div data-setup-review></div>
   <div class="setup-review-actions">
    <button type="button" class="btn" data-setup-refresh>Bağlantı durumlarını yenile</button>
-   ${provider?'':i18nHtml('<button type="button" class="btn primary" data-setup-start>Canlı Aktarımı Başlat</button>')}
+   ${provider?'':i18nHtml('<button type="button" class="btn primary" data-setup-start>Kaydet ve Aktarımı Başlat</button>')}
   </div>
  </section>
  <p class="form-error" data-setup-error role="alert"></p><p class="form-help" data-setup-status role="status"></p>
  <footer class="setup-footer"><button type="button" class="btn" data-setup-back>Geri</button><span data-setup-counter></span><button type="button" class="btn primary" data-setup-next>İlerle</button></footer></div></div>`;
 }
 export function accountsView(users){return users.filter(u=>Number(u.active)).map(u=>i18nHtml`<p class="setup-check">✓ ${esc(u.name)} · ${esc(u.email)}</p>`).join('')||i18nHtml('<p>Bu mağazada henüz aktif kullanıcı hesabı yok.</p>');}
+function credentialField([name,label,type,max],status,direct){
+ if(type==='select'&&name==='environment'){
+  return i18nHtml`<label>API ortamı<select name="environment" required><option value="production">Canlı</option></select></label>`;
+ }
+ const inputType=type==='optional'||type==='url'?'text':type;
+ return field(label,name,inputType==='password'||direct?'':status?.[name]||'',inputType,`required maxlength="${Number(max)}" autocomplete="new-password" spellcheck="false"${inputType==='number'?' min="1" step="1"':''}`);
+}
 export function connectionForm(provider,market,status,company,{deferred=false}={}){
  if(deferred&&market.configured)return i18nHtml`<details class="setup-connection" data-setup-provider="${provider.key}"><summary>${platform(provider.name)}<span data-connection-status>API kayıtlı</span></summary><p>Kayıtlı API bilgilerini Pazaryeri ayarlarından yönetebilirsiniz.</p><p data-provider-message role="status"></p></details>`;
- return i18nHtml`<details class="setup-connection" data-setup-provider="${provider.key}"><summary>${platform(provider.name)}<span data-connection-status>Durum yükleniyor…</span></summary><form class="form-grid" data-setup-store="${provider.key}">${field(i18nT('Mağaza adı'),'storeName',market.storeName,'text','required maxlength="150"')}<p class="form-error full-width" data-provider-error role="alert"></p><button class="btn" type="submit">Mağaza adını kaydet</button></form><form class="form-grid" data-setup-credentials="${provider.key}">${provider.fields.map(([name,label,type,max])=>field(label,name,type==='password'?'':status?.[name]||'',type,`required maxlength="${max}" autocomplete="new-password"${type==='number'?' min="1" step="1"':''}`)).join('')}<p class="form-help full-width">Satıcı paneline giriş şifrenizi kullanmayın. API anahtarları kaydedildiğinde sunucuda şifreli tutulur.</p><p class="form-error full-width" data-provider-error role="alert"></p><button type="submit" class="btn primary">${i18nT(deferred?'Aktarım için hazırla':'API bilgilerini kaydet ve aktarımı başlat')}</button></form><p data-provider-message role="status"></p><div class="setup-help template-actions"><button class="btn" type="button" data-template="access">API bilgisi için destek talebi</button><button class="btn" type="button" data-template="permissions">API yetkileri için destek talebi</button></div></details>`;
+ return i18nHtml`<details class="setup-connection" data-setup-provider="${provider.key}"><summary>${platform(provider.name)}<span data-connection-status>Durum yükleniyor…</span></summary><form class="form-grid" data-setup-store="${provider.key}">${field(i18nT('Mağaza adı'),'storeName',market.storeName,'text','required maxlength="150"')}<p class="form-error full-width" data-provider-error role="alert"></p><button class="btn" type="submit">Mağaza adını kaydet</button></form><form class="form-grid" data-setup-credentials="${provider.key}">${provider.fields.map(entry=>credentialField(entry,status,market.direct)).join('')}<p class="form-help full-width">Satıcı paneline giriş şifrenizi kullanmayın. API anahtarları kaydedildiğinde sunucuda şifreli tutulur.</p><p class="form-error full-width" data-provider-error role="alert"></p><button type="submit" class="btn primary">${i18nT(deferred?'Aktarım için hazırla':'API bilgilerini kaydet ve aktarımı başlat')}</button></form><p data-provider-message role="status"></p><div class="setup-help template-actions"><button class="btn" type="button" data-template="access">API bilgisi için destek talebi</button><button class="btn" type="button" data-template="permissions">API yetkileri için destek talebi</button></div></details>`;
 }
 const inventoryLabels={marketplace:'Pazaryeri stoğu',store:'Mağaza stoğu',both:'Pazaryeri ve mağaza stoğu',horoz:'Horoz ortak stok'};
 const inventoryStartLabels={scheduled:'Stok aktarımı başarılı API kontrolünü bekliyor.',active:'Canlı stok aktarımı açık.',manual:'Mağaza stoğu elle takip ediliyor.',disabled:'Stok Yönetimi bu müşteride kapalı.',waiting_connections:'Stok aktarımı için seçili bağlantıların tamamlanması bekleniyor.'};
@@ -67,15 +75,20 @@ function setupServiceNotes(item){
 export function reviewView(markets,health,users,{plan=null,configuration=null,started=null,setupRun=null,operations=null}={}){
  const selected=markets.filter(m=>m.selected),active=users.some(u=>Number(u.active));
  const inventory=configuration?.inventory?.mode;
+ const missing=plan?selected.filter(m=>missingConnection(m,plan)):[];
+ const showRun=setupRun&&selected.length&&!['error','waiting_connections'].includes(started?.inventory)&&!missing.length&&!plan?.count&&!Object.values(started?.markets??{}).some(row=>row.state==='error'||row.state==='waiting');
  return i18nHtml`<p>${active?i18nT('✓ Aktif mağaza hesabı hazır.'):i18nT('Mağaza hesabı bekleniyor.')}</p>
   ${setupOperationSummary(operations?.stockSourceModel,operations?.servicePreferences)}
   ${!operations?.servicePreferences&&inventory?i18nHtml`<p>Stok modeli · <strong>${i18nT(inventoryLabels[inventory])}</strong></p>`:''}
   ${started?i18nHtml`<p role="status">${esc(started.inventoryError||i18nT(inventoryStartLabels[started.inventory]||''))}</p>`:''}
-  ${setupRun?i18nHtml`<p role="status">${i18nT(setupRun.state==='complete'?'Mağaza kurulumu tamamlandı.':'Mağaza kurulumu başladı. İlk canlı aktarımlar doğrulanıyor.')}</p>
+  ${plan&&missing.length?i18nHtml`<p class="form-error" role="alert">Canlı aktarımı başlatmak için eksik bağlantıları tamamlayın.</p>
+   <ul>${missing.map(m=>i18nHtml`<li><strong>${esc(m.name)}</strong> · ${i18nT(missingConnection(m,plan))}</li>`).join('')}</ul>`:''}
+  ${plan&&!missing.length&&plan.count?i18nHtml`<p class="form-help">Hazırlanan API bilgileri yalnızca aktarımı başlattığınızda kaydedilir. Kayıtlı bağlantılar korunur.</p>`:''}
+  ${showRun?i18nHtml`<p role="status">${i18nT(setupRun.state==='complete'?'Mağaza kurulumu tamamlandı.':'Mağaza kurulumu başladı. İlk canlı aktarımlar doğrulanıyor.')}</p>
    ${setupRun.waiting?.length?i18nHtml`<details><summary>Doğrulama bekleyen aktarımlar</summary><ul>${setupRun.waiting.map(reason=>i18nHtml`<li>${esc(reason)}</li>`).join('')}</ul></details>`:''}`:''}
   ${selected.length?i18nHtml`<ul class="setup-review-list">${selected.map(m=>{
     const item=health?.items.find(i=>i.channel===m.name),result=started?.markets?.[m.provider];
-    const text=result?.state==='error'?result.message:plan?.has(m.provider)?i18nT('API bilgileri aktarım için hazır'):
+    const text=['error','waiting'].includes(result?.state)?result.message:plan?.has(m.provider)?i18nT(plan.matches(m)?'API bilgileri aktarım için hazır':'API bilgilerini yeniden hazırlayın.'):
       !m.configured?result?.message||i18nT('API bilgileri daha sonra eklenecek'):item?.message||result?.message||i18nT('Bağlantı durumu doğrulanamadı.');
     const services=setupServiceNotes(item);
     return i18nHtml`<li><strong>${esc(m.name)}</strong><span>${esc(text)}</span><small>${esc(m.storeName||i18nT('Mağaza adı bekleniyor'))}</small>

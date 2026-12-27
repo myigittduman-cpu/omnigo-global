@@ -19,7 +19,7 @@ final class DesktopNoticeFormat
         $events=$item['events']??null;
         if(!is_array($events))return false;
         if(CustomerOrderNotifications::event($item)!==null)return true;
-        if(in_array('store_setup_completed',$events,true))return $current;
+        if(StoreSetupRun::isNotice($item))return $current&&($role==='admin'||$events===[StoreSetupRun::EVENT]);
         if(array_intersect(self::NEW_ADMIN,$events))return $current&&$role==='admin';
         if($role==='client')return in_array('payment_updated',$events,true);
         return (bool)array_intersect(self::PREVIOUS_ADMIN,$events);

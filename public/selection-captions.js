@@ -6,13 +6,15 @@ const pressable=[
  'sales-metric','workspace-focus-tab','custom-page','page-index','permission-directory-scope',
  'shipment-provider','site-editor-width','site-width','date-day','date-choice-month','payment-day'
 ].map(name=>'[data-'+name+']').join(',');
+const accent='button:is([role="tab"],[aria-selected],[data-inbox="local"],[data-inbox-status],[data-inbox-provider-filter],[data-payment-list-tab],[data-filter],[data-file-center-view],[data-stock-cards-section],[data-health-section-button],[data-notification-category],[data-analysis-period],[data-attention-type],[data-shipment-provider],[data-delivery-queue],[data-permission-directory-scope])';
 const controls=`:is(button,a,[role="tab"]):is([aria-current],[aria-selected]),button:is([data-inbox-thread],[data-shipment-month])[aria-current],button:is(${pressable})[aria-pressed]`;
+const targets=controls+','+accent;
 const selected='[aria-current="page"],[aria-current="step"],[aria-selected="true"],button:is([data-inbox-thread],[data-shipment-month])[aria-current="true"],button[aria-pressed="true"]';
-const ignored='svg,[aria-hidden="true"],.sr-only,.visually-hidden,[data-selection-caption]';
+const ignored='svg,[aria-hidden="true"],.inbox-provider-count,.badge,.sr-only,.visually-hidden,[data-selection-caption]';
 const watched=new WeakSet();
 
 function controlKey(control){
- const dataName=Object.keys(control.dataset).find(name=>name!=='selectionUnderline');
+ const dataName=Object.keys(control.dataset).find(name=>name!=='selectionUnderline'&&name!=='selectionAccent');
  return dataName?dataName+':'+control.dataset[dataName]:
   control.getAttribute('aria-controls')||control.getAttribute('href')||control.id||control.textContent.trim();
 }
@@ -43,8 +45,11 @@ export function bindSelectionCaptions(doc){
   if(!button.isConnected)return;
   const active=supported(button)&&button.matches(selected)&&!button.matches(':disabled');
   button.toggleAttribute('data-selection-underline',Boolean(active));
-  if(!active){updated.delete(button);return;}
-  if(updated.get(button)!==activation){
+  const accentable=button.matches(accent)&&!button.matches(excluded)&&button.closest(scope);
+  button.toggleAttribute('data-selection-accent',Boolean(accentable));
+  if(!active)updated.delete(button);
+  if(!active&&!accentable)return;
+  if(active&&updated.get(button)!==activation){
    const now=view.performance.now(),matchesActivation=activation?.key===controlKey(button);
    if(matchesActivation)activation.started??=now;
    const elapsed=matchesActivation?now-activation.started:null;
@@ -55,8 +60,8 @@ export function bindSelectionCaptions(doc){
  };
  const collect=(node,buttons)=>{
   if(node.nodeType!==1)return;
-  if(node.matches(controls))buttons.add(node);
-  for(const button of node.querySelectorAll(controls))buttons.add(button);
+  if(node.matches(targets))buttons.add(node);
+  for(const button of node.querySelectorAll(targets))buttons.add(button);
  };
  doc.addEventListener('click',event=>{
   const button=event.target.closest?.(controls);
@@ -65,7 +70,7 @@ export function bindSelectionCaptions(doc){
  const observer=new view.MutationObserver(records=>{
   const buttons=new Set();
   for(const record of records){
-   const button=record.target.closest?.(`[data-selection-underline],${controls}`);
+   const button=record.target.closest?.(`[data-selection-underline],[data-selection-accent],${targets}`);
    if(button)buttons.add(button);
    for(const node of record.addedNodes)collect(node,buttons);
   }

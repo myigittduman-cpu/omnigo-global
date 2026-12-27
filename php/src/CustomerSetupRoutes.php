@@ -32,10 +32,26 @@ final class CustomerSetupRoutes
         }
         $marketplaces=new CustomerMarketplaces($this->db);
         if($part==='marketplaces'&&$method==='GET'){
-            Http::json(['items'=>$marketplaces->listing($company),'setupRun'=>StoreSetupRun::status($this->db,$company)]);
+            Http::json(['items'=>$marketplaces->listing($company),'directConnections'=>array_values(array_filter(
+                (new DirectMarketplaceConnections($this->db))->listing($company),static fn(array $item):bool=>!$item['hidden']
+            )),'setupRun'=>StoreSetupRun::status($this->db,$company)]);
         }
         if($method==='POST'&&preg_match('#^marketplaces/([a-z0-9]+)$#D',$part,$match)){
-            $marketplaces->change($user,$company,$match[1],Http::body(),initialOnly:true);
+            $provider=$match[1];
+            $input=Http::body();
+            if(DirectMarketplaceConnections::definition($provider)){
+                $connections=new DirectMarketplaceConnections($this->db);
+                $status=$connections->status($company,$provider);
+                if($status['configured']||$status['hidden'])Http::fail(409,'Mevcut bağlantıyı Pazaryeri Ayarları üzerinden yönetin.');
+                $action=$input['action']??null;
+                if($action==='delete'&&($input['unconfiguredOnly']??false)===true)unset($input['unconfiguredOnly']);
+                $keys=$action==='delete'?['action','version']:['action','version','storeName'];
+                if(!in_array($action,['add','edit','delete'],true)||array_diff(array_keys($input),$keys)){
+                    Http::fail(400,'Geçersiz mağaza tanımı.');
+                }
+                if($action==='delete')$connections->changeVisibilityOrConnection($company,$provider,$input,$user);
+                else $connections->saveStore($company,$provider,$input,$user);
+            }else $marketplaces->change($user,$company,$provider,$input,initialOnly:true);
             Http::json(['message'=>'Pazaryeri ayarı kaydedildi.']);
         }
         Http::fail(404,'Kurulum işlemi bulunamadı.');

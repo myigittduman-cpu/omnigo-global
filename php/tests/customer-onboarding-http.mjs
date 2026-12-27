@@ -145,6 +145,19 @@ test('PHP HTTP: firma izolasyonu, kurulum kilidi, CSRF, tutarlar, kayıt çakı�
    assert.equal((await request('/workspace/revision?company='+minimalId,'GET',null,store)).status,403);
   }
   const marketPath='/management/setup/marketplaces'+scope;
+  const definitions=async()=>(await request(marketPath,'GET',null,fresh)).data.directConnections;
+  const channel=async()=>(await definitions()).find(item=>item.provider==='ciceksepeti');
+  const change=async input=>(await request('/management/setup/marketplaces/ciceksepeti'+scope,'POST',input,fresh)).status;
+  assert.equal((await definitions()).some(item=>item.provider==='teknosa'),false);
+  const create={action:'add',storeName:'Test',version:(await channel()).version};
+  assert.equal(await change({...create,apiKey:'invalid'}),400);
+  assert.equal(await change(create),200);
+  assert.equal(await change(create),409);
+  assert.equal(await change({action:'hide',version:(await channel()).version}),400);
+  assert.equal(await change({...create,action:'edit',storeName:'Test 2',version:(await channel()).version}),200);
+  assert.equal((await channel()).storeName,'Test 2');
+  assert.equal(await change({action:'delete',unconfiguredOnly:true,version:(await channel()).version}),200);
+  assert.equal((await channel()).selected,false);
   const marketVersion=async()=>(await request(marketPath,'GET',null,fresh)).data.items.find(item=>item.provider==='trendyol').version;
   assert.equal((await request('/management/setup/marketplaces/trendyol'+scope,'POST',{action:'add',version:await marketVersion(),storeName:'Yerel test'},fresh)).status,200);
   assert.equal((await request('/management/setup/marketplaces/trendyol'+scope,'POST',{action:'delete',version:await marketVersion()},fresh)).status,200);

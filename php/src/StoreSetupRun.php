@@ -6,6 +6,9 @@ namespace Omnigo;
 final class StoreSetupRun
 {
     public const EVENT='store_setup_completed';
+    public const STARTED='store_setup_started';
+    public const ISSUE='store_setup_issue';
+    public const EVENTS=[self::STARTED,self::ISSUE,self::EVENT];
     private const CATALOG=['inventory','fileCenter'];
     private const SERVICES=['inbox'=>'Sorular','returns'=>'İptal ve iade talepleri','payments'=>'Yaklaşan ödemeler'];
 
@@ -31,10 +34,11 @@ final class StoreSetupRun
             'waiting'=>json_decode($row['waiting'],true,32,JSON_THROW_ON_ERROR)];
     }
 
-    public static function begin(Database $db,int $company,int $profileVersion,array $markets,int $started,string $keyPath):?array
+    public static function begin(Database $db,int $company,int $profileVersion,array $markets,int $started,string $keyPath,
+        ?int $actorId=null,bool $inventoryError=false):?array
     {
         if(!self::available($db)||!IntegrationImportSchema::available($db))return null;
-        TransactionRetry::run($db,function()use($db,$company,$profileVersion,$markets,$started,$keyPath){
+        TransactionRetry::run($db,function()use($db,$company,$profileVersion,$markets,$started,$keyPath,$actorId,$inventoryError){
             $db->one('SELECT id FROM companies WHERE id=?'.$db->lock(),[$company]);
             $stored=$db->one('SELECT payload,version FROM company_profiles WHERE company_id=?',[$company]);
             if(!$stored||(int)$stored['version']!==$profileVersion)return;
@@ -42,25 +46,43 @@ final class StoreSetupRun
             $live=$profile['setupOptions']['live']??null;
             if(!$live||!$markets)return;
             $previous=$db->one('SELECT signature,started_at,finished_at,plan FROM store_setup_runs WHERE company_id=?'.$db->lock(),[$company]);
-            if($previous&&$previous['finished_at']!==null)return;
-            $expected=[];$vault=new IntegrationVault($db,$keyPath);
+            $expected=[];$direct=[];$vault=new IntegrationVault($db,$keyPath);
+            $acceptedCount=0;$problems=[];
+            if($inventoryError)$problems[]='Stok aktarımı başlatılamadı. Stok ayarlarını kontrol edin.';
             foreach($markets as $provider=>$result){
-                $snapshot=self::credential($db,$company,$provider);
                 $accepted=in_array($result['state'],['scheduled','active'],true);
+                if($accepted)++$acceptedCount;
+                else $problems[]=(CustomerMarketplaces::PROVIDERS[$provider]??DirectMarketplaceTransfers::LABELS[$provider]).' · API bilgilerini kontrol edin.';
+                if(isset(DirectMarketplaceTransfers::LABELS[$provider])){
+                    $direct[$provider]=['version'=>$accepted?(int)($result['version']??0):0];
+                    continue;
+                }
+                $snapshot=self::credential($db,$company,$provider);
                 $revision=$accepted?($vault->get($company,$provider)['revision']??null):null;
                 $expected[$provider]=['id'=>(int)($snapshot['id']??0),'version'=>$accepted?(int)($snapshot['version']??0):0,
                     'revision'=>$revision,
                     'updated'=>$snapshot['updated']??null];
             }
             $plan=['live'=>$live,'providers'=>$expected,'mode'=>$profile['workspacePolicy']['inventory']['mode']??'marketplace'];
+            $plan['direct']=$direct;
+            if($inventoryError)$plan['inventoryError']=true;
             $signature=hash('sha256',json_encode($plan,JSON_THROW_ON_ERROR));
             if($previous&&hash_equals($previous['signature'],$signature))return;
+            $plan['initiatorId']=$actorId;
+            $plan['runId']=bin2hex(random_bytes(16));
             $prior=$previous?json_decode($previous['plan'],true,32,JSON_THROW_ON_ERROR):[];
+            foreach($direct as $provider=>$item){
+                $old=$prior['direct'][$provider]??[];
+                $same=$item['version']===($old['version']??null)&&$prior['live']===$live&&$plan['mode']===$prior['mode'];
+                $plan['direct'][$provider]['since']=$same?$old['since']:$started;
+            }
             foreach($plan['providers'] as $provider=>&$connection){
                 $old=$prior['providers'][$provider]??[];
                 $sameConnection=$connection['version']>0&&$connection['version']===($old['version']??0)
                     &&$connection['id']===($old['id']??0)&&$connection['revision']===($old['revision']??null);
-                $connection['ordersSince']=$sameConnection?($old['ordersSince']??(int)$previous['started_at']):$started;
+                // A completed historical order import is immutable for the lifetime of a credential version.
+                $created=strtotime($connection['updated']??'')?:$started;
+                $connection['ordersSince']=$sameConnection?($old['ordersSince']??(int)$previous['started_at']):min($started,$created);
                 $sameCatalog=$sameConnection&&$plan['mode']===$prior['mode']&&array_intersect(self::CATALOG,$prior['live']);
                 $connection['catalogSince']=$sameCatalog?($old['catalogSince']??(int)$previous['started_at']):$started;
                 if($sameCatalog)$connection+=array_intersect_key($old,['catalogStart'=>true,'catalogComplete'=>true]);
@@ -71,21 +93,24 @@ final class StoreSetupRun
             }
             unset($connection);
             $json=json_encode($plan,JSON_THROW_ON_ERROR);
-            if($previous)$db->run('UPDATE store_setup_runs SET signature=?,started_at=?,checked_at=0,plan=?,waiting=? WHERE company_id=?',
-                [$signature,$started,$json,'[]',$company]);
+            $initial=json_encode($problems,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);
+            if($previous)$db->run('UPDATE store_setup_runs SET signature=?,started_at=?,checked_at=0,finished_at=NULL,plan=?,waiting=? WHERE company_id=?',
+                [$signature,$started,$json,$initial,$company]);
             else $db->run('INSERT INTO store_setup_runs(company_id,signature,started_at,checked_at,plan,waiting) VALUES(?,?,?,0,?,?)',
-                [$company,$signature,$started,$json,'[]']);
+                [$company,$signature,$started,$json,$initial]);
+            if($acceptedCount)self::notify($db,$company,$started,$plan,self::STARTED);
+            if($problems)self::notify($db,$company,$started,$plan,self::ISSUE);
         });
         return self::status($db,$company);
     }
 
-    public static function check(Database $db,?int $company=null):void
+    public static function check(Database $db,?int $company=null,?string $keyPath=null):void
     {
         if(!self::available($db)||!IntegrationImportSchema::available($db))return;
         $rows=$db->all('SELECT company_id FROM store_setup_runs WHERE finished_at IS NULL'.($company===null?'':' AND company_id=?').' ORDER BY checked_at,company_id LIMIT 20',
             $company===null?[]:[$company]);
         foreach($rows as $row){
-            try{TransactionRetry::run($db,fn()=>self::observe($db,(int)$row['company_id']));}
+            try{TransactionRetry::run($db,fn()=>self::observe($db,(int)$row['company_id'],$keyPath));}
             catch(\Throwable $error){
                 if($company!==null)throw $error;
                 error_log('Omnigo kurulum aktarımı: '.get_class($error));
@@ -93,7 +118,7 @@ final class StoreSetupRun
         }
     }
 
-    private static function observe(Database $db,int $company):void
+    private static function observe(Database $db,int $company,?string $keyPath):void
     {
         $db->one('SELECT id FROM companies WHERE id=?'.$db->lock(),[$company]);
         $row=$db->one('SELECT * FROM store_setup_runs WHERE company_id=?'.$db->lock(),[$company]);
@@ -102,44 +127,65 @@ final class StoreSetupRun
         $started=(int)$row['started_at'];
         $profile=CustomerSetupSelection::profile($db,$company);
         $selected=array_keys($plan['providers']);
-        $waiting=[];
+        $waiting=[];$issue=!empty($plan['inventoryError']);
+        if($issue)$waiting[]='Stok aktarımı başlatılamadı. Son kontrolden aktarımı yeniden başlatın.';
+        $jobs=array_column($db->all('SELECT provider,state,error,next_run,attempts FROM jobs WHERE company_id=?',[$company]),null,'provider');
+        $vault=new IntegrationVault($db,$keyPath??dirname(__DIR__).'/storage/backup.key');
+        if(isset($plan['direct']))DirectSetupEvidence::inspect($db,$company,$plan,$jobs,$waiting,$issue,$keyPath);
+        $catalogRequested=$plan['mode']!=='store'&&array_intersect(self::CATALOG,$plan['live']);
+        $catalogErrors=$catalogRequested&&IntegrationImportSchema::tableAvailable($db,'inventory_catalog_jobs','company_id')
+            ?array_column($db->all("SELECT provider FROM inventory_catalog_jobs WHERE company_id=? AND error IS NOT NULL AND error<>''",[$company]),'provider'):[];
         if($plan['live']!==($profile['setupOptions']['live']??null)
             ||$plan['mode']!==($profile['workspacePolicy']['inventory']['mode']??'marketplace')
             ||$selected!==(new InventoryActivationRequest($db))->selectedProviders($company)){
             $waiting[]='Mağaza çalışma kapsamı değişti. Son kontrolden aktarımı yeniden başlatın.';
+            $issue=true;
         }else foreach($plan['providers'] as $provider=>$expected){
             $label=CustomerMarketplaces::PROVIDERS[$provider];
             $current=self::credential($db,$company,$provider);
             if(!self::matchesCredential($current,$expected)){
-                $waiting[]=$label.' · Bağlantının yeniden başlatılması bekleniyor.';continue;
+                $issue=true;$waiting[]=$label.' · Bağlantının yeniden başlatılması bekleniyor.';continue;
+            }
+            foreach(StoreSetupServiceEvidence::jobs($provider,$plan['live']) as $job){
+                $task=$jobs[$job]??null;
+                if(!$task){
+                    if(time()-$started>=600)$issue=true;
+                    $waiting[]=$job.' · Okuma görevi bekleniyor.';
+                    continue;
+                }
+                if(!in_array($task['state'],['failed','blocked'],true)&&empty($task['error']))continue;
+                $waiting[]=$job.' · Bağlantı kontrolünü inceleyin.';$issue=true;
             }
             $run=$db->one('SELECT state,started_at,finished_at,credential_revision,baseline FROM integration_import_runs
                 WHERE company_id=? AND provider=? AND credential_version=?',[$company,$provider,$expected['version']]);
+            if(($run['state']??null)==='failed')$issue=true;
             if(!$run||$run['credential_revision']!==$expected['revision']||$run['state']!=='complete'
                 ||strtotime((string)$run['finished_at'])<($expected['ordersSince']??$started)){
                 $waiting[]=$label.' · İlk tam sipariş aktarımı bekleniyor.';
             }
-            if(array_intersect(self::CATALOG,$plan['live'])){
-                if($plan['mode']==='store')$waiting[]=$label.' · Canlı ürün kataloğu için stok çalışma modelini kontrol edin.';
-                elseif(!self::catalogComplete($db,$company,$provider,$run,$expected,$started)){
+            if($catalogRequested){
+                if(in_array($provider,$catalogErrors,true)){
+                    $waiting[]=$label.' · Stok aktarımında sorun oluştu. Bağlantı kontrolünü inceleyin.';
+                    $issue=true;
+                }elseif(!self::catalogComplete($db,$company,$provider,$run,$expected,$started)){
                     $waiting[]=$label.' · Doğrulanmış tam ürün ve stok taraması bekleniyor.';
                 }
             }
             foreach(self::SERVICES as $scope=>$service){
                 if(!in_array($scope,$plan['live'],true))continue;
-                // Manual-only payouts and PTT AVM's absent questions service have no automatic run to verify.
-                if(($scope==='payments'&&!isset(UpcomingPayoutAdapter::JOBS[$provider]))||($scope==='inbox'&&$provider==='pttavm'))continue;
+                if($scope==='payments'?!isset(UpcomingPayoutAdapter::JOBS[$provider])&&!isset(MarketplaceFinanceRead::JOBS[$provider])&&$provider!=='trendyol'
+                    :!StoreSetupServiceEvidence::supported($provider,$scope))continue;
                 $since=$expected['serviceSince'][$scope]??$started;
                 if($scope==='payments'&&self::payoutComplete($db,$company,$provider,$since))continue;
-                if($scope!=='payments'&&StoreSetupServiceEvidence::complete($db,$company,$provider,$scope,$since,$expected['revision']))continue;
-                $supported=$scope==='payments'||StoreSetupServiceEvidence::supported($provider,$scope);
-                $waiting[]=$label.' · '.$service.($supported?' aktarımı bekleniyor.':' için bu kurulumda doğrulanmış tam aktarım kanıtı yok.');
+                if($scope!=='payments'&&StoreSetupServiceEvidence::complete($db,$company,$provider,$scope,$since,$expected['revision'],$vault))continue;
+                $waiting[]=$label.' · '.$service.' aktarımı bekleniyor.';
             }
         }
         $now=time();
         $db->run('UPDATE store_setup_runs SET checked_at=?,waiting=?,finished_at=? WHERE company_id=?',
             [$now,json_encode($waiting,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE),$waiting?null:$now,$company]);
-        if(!$waiting)self::notify($db,$company,$now);
+        if(!$waiting)self::notify($db,$company,$now,$plan);
+        elseif($issue)self::notify($db,$company,$now,$plan,self::ISSUE);
     }
 
     private static function catalogComplete(Database $db,int $company,string $provider,?array $run,array $expected,int $started):bool
@@ -188,6 +234,15 @@ final class StoreSetupRun
 
     private static function payoutComplete(Database $db,int $company,string $provider,int $started):bool
     {
+        if(isset(MarketplaceFinanceRead::JOBS[$provider])){
+            $at=strtotime(MarketplaceFinanceRead::latest($db,$company,$provider)??'')?:0;
+            return $at>=$started&&$at<=time();
+        }
+        if($provider==='trendyol'){
+            $at=TrendyolPaymentOrderSync::latest($db,$company)['checkedAt']??null;
+            $at=is_string($at)?strtotime($at):$at;
+            return is_int($at)&&$at>=$started&&$at<=time();
+        }
         if(!isset(UpcomingPayoutAdapter::JOBS[$provider]))return false;
         $name=UpcomingPayoutAdapter::JOBS[$provider];
         $job=$db->one('SELECT state,next_run,attempts FROM jobs WHERE company_id=? AND provider=?',[$company,$name]);
@@ -196,23 +251,46 @@ final class StoreSetupRun
     }
 
     public static function isNotice(array $detail):bool
-    {return is_array($detail['events']??null)&&in_array(self::EVENT,$detail['events'],true);}
+    {return is_array($detail['events']??null)&&(bool)array_intersect(self::EVENTS,$detail['events']);}
 
-    public static function presentation():array
-    {return ['title'=>'Mağaza kurulumu tamamlandı','body'=>'Kurulumda seçilen canlı veri aktarımları doğrulandı.','view'=>'overview'];}
-
-    private static function notify(Database $db,int $company,int $timestamp):void
+    public static function permits(array $detail,array $user,int $company):bool
     {
-        foreach(['admin','client'] as $audience){
-            $key=hash('sha256',self::EVENT.':'.$company.':'.$audience);
-            $insert=$db->mysql()?'INSERT IGNORE':'INSERT OR IGNORE';
-            $payload=json_encode(['audience'=>$audience,'events'=>[self::EVENT],'section'=>'overview'],JSON_THROW_ON_ERROR);
-            $row=$db->run("$insert INTO order_notifications(company_id,provider,order_key,event_type,payload,created) VALUES(?,?,?,?,?,?)",
-                [$company,'portal',$key,'operation',$payload,gmdate('c',$timestamp)]);
-            if($row->rowCount()===1){
-                try{PushRoutes::devices($db)->enqueue($db->insertId(),$audience==='client'?$company:null);}
-                catch(\Throwable $error){error_log('Omnigo kurulum bildirimi: '.get_class($error));}
-            }
+        $role=$user['role']??null;
+        if(($detail['audience']??null)!==$role)return false;
+        if(array_key_exists('recipientId',$detail)){
+            return $role==='admin'&&is_int($detail['recipientId'])&&$detail['recipientId']>0
+                &&$detail['recipientId']===(int)($user['id']??0);
+        }
+        // Previously delivered completion notices retain their original audience.
+        return ($detail['events']??null)===[self::EVENT]&&($role==='admin'
+            ||($role==='client'&&(int)($user['company_id']??0)===$company));
+    }
+
+    public static function presentation(array $detail=[]):array
+    {
+        [$title,$body]=match($detail['events'][0]??null){
+            self::STARTED=>['Mağaza aktarımı başladı','Seçilen bağlantıların ilk aktarımı başlatıldı.'],
+            self::ISSUE=>['Mağaza aktarımında sorun oluştu','Mağaza kurulumundaki aktarım durumunu ve bağlantı bilgilerini kontrol edin.'],
+            default=>['Mağaza kurulumu tamamlandı','Kurulumda seçilen canlı veri aktarımları doğrulandı.'],
+        };
+        return ['title'=>$title,'body'=>$body,'view'=>'overview'];
+    }
+
+    private static function notify(Database $db,int $company,int $timestamp,array $plan,string $event=self::EVENT):void
+    {
+        $recipient=$plan['initiatorId']??null;
+        $run=$plan['runId']??null;
+        if(!is_int($recipient)||$recipient<1||!is_string($run)||!preg_match('/^[a-f0-9]{32}$/D',$run)
+            ||!in_array($event,self::EVENTS,true))return;
+        if(!$db->one("SELECT id FROM users WHERE id=? AND role='admin'",[$recipient]))return;
+        $key=hash('sha256',$event.':'.$company.':'.$run);
+        $insert=$db->mysql()?'INSERT IGNORE':'INSERT OR IGNORE';
+        $payload=json_encode(['audience'=>'admin','recipientId'=>$recipient,'events'=>[$event],'section'=>'overview'],JSON_THROW_ON_ERROR);
+        $row=$db->run("$insert INTO order_notifications(company_id,provider,order_key,event_type,payload,created) VALUES(?,?,?,?,?,?)",
+            [$company,'portal',$key,'operation',$payload,gmdate('c',$timestamp)]);
+        if($row->rowCount()===1){
+            try{PushRoutes::devices($db)->enqueue($db->insertId());}
+            catch(\Throwable $error){error_log('Omnigo kurulum bildirimi: '.get_class($error));}
         }
     }
 }

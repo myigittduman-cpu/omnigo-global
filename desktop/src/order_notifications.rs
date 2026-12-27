@@ -122,7 +122,7 @@ fn destination_url(identifier:&str,path:&str)->Option<tauri::Url>{
 
 pub fn operation_status(item:&serde_json::Value)->&'static str{
     CUSTOMER_ORDER_EVENTS.into_iter()
-        .chain(["cancelled","cancellation_requested","payment_updated","return_updated","dispatched","document_uploaded","document_deleted","inventory_low","inventory_restocked","inventory_adjusted","purchase_price_updated","marketplace_import_completed","marketplace_import_failed","upcoming_payout_amount_changed","store_setup_completed"])
+        .chain(["cancelled","cancellation_requested","payment_updated","return_updated","dispatched","document_uploaded","document_deleted","inventory_low","inventory_restocked","inventory_adjusted","purchase_price_updated","marketplace_import_completed","marketplace_import_failed","upcoming_payout_amount_changed","store_setup_started","store_setup_issue","store_setup_completed"])
         .find(|status|item["events"].as_array().is_some_and(|events|events.iter().any(|event|event.as_str()==Some(*status)))).unwrap_or("transferred")
 }
 
@@ -160,6 +160,8 @@ fn event_text(event_type:&str,status:&str,count:u32)->Result<(&'static str,Strin
         ("operation","marketplace_import_completed") => ("Pazaryeri aktarımı tamamlandı",String::new()),
         ("operation","marketplace_import_failed") => ("Pazaryeri aktarımı tamamlanamadı",String::new()),
         ("operation","upcoming_payout_amount_changed") => ("Yaklaşan hakediş tutarı değişti",String::new()),
+        ("operation","store_setup_started") => ("Mağaza aktarımı başladı",String::new()),
+        ("operation","store_setup_issue") => ("Mağaza aktarımında sorun oluştu",String::new()),
         ("operation","store_setup_completed") => ("Mağaza kurulumu tamamlandı",String::new()),
         ("operation","inventory_adjusted") => ("Ürün stoğu güncellendi",String::new()),
         ("operation","purchase_price_updated") => ("Ürünün alış fiyatı güncellendi",String::new()),
@@ -240,7 +242,7 @@ mod tests {
     fn targeted_notifications_only_open_the_expected_roles_and_routes(){
         let admin="com.omnigoglobal.admin";
         let client="com.omnigoglobal.client";
-        for status in ["marketplace_import_completed","marketplace_import_failed","upcoming_payout_amount_changed","store_setup_completed","inventory_restocked"]{
+        for status in ["marketplace_import_completed","marketplace_import_failed","upcoming_payout_amount_changed","store_setup_started","store_setup_issue","store_setup_completed","inventory_restocked"]{
             let item=serde_json::json!({"events":[status]});
             assert_eq!(super::operation_status(&item),status);
             assert!(super::notification_content(admin,"portal","Mağaza",1,"operation",status).is_ok());

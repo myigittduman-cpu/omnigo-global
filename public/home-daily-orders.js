@@ -17,6 +17,11 @@ export function dailyOrdersSection(){
   '<button type="button" data-nav="orders" class="home-daily-orders">'+esc(t('Siparişlerim'))+' <span aria-hidden="true">→</span></button></section>';
 }
 
+function channelStart(row){
+ const status=Number.isSafeInteger(row.orders)&&row.orders>=0?(row.orders>0?'positive':'zero'):null;
+ return (status?'<span data-daily-sales="'+status+'">':'<span>')+esc(row.channel)+' <b>';
+}
+
 export function dailyOrderFigures(data,connected=[]){
  const amount=cents=>data.showAmounts?' · '+(cents===null?'—':esc(money(cents))):'';
  const number=n=>esc(n.toLocaleString(currentLocale()));
@@ -28,7 +33,7 @@ export function dailyOrderFigures(data,connected=[]){
  const count=channels.reduce((sum,row)=>sum+row.orders,0);
  const total=channels.every(row=>Number.isSafeInteger(row.grossCents))?channels.reduce((sum,row)=>sum+row.grossCents,0):null;
  return '<strong>'+number(count)+' '+esc(t('sipariş'))+amount(total)+'</strong>'+
-  channels.map(row=>'<span>'+esc(row.channel)+' <b>'+number(row.orders)+amount(row.grossCents)+'</b></span>').join('');
+  channels.map(row=>channelStart(row)+number(row.orders)+amount(row.grossCents)+'</b></span>').join('');
 }
 
 export function bindDailyOrders(holder,state,signal){
@@ -77,7 +82,7 @@ function dashboardDaySection(state,ordersLink){
  const total=rows.length?'<strong>'+count(sum('orders'))+' '+esc(t('sipariş'))+
   (moneyAllowed?' · '+esc(t('Toplam Ciro'))+' '+price(sum('turnoverCents')):'')+'</strong>':esc(t('Günlük özet verisi yok.'));
  return '<div class="home-daily" aria-labelledby="home-daily-title">'+dailyRim+'<h2 id="home-daily-title">'+esc(t('Günün özeti'))+'</h2>'+
-  '<div class="home-daily-flow">'+total+rows.map(row=>'<span>'+esc(row.channel)+' <b>'+count(row.orders)+
+  '<div class="home-daily-flow">'+total+rows.map(row=>channelStart(row)+count(row.orders)+
    (moneyAllowed?' · '+price(row.turnoverCents):'')+'</b></span>').join('')+'</div>'+
   (ordersLink?'<button type="button" data-nav="orders" class="home-daily-orders">'+esc(t('Siparişlerim'))+' <span aria-hidden="true">→</span></button>':'')+'</div>';
 }

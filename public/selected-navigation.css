@@ -1,3 +1,34 @@
+/* Shared filter and tab accents do not change the control box. */
+@media (hover:hover) and (pointer:fine) and (forced-colors:none) {
+ :where(#app,dialog) [data-selection-accent] { position:relative; }
+ html body :is(#app,dialog) [data-selection-accent]:enabled:not([aria-busy=true],[aria-disabled=true]):is(:hover,:focus-visible) {
+  &::after{
+  content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;padding:1.5px;
+  --corner-gold:#dfbd7b99 0 28%,transparent 100%;
+  background:
+   radial-gradient(circle at top left,var(--corner-gold)) top left,
+   radial-gradient(circle at top right,var(--corner-gold)) top right,
+   radial-gradient(circle at bottom left,var(--corner-gold)) bottom left,
+   radial-gradient(circle at bottom right,var(--corner-gold)) bottom right;
+  background-size:min(24px,45%) min(24px,45%);background-repeat:no-repeat;
+  mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);mask-composite:exclude;
+  }
+  &:not([data-selection-underline]) [data-selection-caption] {
+   position:relative;max-inline-size:100%;justify-self:center;
+   &::after{
+   content:"";position:absolute;pointer-events:none;inset:auto 0 var(--caption-line-bottom,-3px);height:1.5px;
+   background:linear-gradient(90deg,#c99441,#efca7b 40%,#fff8d6 49%,#edbd61 52%,#b9822b) 0 0 / 220% 100%;
+   box-shadow:0 0 4px #efc36550;
+   }
+  }
+ }
+}
+@media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference) and (forced-colors:none) {
+ html:not([data-reduced-motion=true]) :is(#app,dialog) [data-selection-accent]:enabled:not([aria-busy=true],[aria-disabled=true],[data-selection-underline]):is(:hover,:focus-visible) [data-selection-caption]::after {
+  animation:home-caption-glint 1.2s ease-out both;
+ }
+}
+
 /* Mark the displayed page or section with a gold label, independent of keyboard focus. */
 html body :is(#app,dialog) [data-selection-underline] {
   color: var(--navigation-selection-color,var(--gold,#d7b873)) !important;

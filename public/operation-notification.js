@@ -8,7 +8,7 @@ import {operationProducts} from './operation-notification-products.js';
 import {notificationTime} from './notification-time.js';
 import {sameWorkspace} from './workspace-context.js';
 import {loadNotificationDetail} from './notification-detail.js';
-import {isMarketplaceChangeNotice,marketplaceChangeDestination} from './notification-destination.js';
+import {isMarketplaceChangeNotice,isSetupNotice,marketplaceChangeDestination} from './notification-destination.js';
 import {openMarketplaceStatus} from './marketplace-status.js';
 import {notificationFields} from './notification-detail-view.js';
 import {inventoryNotificationDetail,inventoryNotificationTitle} from './inventory-notification.js';
@@ -44,6 +44,7 @@ function saleStockDetail(event){
  return summary+notificationFields(fields);
 }
 export function operationNotificationLabel(item){
+ if(isSetupNotice(item))return esc(operationNotificationTitle(item));
  if(isMarketplaceChangeNotice(item)){
   if(item.saleStock&&item.marketplaceChange)return saleStockLabel(item);
   const change=item.marketplaceChange,title=change?.title||item.productTitle;
@@ -59,7 +60,12 @@ export function operationNotificationLabel(item){
 export function operationNotificationDetail(event){
  if(isMarketplaceChangeNotice(event)&&event.saleStock&&event.marketplaceChange)return saleStockDetail(event);
  if(event.purchaseImportId)return '<section data-purchase-import-notice>'+esc(i18nT('Aktarım ayrıntıları yükleniyor…'))+'</section>';
- if(event.events?.includes('store_setup_completed'))return i18nHtml`<section class="notification-detail-summary"><p>Kurulumda seçilen canlı veri aktarımları doğrulandı.</p>${notificationTime(event.createdAt)}</section>`;
+ if(isSetupNotice(event)){
+  const body=event.events.includes('store_setup_started')?i18nT('Seçilen bağlantıların ilk aktarımı başlatıldı.'):
+   event.events.includes('store_setup_issue')?i18nT('Mağaza kurulumundaki aktarım durumunu ve bağlantı bilgilerini kontrol edin.'):
+   i18nT('Kurulumda seçilen canlı veri aktarımları doğrulandı.');
+  return i18nHtml`<section class="notification-detail-summary"><p>${esc(body)}</p>${notificationTime(event.createdAt)}</section>`;
+ }
  if(isUpcomingPayoutNotice(event))return upcomingPayoutNoticeDetail(event);
  if(paymentOutcome(event))return i18nHtml`<section class="notification-detail-summary"><p>${operationNotificationLabel(event)}</p>${notificationTime(event.createdAt)}</section>${notificationFields([[i18nT('Pazaryeri'),event.payoutChannel],[i18nT(event.operation==='approved'?'Hesaba geçiş tarihi':'Planlanan ödeme tarihi'),event.payoutDate?upcomingPaymentDate(event.payoutDate):'']])}<div class="operation-form-actions"><button type="button" class="btn" data-notification-payments>Hakedişlerim’i aç</button></div>`;
  if(marketplaceImportTitle(event))return marketplaceImportReportView(event);
@@ -142,6 +148,8 @@ export function operationNotificationTitle(event){
  if(isMarketplaceChangeNotice(event))return i18nT('Pazaryeri ürün bilgileri değişti');
  if(event.purchaseImportId||event.events?.includes('purchase_price_import_completed'))return i18nT('Alış fiyatı aktarımı');
  if(paymentOutcome(event))return i18nT(event.operation==='approved'?'Hakediş onaylandı':'Hakediş onayı bekleniyor');
+ if(event.events?.includes('store_setup_started'))return i18nT('Mağaza aktarımı başladı');
+ if(event.events?.includes('store_setup_issue'))return i18nT('Mağaza aktarımında sorun oluştu');
  if(event.events?.includes('store_setup_completed'))return i18nT('Mağaza kurulumu tamamlandı');
  return marketplaceImportTitle(event)||inventoryNotificationTitle(event)||(isUpcomingPayoutNotice(event)?i18nT('Hakediş tutarı değişti'):event.events?.includes('payment_updated')?i18nT('Hakediş bildirimi'):event.reconciliation?i18nT('Sipariş mutabakatı'):i18nT('Sipariş işlemi'));
 }

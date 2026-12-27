@@ -8,7 +8,7 @@ final class DirectMarketplaceStore
     private IntegrationVault $legacy;
     private DeliveryCipher $cipher;
 
-    public function __construct(private Database $db,?string $keyPath=null)
+    public function __construct(private Database $db,?string $keyPath=null,private ?\Closure $beforeSave=null)
     {
         $keyPath??=dirname(__DIR__).'/storage/backup.key';
         $this->legacy=new IntegrationVault($db,$keyPath);
@@ -47,6 +47,7 @@ final class DirectMarketplaceStore
         return TransactionRetry::run($this->db,function()use($company,$provider,$expected,$fields,$actor,$auditAction,$adding,$policy,$key,$afterSave){
             if(!$this->db->one('SELECT id FROM companies WHERE id=?'.$this->db->lock(),[$company]))Http::fail(404,'Mağaza bulunamadı.');
             $previous=$this->read($company,$provider);
+            if($this->beforeSave)($this->beforeSave)($company,$provider);
             $selected=$previous!==null&&empty($previous['fields']['removed']);
             if(($previous['version']??0)!==$expected||($adding!==null&&$adding===$selected)||($policy!==null&&!$selected)){
                 Http::fail(409,'Mağaza bağlantısı başka bir oturumda değişti. Listeye dönüp güncel kartı yeniden açın.');

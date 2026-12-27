@@ -130,7 +130,9 @@ final class CustomerNotificationPolicy
         $parts=[];if($admin){$enabledImports=$this->enabled('imports')?$imports:'1=0';$parts[]="(($enabledImports OR $payoutReview OR $matched) AND $payload LIKE '%\"audience\":\"admin\"%')";}
         $setup=NotificationCategory::setupCondition($type,$payload);
         $setupAudience=$admin?'admin':'client';
-        $parts[]="($setup AND $payload LIKE '%\"audience\":\"$setupAudience\"%')";
+        $legacySetup="($payload NOT LIKE '%\"recipientId\"%' AND $payload LIKE '%\"events\":[\"store!_setup!_completed\"]%' ESCAPE '!')";
+        $setupRecipient=$admin?"JSON_EXTRACT($payload,'$.recipientId')=".(int)$this->user['id']:'1=0';
+        $parts[]="($setup AND $payload LIKE '%\"audience\":\"$setupAudience\"%' AND ($legacySetup OR $setupRecipient))";
         if(!$admin){
             if($this->enabled('support'))$parts[]="$type='resolved'";
             if($this->enabled('payments'))$parts[]="($type='operation' AND $clientAudience AND $payload LIKE '%\"payment_updated\"%')";
@@ -184,7 +186,7 @@ final class CustomerNotificationPolicy
                 &&($detail['marketplaceChange']['companyId']??null)===$this->company
                 &&MarketplaceVisibility::visible((string)($event['provider']??''))
                 &&$this->allowsActivity('stock',[MarketplaceChangeNotice::EVENT],isset($event['id'])?(int)$event['id']:null);
-        if(StoreSetupRun::isNotice($detail))return ($event['event_type']??'')==='operation'&&($detail['audience']??'')===($this->user['role']??'');
+        if(StoreSetupRun::isNotice($detail))return ($event['event_type']??'')==='operation'&&StoreSetupRun::permits($detail,$this->user,$this->company);
         if(IntegrationImportPresentation::isEvent($detail))return $this->enabled('imports')&&($this->user['role']??'')==='admin'&&($event['event_type']??'')==='operation'&&($detail['audience']??'')==='admin';
         if(in_array(InventoryOrderCatalogueMatch::EVENT,$detail['events']??[],true))
             return ($this->user['role']??'')==='admin'&&($event['event_type']??'')==='operation'&&($detail['audience']??'')==='admin';

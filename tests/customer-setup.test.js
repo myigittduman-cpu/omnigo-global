@@ -4,7 +4,7 @@ import {setupProviders,supportTemplate} from '../public/customer-api-help.js';
 import {setupView,connectionForm,reviewView} from '../public/customer-setup-view.js';
 import {marketplaceSettingsView} from '../public/customer-marketplaces.js';
 import {mutationPrompt} from '../public/action-confirmation.js';
-import {createTransferPlan} from '../public/customer-transfer-plan.js';
+import {createTransferPlan,setupMarkets,transferReady} from '../public/customer-transfer-plan.js';
 import {setupOperationFields,setupOperationSelection} from '../public/customer-setup-operations.js';
 test('Kurulum ve destek metinleri yalnız gerekli alanları içerir, şifreleri dışarı çıkarmaz',()=>{
  assert.equal(setupProviders.length,7);
@@ -13,7 +13,7 @@ test('Kurulum ve destek metinleri yalnız gerekli alanları içerir, şifreleri 
 test('Kurulum adımları geniş ayrı bölümler, erteleme ve gerçek durum özeti sunar',()=>{
  const html=setupView({name:'<Firma>'},{profile:{},users:[]},[{name:'Trendyol',provider:'trendyol',selected:false}]);
  assert.equal((html.match(/data-step="/g)||[]).length,6);assert.match(html,/Daha sonra ekle/);assert.doesNotMatch(html,/<Firma>/);
- assert.match(html,/data-setup-start>Canlı Aktarımı Başlat/);
+ assert.match(html,/data-setup-start>Kaydet ve Aktarımı Başlat/);
  const report=reviewView([{name:'n11',selected:true,configured:false}],{items:[]},[]);assert.match(report,/API bilgileri daha sonra eklenecek/);assert.doesNotMatch(report,/bağlantı hazır/i);
 });
 
@@ -85,4 +85,54 @@ test('Setup separates catalog reads, writes and verified payment coverage',()=>{
  assert.doesNotMatch(view(),/Tahmini ödeme takvimi okundu/);
  market.selected=false;
  assert.doesNotMatch(view(),/Ürün ve stok okuması/);
+});
+
+test('Son kontrol seçilen tüm bağlantıların güncel hazırlığını zorunlu tutar',()=>{
+ const markets=setupMarkets({items:[{provider:'n11',selected:true,configured:true,storeName:'Mağaza'}],directConnections:[
+  {name:'Amazon Türkiye',provider:'amazontr',selected:true,version:4,storeName:'Örnek'},
+  {provider:'mediamarkt',selected:false},
+ ]});
+ const plan=createTransferPlan({companyId:9}),configuration={version:1};
+ assert.equal(markets[1].direct,true);
+ assert.equal(transferReady(markets,plan,configuration),false);
+ const html=reviewView(markets,null,[],{plan,configuration,setupRun:{state:'complete'}});
+ assert.match(html,/Amazon Türkiye<\/strong> · API bilgilerini hazırlayın/);
+ assert.doesNotMatch(html,/Mağaza kurulumu tamamlandı/);
+ plan.prepare('amazontr',{marketVersion:4});
+ assert.equal(transferReady(markets,plan,configuration),true);
+ assert.equal(transferReady(markets,plan,null),false);
+ markets[1].version++;
+ assert.equal(transferReady(markets,plan,configuration),false);
+ markets[1].configured=true;
+ plan.reconcile(markets);
+ assert.equal(plan.count,0);
+ markets[0].storeName=' ';
+ assert.equal(transferReady(markets,plan,configuration),false);
+});
+test('Doğrudan bağlantılarda Amazon satıcı kimliği zorunlu, Çiçeksepeti yalnız canlıdır',()=>{
+ const form=(key,field)=>connectionForm({key,name:key,fields:[field]},{direct:true},{sellerId:'PRIVATE'},{name:'Örnek'},{deferred:true});
+ const amazon=form('amazontr',['sellerId','Satıcı','optional',32]);
+ assert.match(amazon,/name="sellerId" value="" type="text" required/);
+ assert.doesNotMatch(amazon,/PRIVATE/);
+ const flower=form('ciceksepeti',['environment','Ortam','select',0]);
+ assert.match(flower,/<select name="environment" required><option value="production">Canlı<\/option><\/select>/);
+});
+test('Yinelenen başlangıç engellenir, yalnız başarısız bağlantının hazırlığı korunur',async()=>{
+ const sent=[];
+ const plan=createTransferPlan({companyId:2,start:async({connections})=>{
+  sent.push(Object.keys(connections));
+  return {companyId:2,markets:{n11:{state:'scheduled'},amazontr:{state:'error'}}};
+ }});
+ for(const key of ['n11','amazontr'])plan.prepare(key,{marketVersion:1});
+ const first=plan.send(1);
+ await assert.rejects(plan.send(1),/zaten gönderildi/);
+ await first;
+ await plan.send(1);
+ assert.deepEqual(sent,[['n11','amazontr'],['amazontr']]);
+ plan.reconcile([]);
+ assert.equal(plan.count,0);
+ const other=createTransferPlan({companyId:2,start:async()=>({companyId:9,markets:{n11:{state:'scheduled'}}})});
+ other.prepare('n11',{marketVersion:1});
+ await assert.rejects(other.send(1),/müşterisi doğrulanamadı/);
+ assert.equal(other.count,1);
 });

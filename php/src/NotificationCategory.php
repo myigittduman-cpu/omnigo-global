@@ -64,8 +64,7 @@ final class NotificationCategory
     public static function setupCondition(string $type,string $payload):string
     {
         self::column($type);self::column($payload);
-        $event=str_replace('_','!_',StoreSetupRun::EVENT);
-        return "($type='operation' AND $payload LIKE '%\"$event\"%' ESCAPE '!')";
+        return "($type='operation' AND ".self::eventCondition($payload,StoreSetupRun::EVENTS).')';
     }
     public static function groupExpression(string $type,string $payload,bool $client=false):string
     {

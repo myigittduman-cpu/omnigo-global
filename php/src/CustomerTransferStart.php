@@ -15,17 +15,30 @@ final class CustomerTransferStart
         $credentials=$input['connections']??null;
         if($credentials instanceof \stdClass)$credentials=(array)$credentials;
         if(!is_int($profileVersion)||$profileVersion<0||!is_array($credentials)
-            ||array_diff_key($credentials,CustomerMarketplaces::PROVIDERS)){
+            ||array_diff_key($credentials,CustomerMarketplaces::PROVIDERS+DirectMarketplaceTransfers::LABELS)){
             Http::fail(400,'Aktarım için müşteri ayarlarını ve API bilgilerini kontrol edin.');
         }
         $this->assertProfile($company,$profileVersion);
         $markets=array_column((new CustomerMarketplaces($this->db))->listing($company),null,'provider');
+        $store=new DirectMarketplaceStore($this->db,$this->keyPath,fn(int $scope)=>$this->assertProfile($scope,$profileVersion));
+        $direct=new DirectMarketplaceConnections($this->db,$store);
+        $extra=array_column($direct->listing($company),null,'provider');
         foreach($credentials as $provider=>$entry){
             if($entry instanceof \stdClass)$credentials[$provider]=$entry=(array)$entry;
             if(!is_array($entry)||!is_int($entry['marketVersion']??null)||!is_int($entry['version']??null)){
                 Http::fail(400,'API formunu kontrol edin.');
             }
-            $this->assertMarket($markets[$provider],$entry['marketVersion']);
+            $market=$markets[$provider]??$extra[$provider]??null;
+            if(!$market||($initialOnly&&$market['configured'])||($market['hidden']&&isset($extra[$provider]))){
+                Http::fail(409,'Bağlantıyı Pazaryeri ayarlarından kontrol edin.');
+            }
+            $this->assertMarket($market,$entry['marketVersion']);
+            if(isset($extra[$provider])){
+                if($market['version']!==$entry['version'])Http::fail(409,'Bağlantı bilgileri değişti. Kartı yenileyin.');
+                DirectMarketplaceConnections::validate($provider,$entry);
+                if($provider==='amazontr'&&empty($entry['sellerId']))Http::fail(400,'Amazon Satıcı Kimliği gereklidir.');
+                if($provider==='ciceksepeti'&&($entry['environment']??null)!=='production')Http::fail(400,'Çiçeksepeti için canlı API ortamını seçin.');
+            }
         }
 
         $results=[];
@@ -53,8 +66,52 @@ final class CustomerTransferStart
                 $inventory='error';$inventoryError='Stok aktarımı sıraya alınamadı. Son kontrolü yenileyin.';
             }
         }
-        $setupRun=StoreSetupRun::begin($this->db,$company,$profileVersion,$results,$startedAt,$this->keyPath);
+        foreach($extra as $provider=>$market){
+            if(!$market['selected']||$market['hidden'])continue;
+            try{
+                $this->assertProfile($company,$profileVersion);
+                $entry=$credentials[$provider]??null;
+                if(!$entry&&!$market['configured']){
+                    $results[$provider]=['state'=>'waiting','message'=>'API bilgileri bekleniyor.'];continue;
+                }
+                $transfer=new DirectMarketplaceTransfers($this->db,$store);
+                $saved=$entry?$direct->saveAndSchedule($company,$provider,$entry,$actor)
+                    :$this->ensureDirect($company,$market,$actor,$transfer);
+                $state=$saved['transfer']['orders']['state']??'idle';
+                $results[$provider]=['state'=>match($state){
+                    'pending','running'=>$entry?'scheduled':'active','idle'=>'waiting',default=>'error',
+                },'message'=>$saved['message'],'version'=>$saved['version']??$market['version']];
+            }catch(HttpError $error){
+                $results[$provider]=['state'=>'error','message'=>$error->getMessage()];
+            }catch(\Throwable $error){
+                error_log('Omnigo direct setup '.$provider.': '.get_class($error));
+                $results[$provider]=['state'=>'error','message'=>'Bağlantı kontrolü başlatılamadı. Pazaryeri ayarlarını kontrol edin.'];
+            }
+        }
+        if($results&&!array_intersect_key($results,CustomerMarketplaces::PROVIDERS)){
+            $profile=CustomerSetupSelection::profile($this->db,$company);
+            $catalog=array_filter(array_keys($results),DirectMarketplaceTransfers::readsCatalog(...));
+            if(!$catalog||!in_array('inventory',$profile['setupOptions']['live']??[],true))$inventory='disabled';
+            elseif(($profile['workspacePolicy']['inventory']['mode']??null)==='store')$inventory='manual';
+            elseif(!array_diff(array_column($results,'state'),['scheduled','active']))$inventory='scheduled';
+        }
+        $setupRun=StoreSetupRun::begin($this->db,$company,$profileVersion,$results,$startedAt,$this->keyPath,(int)$actor['id'],$inventoryError!=='');
         return ['companyId'=>$company,'markets'=>(object)$results,'inventory'=>$inventory,'inventoryError'=>$inventoryError,'setupRun'=>$setupRun];
+    }
+
+    private function ensureDirect(int $company,array $market,array $actor,DirectMarketplaceTransfers $transfer):array
+    {
+        $provider=$market['provider'];
+        $stages=$transfer->status($company,$provider);
+        foreach($stages as $stage){
+            if(in_array($stage['state'],['blocked','failed'],true))Http::fail(409,'Bağlantı kontrolünden son hatayı inceleyin.');
+        }
+        foreach(DirectMarketplaceTransfers::allJobs($provider) as $type=>$job){
+            if($stages[$type]['state']==='idle'&&CustomerSetupSelection::jobEnabled($this->db,$company,$job)){
+                return $transfer->start($company,$provider,$market['version'],$actor);
+            }
+        }
+        return ['message'=>'Mevcut aktarım görevleri korunuyor.','transfer'=>$stages];
     }
 
     private function assertMarket(array $market,int $version): void

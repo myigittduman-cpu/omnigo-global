@@ -3,6 +3,7 @@ import {customerCan} from './customer-access.js';
 import {customerOrderView} from './customer-order-notifications.js';
 import {sameWorkspace} from './workspace-context.js';
 export const isMarketplaceChangeNotice=item=>Array.isArray(item?.events)&&item.events.includes('marketplace_product_changed');
+export const isSetupNotice=item=>Array.isArray(item?.events)&&item.events.some(event=>['store_setup_started','store_setup_issue','store_setup_completed'].includes(event));
 
 // Use the authorized detail response, never a product key supplied by a launch URL.
 export function marketplaceChangeDestination(detail,state,token){
@@ -46,7 +47,7 @@ export function notificationView(detail={},role,defaultView='orders'){
  if(requested==='overview'&&detail.type!=='operation')return null;
  if(requested)return allowed.has(requested)?requested:null;
  const events=Array.isArray(detail.events)?detail.events:[];
- const inferred=events.includes('store_setup_completed')?'overview':events.some(event=>['payment_updated','upcoming_payout_amount_changed'].includes(event))?'payments':events.some(event=>['inventory_low','inventory_restocked','inventory_restock_delayed','inventory_adjusted','purchase_price_updated','marketplace_import_started','marketplace_import_completed','marketplace_import_failed'].includes(event))?'inventory':events.includes('return_updated')?'returns':
+ const inferred=isSetupNotice(detail)?'overview':events.some(event=>['payment_updated','upcoming_payout_amount_changed'].includes(event))?'payments':events.some(event=>['inventory_low','inventory_restocked','inventory_restock_delayed','inventory_adjusted','purchase_price_updated','marketplace_import_started','marketplace_import_completed','marketplace_import_failed'].includes(event))?'inventory':events.includes('return_updated')?'returns':
   ['support','user','resolved'].includes(detail.type)?'support':detail.type==='shipment'?'shipments':detail.type==='integration'?'connections':detail.type?'orders':defaultView;
  return inferred===defaultView||allowed.has(inferred)?inferred:null;
 }
