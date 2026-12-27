@@ -56,6 +56,25 @@ final class DirectMarketplaceFinance
     public static function report(Database $db,int $company,array $allowed,string $channel,string $from,string $to):array
     {
         $result=[];
+        $flower=DirectMarketplaceTransfers::LABELS['ciceksepeti'];
+        if(in_array($flower,$allowed,true)&&in_array($channel,['all',$flower],true)){
+            $state=self::snapshot($db,$company,'ciceksepeti','orders');
+            if(!isset($state['through'])&&(strtotime($state['lastCompletedAt']??'')?:0)>=time()-7200){
+                $start=(new \DateTimeImmutable($from,new \DateTimeZone('Europe/Istanbul')))->modify('-1 day')->format('Y-m-d');
+                $date=$db->mysql()?"JSON_UNQUOTE(JSON_EXTRACT(payload,'$.createdAt'))":"JSON_EXTRACT(payload,'$.createdAt')";
+                $orders=$db->run("SELECT payload FROM recent_orders WHERE company_id=? AND provider='ciceksepeti' AND SUBSTR($date,1,10) BETWEEN ? AND ?",[$company,$start,$to]);
+                $days=[];
+                foreach($orders as $row){
+                    $order=json_decode($row['payload'],true,64,JSON_THROW_ON_ERROR);
+                    $estimate=self::flowerEstimate($order,$state['connectionVersion']);
+                    if($estimate===null)continue;
+                    $day=FinanceMapper::date($order['createdAt']);
+                    if($day>=$from&&$day<=$to)$days[$day]=($days[$day]??0)+$estimate;
+                }
+                ksort($days);
+                foreach($days as $day=>$sum)$result[]=['channel'=>$flower,'date'=>$day,'amountCents'=>$sum,'status'=>'Orana göre tahmini hakediş','estimateBasis'=>'allowanceRate'];
+            }
+        }
         foreach(['amazontr','mediamarkt','teknosa','shopify'] as $provider){
             $name=DirectMarketplaceTransfers::LABELS[$provider];
             if(!in_array($name,$allowed,true)||!in_array($channel,['all',$name],true))continue;
@@ -88,6 +107,20 @@ final class DirectMarketplaceFinance
             }
         }
         return $result;
+    }
+
+    public static function flowerEstimate(array $order,int $version):?int
+    {
+        if(($order['flowerVersion']??null)!==$version||!empty($order['stockReturns'])||($order['state']??null)!=='RECEIVED')return null;
+        $seen=[];$sum=0;
+        foreach($order['products']??[] as $line){
+            $id=$line['lineId'];
+            $amount=$order['flowerEstimates'][$id]??null;
+            if(isset($seen[$id])||($order['directLineStates'][$id]??null)!=='RECEIVED'||!is_int($amount)||$amount<=0||$amount>($line['flowerTotalCents']??0))return null;
+            $seen[$id]=true;
+            $sum+=$amount;
+        }
+        return $sum>0?$sum:null;
     }
 
     public static function upcoming(Database $db,int $company,array $channels,string $today):array

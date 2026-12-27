@@ -69,6 +69,7 @@ final class MarketplaceFinanceRead
                   AND (($column BETWEEN ? AND ?) OR ($column='' AND transaction_date BETWEEN ? AND ?))
                 GROUP BY $column,state ORDER BY $column",[$company,$provider,$verifiedFrom,$verifiedThrough,$from,$to,$from,$to]) as $row){
                 $items[]=['channel'=>$name,'date'=>$row['day'],'amountCents'=>(int)$row['cents'],
+                    ...($provider==='idefix'&&$row['state']==='earnings'&&(strtotime($published['lastSuccessAt']??'')?:0)>=time()-7200?['estimateBasis'=>'earningAmount']:[]),
                     'status'=>$provider==='idefix'?'Sipariş satırı kazancı':($row['state']==='sent'?'Pazaryeri ödeme bildirdi':'Pazaryeri ödeme bekliyor')];
             }
         }

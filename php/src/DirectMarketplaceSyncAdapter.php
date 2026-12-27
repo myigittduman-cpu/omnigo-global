@@ -350,7 +350,7 @@ final class DirectMarketplaceSyncAdapter implements ScheduledReadAdapter
             }elseif($this->type==='orders'){
                 $deliveryStore=$deliveries?new AmazonOrderDelivery($this->db,new DeliveryCipher(dirname(__DIR__).'/storage/backup.key')):null;
                 foreach($items as $order){
-                    $this->saveOrder($company,$order);
+                    $this->saveOrder($company,$order,$state['connectionVersion']);
                     if(isset($deliveries[$order['externalId']]))$deliveryStore->store($company,$order,$deliveries[$order['externalId']]);
                 }
                 foreach($deliveries as $source)if(isset($source['retryId']))$deliveryStore->recover($company,$source);
@@ -386,7 +386,7 @@ final class DirectMarketplaceSyncAdapter implements ScheduledReadAdapter
         });
     }
 
-    private function saveOrder(int $company,array $order): void
+    private function saveOrder(int $company,array $order,int $version): void
     {
         $row=$this->db->one('SELECT id,payload FROM recent_orders WHERE company_id=? AND provider=? AND external_id=?'.$this->db->lock(),[
             $company,$this->provider,$order['externalId'],
@@ -402,6 +402,10 @@ final class DirectMarketplaceSyncAdapter implements ScheduledReadAdapter
                 $order['grossCents']=$previous['grossCents'];
         }
         if($this->provider==='ciceksepeti'){
+            $estimates=($previous['flowerVersion']??null)===$version?($previous['flowerEstimates']??[]):[];
+            foreach($order['products'] as $line)unset($estimates[$line['lineId']]);
+            $order['flowerVersion']=$version;
+            $order['flowerEstimates']=array_replace($estimates,$order['flowerEstimates']??[]);
             $lines=array_column($previous['products']??[],null,'lineId');
             foreach($order['products'] as $line){
                 $id=$line['lineId'];

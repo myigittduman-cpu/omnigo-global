@@ -39,3 +39,17 @@ checkFlowers(DirectMarketplacePages::flowerTotal([])===null,'Empty order');
 checkFlowers(DirectMarketplacePages::flowerTotal([$lines[0],['lineId'=>'10','flowerTotalCents'=>200]])===200,'Updated line');
 checkFlowers(DirectMarketplacePages::flowerTotal([$lines[0],['lineId'=>'10']])===null,'Missing amount after update');
 echo "Flower order amounts OK\n";
+
+$flower=function(array $overrides=[])use($base){
+    $raw=$overrides+['orderItemId'=>20,'quantity'=>2,'itemPrice'=>10.25,'totalPrice'=>20.50,'allowanceRate'=>0.85]+$base;
+    return DirectMarketplacePages::orders('ciceksepeti',['supplierOrderListWithBranch'=>[$raw]],0)['items'][0]+['flowerVersion'=>3];
+};
+$estimate=static fn(array $order)=>\Omnigo\DirectMarketplaceFinance::flowerEstimate($order,3);
+checkFlowers($estimate($flower())===1743,'Apply the allowance once to the total and round to cents');
+foreach([['allowanceRate'=>1.5],['allowanceRate'=>null],['allowanceRate'=>0],['totalPrice'=>10],['branchDiscountPart'=>1],['orderItemStatusId'=>2],['orderProductStatus'=>'İade edildi'],['orderProductStatus'=>'İptal edildi']] as $change){
+    checkFlowers($estimate($flower($change))===null,'Reject an ineligible line');
+}
+checkFlowers($estimate(['stockReturns'=>[['line'=>20,'quantity'=>1]]]+$flower())===null,'Exclude returns');
+checkFlowers($estimate(['flowerVersion'=>4]+$flower())===null,'Isolate connection versions');
+checkFlowers($estimate(['products'=>array_merge($flower()['products'],$flower()['products'])]+$flower())===null,'Reject duplicate lines');
+checkFlowers(!isset($flower()['products'][0]['flowerEstimates']),'Do not expose estimates in order products');

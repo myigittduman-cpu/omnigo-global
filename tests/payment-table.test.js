@@ -40,3 +40,18 @@ test('Takvimde API hakedişinin düzenleme düğmesi yok',()=>{
  const html=paymentCalendar({from:'2026-10-01',to:'2026-10-31',summary:{},items:[{id:1,inCalendar:true,calendarDate:'2026-10-26',expectedDate:'2026-10-26',channel:'Pazarama',expectedCents:6438501,status:'pending',verification:'confirmed',integration:'pazarama'}]},'',true);
  assert.doesNotMatch(html,/API kaydı/);assert.doesNotMatch(html,/Hakedişler yalnızca elle girilir/);assert.ok(!html.includes('data-calendar-edit="1"'));
 });
+test('Order earnings remain separate from scheduled payments and follow the selected period',()=>{
+ const report={from:'2026-12-01',to:'2026-12-31',channel:'all',marketplaces:['idefix','Çiçeksepeti'],items:[],
+  summary:{estimatedCents:0,confirmedCents:0,sentCents:0,receivedCents:0},marketplaceFinancials:[
+   {channel:'idefix',estimateBasis:'earningAmount',amountCents:12500,date:'2026-12-10',status:'Sipariş satırı kazancı'},
+   {channel:'idefix',estimateBasis:'earningAmount',amountCents:3500,date:'2026-12-11',status:'Sipariş satırı kazancı'},
+   {channel:'Çiçeksepeti',estimateBasis:'allowanceRate',amountCents:8500,date:'2026-12-11',status:'Tahmin'},
+  ]};
+ const panel=options=>paymentCalendar({...report,...options}).split('data-order-estimates>')[1]?.split('</section>')[0];
+ assert.match(panel({}),/₺160,00/);
+ assert.match(panel({}),/₺85,00/);
+ assert.doesNotMatch(panel({channel:'idefix'}),/₺85,00/);
+ assert.equal(panel({channel:'n11'}),undefined);
+ assert.equal(panel({from:'2026-12-12'}),undefined);
+ assert.equal(report.summary.estimatedCents,0);
+});

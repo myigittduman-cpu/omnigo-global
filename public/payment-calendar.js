@@ -31,6 +31,24 @@ function marketplacePaidOrders(data){
  ${[...days].sort(([a],[b])=>b.localeCompare(a)).map(([day,cents])=>i18nHtml`<tr><th scope="row">${platform('Trendyol')}</th><td><time datetime="${esc(day)}">${esc(day.split('-').reverse().join('.'))}</time></td><td>${money(cents)}</td></tr>`).join('')}
  </tbody></table></div></section>`;
 }
+function orderEstimates(report){
+ const totals=new Map();
+ for(const row of report.marketplaceFinancials??[]){
+  if(!['all',row.channel].includes(report.channel)||row.date<report.from||row.date>report.to)continue;
+  if(!Number.isSafeInteger(row.amountCents)||row.amountCents<0)continue;
+  if(!(row.channel==='idefix'&&row.estimateBasis==='earningAmount')&&
+     !(row.channel==='Çiçeksepeti'&&row.estimateBasis==='allowanceRate'))continue;
+  totals.set(row.channel,(totals.get(row.channel)??0)+row.amountCents);
+ }
+ if(!totals.size)return '';
+ const date=value=>esc(value.split('-').reverse().join('.'));
+ return i18nHtml`<section class="report-panel" data-order-estimates>
+ <div class="report-section-title"><h2>Sipariş bazlı hakediş tahmini</h2></div>
+ <p class="report-note">${date(report.from)} – ${date(report.to)} arasında verilen siparişler. Ödenmiş tutarlar da bulunabilir. Bu tutarlar ödeme takvimine ve bekleyen bakiyeye eklenmez.</p>
+ <div class="table-wrap"><table><thead><tr><th>Pazaryeri</th><th>Hesaplama</th><th>Tutar</th></tr></thead><tbody>
+ ${[...totals].map(([name,value])=>i18nHtml`<tr><th scope="row">${platform(name)}</th><td>${name==='idefix'?'API’nin bildirdiği sipariş kazancı':'Oranı bilinen, teslim edilmiş indirimsiz ürünler. Ek kesintiler hariç.'}</td><td>${money(value)}</td></tr>`)}
+ </tbody></table></div></section>`;
+}
 function marketplaceFinancials(rows){
  if(!rows?.length)return '';
  return i18nHtml`<section class="report-panel"><div class="report-section-title"><h2>Pazaryeri finans kayıtları</h2></div>
@@ -54,6 +72,7 @@ export function paymentCalendar(report,selected='',admin=false,company=null,upco
  ${paymentSummaryCards(report.summary,forecast)}
  ${confirmationNotice(report)}
  ${marketplacePaidOrders(report.marketplacePaidOrders)}
+ ${orderEstimates(report)}
  ${marketplaceFinancials(report.marketplaceFinancials)}
  <section class="report-panel payment-calendar-panel">
   <div class="report-section-title"><h2>Hakediş takvimi</h2><div class="payment-calendar-actions">${paymentMarketplaceFilter(report)}${admin?i18nHtml('<button class="btn" type="button" data-calendar-payment-selection>Takvim kayıtlarını yönet</button>'):''}</div></div>

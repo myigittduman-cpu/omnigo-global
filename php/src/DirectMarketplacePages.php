@@ -221,7 +221,16 @@ final class DirectMarketplacePages
         // GetOrders returns a line total, including all units. The order may span pages.
         $amount=self::money($row['totalPrice']??null,'TRY');
         if($amount!==null)$item['flowerTotalCents']=$amount;
-        return self::order($row['orderId']??null,$date->format(DATE_ATOM),$state,[$item],null)+['directLineStates'=>[$item['lineId']=>$state]];
+        $order=self::order($row['orderId']??null,$date->format(DATE_ATOM),$state,[$item],null)+['directLineStates'=>[$item['lineId']=>$state]];
+        // Optional allowance metadata must never block the order import or reach product details.
+        $rate=$row['allowanceRate']??null;
+        if($state==='RECEIVED'&&$amount>0&&is_numeric($rate)&&(float)$rate>0&&(float)$rate<=1
+            &&is_numeric($row['itemPrice']??null)&&$row['itemPrice']>0&&$row['itemPrice']<=1000000000
+            &&(int)round((float)$row['itemPrice']*100)*$item['quantity']===$amount
+            &&empty($row['cancellationResult'])&&empty($row['branchDiscountPart'])&&empty($row['csDiscountPart'])){
+            $order['flowerEstimates']=[$item['lineId']=>(int)round($amount*(float)$rate)];
+        }
+        return $order;
     }
 
     /** Match the adapter's last observation per order item. Never report partial totals. */
