@@ -14,7 +14,7 @@
  <h2 id="ogb-ai-title">Mağazanızla ilgili soruları Omnigo AI’a sorun</h2>
  <p>“Bugün hangi pazaryerinde ne kadar satış yaptık?” diye sorun. Omnigo AI, erişebildiğiniz satış kayıtlarını inceleyip sonuçları pazaryerine göre özetler. “Peki geçen hafta?” diye devam ederek dönemi değiştirebilirsiniz.</p>
  <p>Hazır sorulardan birini seçebilir veya kendi sorunuzu yazabilirsiniz. Omnigo AI yalnızca inceleme yapar. Stoklarınız ve fiyatlarınız değişmez.</p>
- <a href="https://portal.omnigoglobal.com/demo/">Örnek mağazada Omnigo AI’ı deneyin <span aria-hidden="true">↗</span></a></div>
+ <a href="https://portal.omnigoglobal.com/demo/">Örnek mağazada Omnigo AI’ı deneyin <span aria-hidden="true">↗</span></a>
  <div class="ogb-ai-samples">
   <h3>Örnek mağazaya sorun</h3>
   <p>Bir soru seçerek örnek yanıtı görün.</p>
@@ -23,6 +23,12 @@
   <details name="ogb-ai"><summary>Son 30 günde n11 ciromuz ne kadar?</summary><p>Son 30 günde n11 üzerinden toplam 1.676.800,00 TL ciro elde ettiniz.</p></details>
   <small>Yanıtlar demo verileriyle hazırlanmıştır. Hesabınızda göreceğiniz bilgiler erişim yetkinize bağlıdır.</small>
  </div>
+ </div>
+ <?php $aiScreen = esc_url(plugins_url('assets/og-demo-ai-1227.webp', ROOT . '/omnigo-blog.php')); ?>
+ <figure class="ogb-portal-screen ogb-ai-screen">
+  <a href="<?php echo $aiScreen; ?>"><img src="<?php echo $aiScreen; ?>" width="1324" height="1774" loading="lazy" alt="Omnigo AI günlük satış özeti ve dört pazaryerinin karşılaştırma grafiği"></a>
+  <figcaption><strong>Omnigo AI</strong> · Günlük satış karşılaştırması. Görseldeki soru ve yanıt örnek mağaza verileriyle hazırlanmıştır.</figcaption>
+ </figure>
 </section>
 <?php if (is_file(ROOT . '/templates/marketplace-flow.php')) echo require ROOT . '/templates/marketplace-flow.php'; ?>
 <section class="ogb-wide ogb-features ogb-portal-features" aria-labelledby="ogb-features-title">

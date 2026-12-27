@@ -24,7 +24,10 @@
 .ogb-ai-tour h2{font-size:clamp(28px,3vw,42px);line-height:1.15;margin:16px 0;text-wrap:balance}
 .ogb-ai-tour p{line-height:1.65;color:#42536a;margin:0 0 16px}
 .ogb-ai-tour a{font-weight:650;color:#173454;text-underline-offset:4px;text-decoration:underline}
-.ogb-ai-samples{background:linear-gradient(135deg,#1d3047,#0e1b2a);color:white;border:1px solid #c7aa72;border-radius:16px;padding:clamp(18px,2.5vw,36px)}
+.ogb-ai-screen{width:min(100%,512px);justify-self:center;box-shadow:0 14px 36px #14283d20}
+.ogb-ai-screen a{display:block;cursor:zoom-in}
+.ogb-ai-screen a:focus-visible{outline:3px solid #ebcd92;outline-offset:-4px}
+.ogb-ai-samples{margin-top:24px;background:linear-gradient(135deg,#1d3047,#0e1b2a);color:white;border:1px solid #c7aa72;border-radius:16px;padding:clamp(18px,2.5vw,36px)}
 .ogb-ai-samples h3{color:#f4d89e;font-size:22px;margin:0 0 6px}
 .ogb-ai-samples p,.ogb-ai-samples small{color:#ced9e8}
 .ogb-ai-samples small{display:block;line-height:1.6;margin-top:14px;font-size:13px}

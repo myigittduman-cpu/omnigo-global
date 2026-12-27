@@ -30,6 +30,9 @@ if (!$template || preg_match('/Yönetici Portalı|Bağlantı kontrolü|Kârlıl�
 if (substr_count($template, '<details name="ogb-ai"') !== 3 || !str_contains($template, 'Omnigo AI’ı deneyin')) {
     throw new RuntimeException('Omnigo AI örnekleri eksik.');
 }
+if (!str_contains($template, 'assets/og-demo-ai-1227.webp') || array_slice(getimagesize(Omnigo\Blog\ROOT . '/assets/og-demo-ai-1227.webp') ?: [], 0, 3) !== [1324, 1774, IMAGETYPE_WEBP]) {
+    throw new RuntimeException('Omnigo AI ekranı eksik veya geçersiz.');
+}
 foreach (['summary','analytics','calendar','overview','stock','shipping','support'] as $image) {
     $info = getimagesize(Omnigo\Blog\ROOT . "/assets/og-demo-{$image}-1227.webp");
     if (!$info || $info[0] < 1400 || $info[2] !== IMAGETYPE_WEBP) throw new RuntimeException($image);
