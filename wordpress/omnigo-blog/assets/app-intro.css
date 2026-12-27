@@ -1,0 +1,9 @@
+.og-site .og-app-intro{background:#101e2f;color:#f2f5fa;border-block:1px solid #c7aa723d}
+.og-site .og-app-inner{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,6fr);gap:clamp(28px,4vw,70px);align-items:center;padding-block:clamp(40px,5vw,76px)}
+.og-site .og-app-intro h2{color:#fff;margin:14px 0 18px;line-height:1.14;font-size:clamp(30px,3vw,44px);text-wrap:balance}
+.og-site .og-app-intro p{color:#d5dfed;line-height:1.75;margin:0 0 22px}
+.og-site .og-app-intro :is(.og-eyebrow,.og-textlink){color:#f2d89c}
+.og-site .og-app-intro figure{margin:0;background:#19283b;border:1px solid #c7aa725e;border-radius:14px;overflow:hidden;box-shadow:0 16px 40px #0003}
+.og-site .og-app-intro img{display:block;width:100%;height:auto}
+.og-site .og-app-intro figcaption{color:#c8d4e5;border-top:1px solid #c7aa7238;padding:12px 16px;font-size:14px}
+@media(max-width:900px){.og-site .og-app-inner{grid-template-columns:1fr}}

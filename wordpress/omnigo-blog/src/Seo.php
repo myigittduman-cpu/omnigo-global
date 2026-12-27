@@ -32,7 +32,7 @@ final class Seo
     {
         if (is_404()) return 'Sayfa Bulunamadı | Omnigo Global';
         if ($page = self::pageDetails()) return $page['title'];
-        if (PortalPage::active()) return 'Müşteri Portalı | Omnigo Global';
+        if (PortalPage::active()) return 'OG İş Ortağım nedir? | Omnigo Global';
         if (!Frontend::active()) return $title;
         if (is_singular()) return PostMetadata::get(get_queried_object_id(), 'seo_title') ?: get_the_title() . ' | Omnigo Blog';
         $page = max(1, (int) get_query_var('paged'));
@@ -46,7 +46,7 @@ final class Seo
             return $page + ['image' => Images::url('omnigo-analiz-masasi', 1440), 'socialTitle' => $page['title'], 'socialDescription' => $page['description']];
         }
         if (PortalPage::active()) {
-            $description = 'OG İş Ortağım ile sipariş, stok ve hakedişlerinizi takip edin. Rakip fiyatlarını ve kârlılığı karşılaştırın, Omnigo AI’ı örnek verilerle deneyin.';
+            $description = 'OG İş Ortağım ile mağazanızın satışlarını, stoklarını, sevkiyat evraklarını ve hakediş takvimini takip edin. Örnek mağazayı üyelik olmadan inceleyin.';
             return ['title' => self::title(''), 'description' => $description, 'url' => home_url('/musteri-portali/'), 'image' => Images::url('omnigo-analiz-masasi', 1440), 'socialTitle' => self::title(''), 'socialDescription' => $description];
         }
         $id = is_singular() ? get_queried_object_id() : 0;
