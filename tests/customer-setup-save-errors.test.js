@@ -91,3 +91,13 @@ test('Mağaza adı formundaki hata da kaydetme korumasına taşınır ve düzenl
  assert.equal(f.store.elements.storeName.value,'Güncellenen mağaza');assert.equal(f.store.button.disabled,false);assert.equal(f.changes(),0);
  const writes=f.calls.filter(call=>call[1]==='POST');assert.equal(writes.length,1);assert.equal(writes[0][0],'/management/marketplaces/trendyol?company=1');
 });
+
+test('Credentials are not submitted under an unsaved store name',async()=>{
+ const f=await fixture();
+ f.enterValues();
+ f.store.elements.storeName.value='Yeni mağaza';
+ assert.equal(await f.credentials.onsubmit({preventDefault(){}}),false);
+ assert.match(f.credentials.error.textContent,/Önce mağaza adını kaydedin/);
+ assert.equal(f.calls.filter(call=>call[1]==='POST').length,0);
+ assert.equal(f.credentials.resetCount,0);
+});

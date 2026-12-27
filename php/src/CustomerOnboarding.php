@@ -46,6 +46,17 @@ final class CustomerOnboarding
             }
         }
         $selection=$setupOptions===null?null:CustomerSetupSelection::validate($setupOptions);
+        $fulfillment=$operations['servicePreferences']['fulfillment']??null;
+        if($fulfillment!==null){
+            if(!$selection||!in_array('orders',$selection['live'],true)||!in_array('shipments',$selection['live'],true))
+                Http::fail(400,'Siparişler ve sevkiyat ekranları gereklidir.');
+            if($fulfillment==='carrier'&&(array_intersect($selection['live'],['deliveries','cityProducts'])||in_array('shipmentEntry',$selection['manual'],true)))
+                Http::fail(400,'Kargo modelinde araçla teslimat seçeneklerini kapatın.');
+            if($fulfillment==='own'&&!in_array('deliveries',$selection['live'],true))
+                Http::fail(400,'Kendi araçlarıyla sevkiyat için Teslimatlar ekranı gereklidir.');
+            if($fulfillment==='carrier')$policy['pages']['deliveries']=$policy['pages']['cityProducts']='removed';
+            $policy['useStoreDefaultsForNewAccounts']=true;
+        }
         if($selection!==null)$modules=CustomerSetupSelection::operationalModules($selection);
         else foreach($modules as $page=>&$enabled)$enabled=CustomerSectionAudience::enabled($policy['pages'][$page]);
         unset($enabled);

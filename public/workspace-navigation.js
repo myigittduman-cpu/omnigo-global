@@ -82,7 +82,7 @@ export function workspaceNavigation(names,state,hasCompany=false,home=false,{liv
   const pageIcon=id==='shopify'?'store':customerOverviewMenu[id]?.icon||financeReportPages[id]?.icon||(['cityProducts','stockCards'].includes(id)?'inventory':id);
   const disabled=admin&&!adminWorkspaceMenuAvailable(state,id);
   const active=state.view===id&&!disabled;
-  const label=mirror&&id==='shipments'?i18nT('Kargo Fişleri'):isFixedLogisticsMenuLabel(id)?workspaceMenuLabelText(state,id):i18nT(workspaceMenuDefaultLabel(id));
+  const label=mirror&&id==='shipments'&&state.data?.company?.fulfillment!=='own'?i18nT('Kargo Fişleri'):isFixedLogisticsMenuLabel(id)?workspaceMenuLabelText(state,id):i18nT(workspaceMenuDefaultLabel(id));
   const count=id==='returns'&&!disabled&&!liveBadges?pendingCount(state.data?.marketplaceRequestsPending):0;
   const questions=id==='inbox'&&!disabled&&!liveBadges?pendingCount(state.data?.marketplaceQuestionsPending):0;
   const badge=id==='inbox'

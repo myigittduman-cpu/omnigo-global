@@ -28,7 +28,8 @@ export const workspaceMenuDefaultLabel=(key,fallback='')=>isFixedLogisticsMenuLa
 const cargoReceiptStores=new Set(['fiesta ankastre','terzioğlu shop']);
 function fixedLogisticsCaption(key,company){
  const name=String(company?.name??'').trim().toLocaleLowerCase('tr-TR').replaceAll('ı','i');
- return t(key==='shipments'&&cargoReceiptStores.has(name)?'Kargo Fişleri':defaultItems[key]);
+ const carrier=company?.fulfillment==='carrier'||(company?.fulfillment!=='own'&&cargoReceiptStores.has(name));
+ return t(key==='shipments'&&carrier?'Kargo Fişleri':defaultItems[key]);
 }
 const captionFor=(key,defaultLabel,labels,company)=>isFixedLogisticsMenuLabel(key)?fixedLogisticsCaption(key,company):labels?.[key]??defaultLabel;
 const hasCustomCaption=(key,labels)=>!isFixedLogisticsMenuLabel(key)&&Boolean(labels&&Object.hasOwn(labels,key));

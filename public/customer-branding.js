@@ -8,6 +8,7 @@ export function applyCustomerBranding(state,root,value){
  applyWorkspaceMenuLabels(state,root,value);
  const company=state.companies.find(item=>Number(item.id)===Number(value.id));if(!company)return false;
  const next={name:value.name,hasLogo:Boolean(value.hasLogo),brandingVersion:Number(value.brandingVersion)||0};
+ if(['own','carrier'].includes(value.fulfillment))next.fulfillment=value.fulfillment;
  if(Object.entries(next).every(([key,val])=>company[key]===val))return false;
  // Ignore a response issued before a newer branding revision was already displayed.
  if(next.brandingVersion<(Number(company.brandingVersion)||0))return false;

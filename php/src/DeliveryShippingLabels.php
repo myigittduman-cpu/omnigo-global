@@ -7,7 +7,9 @@ final class DeliveryShippingLabels
 {
     public static function usesCarrierLabels(Database $db, int $company): bool
     {
-        $row = $db->one('SELECT name FROM companies WHERE id=?', [$company]);
+        $fulfillment=CustomerBranding::fulfillmentColumn($db);
+        $row=$db->one("SELECT c.name,$fulfillment AS fulfillment FROM companies c LEFT JOIN company_profiles p ON p.company_id=c.id WHERE c.id=?",[$company]);
+        if(in_array($row['fulfillment']??null,['own','carrier'],true))return $row['fulfillment']==='carrier';
         return in_array($row['name'] ?? null, ['FIESTA ANKASTRE', 'TERZİOĞLU SHOP'], true);
     }
 

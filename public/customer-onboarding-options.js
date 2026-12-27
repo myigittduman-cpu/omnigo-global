@@ -7,7 +7,7 @@ const liveScreens=[
  ['inventory','Stok Yönetimi Ekranı','Desteklenen bağlantılardan gelen ürünleri, stok adetlerini ve satış durumlarını gösterir. Mağaza stoğuyla ilişkisini seçtiğiniz stok modeli belirler.'],
  ['inbox','Pazaryeri Soruları Ekranı','Desteklenen pazaryerlerinden gelen ürün sorularını ve yanıt durumlarını gösterir. Yanıt gönderme, ayrı bir çalışma seçeneği ve işlem iznidir.'],
  ['returns','İptal ve İade Talepleri Ekranı','Bağlı pazaryerlerinden doğrulanabilen iptal ve iade taleplerini Omnigo yöneticilerine gösterir.'],
- ['payments','Hakedişler ve Yaklaşan Ödemeler Ekranı','Hepsiburada, n11 ve Pazarama bağlantıları ödeme tarihi ile tutarı sağladığında yaklaşan ödemeleri gösterir. Diğer kayıtlar için mağazada etkin olan manuel işlemler kullanılır.'],
+ ['payments','Hakedişler ve Yaklaşan Ödemeler Ekranı','Bağlantının doğruladığı kazançları ve ödeme tarihlerini gösterir. Ek ödeme takvimi için ayrı oturum gerekebilir.'],
  ['shipments','Sevkiyatlar takip ekranı','Mağazanın sevkiyat kapsamına giren siparişleri ve sevk durumlarını takip eder. İlk aktarım tarihi listeye alınacak başlangıç dönemini belirler.'],
  ['deliveries','Teslimatlar takip ekranı','Sevkiyata alınan ürünleri ve teslimat durumlarını sipariş ile sevkiyat kayıtlarından takip eder.'],
  ['cityProducts','Şehir Dışı Ürünler Ekranı','Seçili sevkiyat illerindeki siparişleri teslim alacak kişi, telefon, teslimat adresi, ürün ve adet bilgileriyle gösterir. Kullanıcı için ayrıca görüntüleme yetkisi verilir.'],
@@ -16,7 +16,7 @@ const liveScreens=[
 ];
 
 const manualScreens=[
- ['payoutEstimates','PTT AVM, idefix, Koçtaş ve Trendyol tahmini hakedişleri','Beklenen ödeme tarihini ve tahmini net tutarı mağazanın hakediş takvimine kaydeder. Trendyol için mağazanın bağlantısı kurulmuş olmalıdır.'],
+ ['payoutEstimates','Eksik tahmini hakedişler','Yalnızca otomatik gelmeyen ve elle girişe izin verilen ödeme bilgilerini tamamlar.'],
  ['payoutReceipts','Hesaba geçen ödemelerin kaydı ve onayı','Pazaryerinden gelen ödemenin hesaba geçtiğini kaydetmek ve yetkili kullanıcı tarafından onaylamak için kullanılır.'],
  ['invoiceUpload','Fatura yükleme','Siparişe ait fatura belgesini yetkiniz olan kayıtla ilişkilendirir.'],
  ['deliveryDocumentUpload','Sipariş belgesi yükleme','Siparişler bölümünde yetkiniz olan siparişin belge arşivine dosya eklemenizi sağlar.'],
@@ -33,7 +33,7 @@ const manualScreens=[
 ];
 
 const fixedSections=[
- ['Bağlantı Kontrolü','Mağazanın API bağlantıları ve aktarım durumları.'],
+ ['Bağlantı Kontrolü','Omnigo yöneticileri API bağlantılarını ve aktarım durumlarını kontrol eder.'],
  ['Hazırlanan Dosyalar','Yetkili kullanıcının oluşturduğu rapor ve çıktılara erişim.'],
  ['Kurulum tercihleri','Mağazaya ait ekran seçimleri, stok modeli ve çalışma ayarları.'],
 ];

@@ -1,5 +1,6 @@
 import {customerCan} from './customer-access.js';
 import {shipmentDocumentPages} from './shipment-document-pages.js';
+import {workspaceExportCompany} from './workspace-export-company.js';
 
 export function shipmentDocumentCapabilities(state,page){
  const can=action=>customerCan(state,page,action);
@@ -8,7 +9,7 @@ export function shipmentDocumentCapabilities(state,page){
  return {canDocuments,canUpload,canReplaceDocuments:canUpload&&(!Object.hasOwn(grants||{},'replaceDocuments')||can('replaceDocuments')),
   canDeleteDocuments:canDocuments&&can('deleteDocuments')};
 }
-export const canPrintShipmentLabel=state=>customerCan(state,'shipments','export');
+export const canPrintShipmentLabel=state=>customerCan(state,'shipments','export')&&workspaceExportCompany(state,state.company)?.fulfillment!=='own';
 
 export function shipmentCapabilities(state){
  const grants=state.data?.workspaceAccess?.grants?.shipments;

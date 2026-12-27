@@ -32,6 +32,7 @@ export function bindShippingScope(form){
  const cities=[...host.querySelectorAll('[name=shippingCities]')];
  const regional=host.querySelector('[data-shipping-regional]');
  const summary=host.querySelector('[data-shipping-summary]');
+ form.querySelectorAll('[name=fulfillment]').forEach(input=>input.addEventListener('change',()=>refresh()));
  const selectedCities=()=>cities.filter(input=>input.checked).map(input=>input.value);
 
  const refresh=()=>{
@@ -39,7 +40,9 @@ export function bindShippingScope(form){
   regional.hidden=mode.value!=='regional';
   cities.forEach(input=>input.disabled=nationwide);
   host.querySelector('[data-shipping-count]').textContent=selected.length;
-  host.querySelector('[data-shipping-hint]').textContent=t(nationwide
+  host.querySelector('[data-shipping-hint]').textContent=form.elements?.fulfillment?.value==='carrier'
+   ?t(nationwide?'Kargo gönderimleri için 81 il kapsama alınır.':'Kargo gönderimlerinin yapılacağı illeri seçin.')
+   :t(nationwide
    ?'81 il kapsama alınır. Teslimatlar sayfasında tüm Türkiye özeti ve il filtresi kullanılır.'
    :'Bölgesel satışta seçtiğiniz iller sevkiyat filtrelerinde ve Teslimatlar sayfasında görünür. Bu seçim sonradan güncellenebilir.');
   if(!summary)return;

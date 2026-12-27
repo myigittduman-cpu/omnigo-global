@@ -16,7 +16,7 @@ export function setupView(company,data,markets,{provider=null,initialStep=provid
   ${canManageAccounts?i18nHtml`<button type="button" class="btn" data-setup-manage-accounts>Kullanıcı hesaplarını ve yetkilerini yönet</button><p class="form-help">Bu mağazanın hesap ayarlarını tamamladıktan sonra bu adıma geri dönebilirsiniz.</p>`:i18nHtml`<p class="form-help">Mağaza kullanıcılarını Mağazalar → Kullanıcı Yetkileri bölümünden yönetin.</p>`}
  </section>
  <section data-step="3" ${initialStep===3?'':'hidden'}><h3>Çalışılan pazaryerlerini seçin</h3>
-  <p>Pazaryeri eklemek için işaretleyin. API bağlantısı henüz kaydedilmemiş bir pazaryerini işaretini kaldırarak çıkarabilirsiniz. Bağlı pazaryerlerini Pazaryeri ayarlarından yönetin.</p>
+  <p>Pazaryeri eklemek için işaretleyin. API bağlantısı henüz kaydedilmemiş bir pazaryerini işaretini kaldırarak çıkarabilirsiniz. Diğer bağlantılar için Pazaryeri ayarlarında ilgili karttan “Mağazayı Ekle” ve “API Bağlantısı” adımlarını izleyin.</p>
   <form data-setup-markets class="form-grid setup-market-selection">${markets.map(item=>i18nHtml`<label>
    <input type="checkbox" name="market_${item.provider}" data-setup-market="${item.provider}" ${item.selected?'checked':''} ${item.selected&&item.configured?'disabled':''}>
    ${platform(item.name)}<small data-setup-market-status>${setupMarketStatus(item)}</small>
@@ -24,9 +24,10 @@ export function setupView(company,data,markets,{provider=null,initialStep=provid
  </section>
  <section data-step="4" ${initialStep===4?'':'hidden'}><h3>Mağaza ve API bilgileri</h3>
   <p>${i18nT(provider?'API bilgilerini kaydettiğinizde bağlantı kontrolü sıraya alınır.':'API bilgilerini hazırlayın. Son kontrolde “Canlı Aktarımı Başlat” düğmesine basarak bağlantı kontrolünü sıraya alın.')}</p>
+  <p class="form-help">Önce pazaryerindeki mağaza adını kaydedin. API alanlarına yalnızca o mağazanın entegrasyon bilgilerini girin.</p>
   <div data-setup-connections></div><button type="button" class="text-btn" data-defer-api>Daha sonra ekle ve son kontrole geç</button>
  </section>
- <section data-step="5" ${initialStep===5?'':'hidden'}><h3>Son kontrol</h3><div data-setup-review></div>
+ <section data-step="5" ${initialStep===5?'':'hidden'}><h3>Son kontrol</h3><p class="form-help">Aktarım sıraya alındıktan sonra “Bağlantı durumlarını yenile” ile sonucu kontrol edin. Hizmetlerin son aktarım saatlerini Bağlantı kontrolü ekranında görebilirsiniz.</p><div data-setup-review></div>
   <div class="setup-review-actions">
    <button type="button" class="btn" data-setup-refresh>Bağlantı durumlarını yenile</button>
    ${provider?'':i18nHtml('<button type="button" class="btn primary" data-setup-start>Canlı Aktarımı Başlat</button>')}
@@ -42,8 +43,27 @@ export function connectionForm(provider,market,status,company,{deferred=false}={
 }
 const inventoryLabels={marketplace:'Pazaryeri stoğu',store:'Mağaza stoğu',both:'Pazaryeri ve mağaza stoğu',horoz:'Horoz ortak stok'};
 const inventoryStartLabels={scheduled:'Stok aktarımı başarılı API kontrolünü bekliyor.',active:'Canlı stok aktarımı açık.',manual:'Mağaza stoğu elle takip ediliyor.',disabled:'Stok Yönetimi bu müşteride kapalı.',waiting_connections:'Stok aktarımı için seçili bağlantıların tamamlanması bekleniyor.'};
-const serviceLabels={questions:'Sorular',payouts:'Hakediş',requests:'İptal ve iade talepleri'};
-const statusLabels={manual:'Manuel takip',ready:'Güncel',running:'Aktarım sürüyor',stale:'Güncel veri bekleniyor',retry:'Yeniden denenecek',error:'Kontrol gerekli',missing_queue:'Kuyruk eksik',not_configured:'Bağlantı bekleniyor',waiting:'İlk kontrol bekleniyor',probe:'İlk doğrulanmış kayıt bekleniyor',inactive:'Kapalı'};
+const serviceLabels={catalog:'Ürün ve stok okuması',questions:'Sorular',payouts:'Hakediş',requests:'İptal ve iade talepleri'};
+const statusLabels={manual:'Manuel takip',ready:'Güncel',running:'Aktarım sürüyor',stale:'Güncel veri bekleniyor',retry:'Yeniden denenecek',error:'Kontrol gerekli',missing_queue:'Kuyruk eksik',not_configured:'Bağlantı bekleniyor',waiting:'İlk kontrol bekleniyor',probe:'Kısmi kapsam',inactive:'Kapalı',no_records:'Kayıt yok',seller_panel:'Satıcı panelinde',idle:'Aktarım başlatılmadı',unverified:'API kapsamı doğrulanmadı',on_demand:'İstek üzerine',inbox_open:'Sekme açıldığında',scan_queued:'Sırada',unused:'Kullanılmıyor'};
+const updateLabels={ready:'Doğrulandı',updating:'Güncelleniyor',error:'Kontrol gerekli',stock_only:'Fiyat bekleniyor',price_only:'Stok bekleniyor'};
+function setupServiceNotes(item){
+ const notes=[];
+ for(const [key,label] of Object.entries(serviceLabels)){
+  const service=item?.services?.[key];
+  if(!service)continue;
+  let status=Object.hasOwn(statusLabels,service.status)?statusLabels[service.status]:'Henüz doğrulanmadı';
+  if(key==='payouts'&&service.status==='probe'&&service.readVerified===true){
+   if(service.coverage==='estimated_payouts')status='Tahmini ödeme takvimi okundu';
+   else if(item.channel==='idefix')status='Sipariş kazancı okundu. Ödeme takvimi doğrulanmadı.';
+  }
+  notes.push([label,status]);
+ }
+ if(item?.updatesEnabled===true){
+  const status=Object.hasOwn(updateLabels,item.updateResult)?updateLabels[item.updateResult]:'Henüz doğrulanmadı';
+  notes.push(['Stok ve fiyat gönderimi',status]);
+ }
+ return notes;
+}
 export function reviewView(markets,health,users,{plan=null,configuration=null,started=null,setupRun=null,operations=null}={}){
  const selected=markets.filter(m=>m.selected),active=users.some(u=>Number(u.active));
  const inventory=configuration?.inventory?.mode;
@@ -57,9 +77,9 @@ export function reviewView(markets,health,users,{plan=null,configuration=null,st
     const item=health?.items.find(i=>i.channel===m.name),result=started?.markets?.[m.provider];
     const text=result?.state==='error'?result.message:plan?.has(m.provider)?i18nT('API bilgileri aktarım için hazır'):
       !m.configured?result?.message||i18nT('API bilgileri daha sonra eklenecek'):item?.message||result?.message||i18nT('Bağlantı durumu doğrulanamadı.');
-    const services=Object.entries(item?.services??{}).filter(([key,source])=>serviceLabels[key]&&statusLabels[source.status]);
+    const services=setupServiceNotes(item);
     return i18nHtml`<li><strong>${esc(m.name)}</strong><span>${esc(text)}</span><small>${esc(m.storeName||i18nT('Mağaza adı bekleniyor'))}</small>
-     ${m.configured&&services.length?i18nHtml`<div class="setup-service-notes">${services.map(([key,source])=>i18nHtml`<small>${i18nT(serviceLabels[key])} · ${i18nT(statusLabels[source.status])}</small>`).join('')}</div>`:''}</li>`;
+     ${m.configured&&services.length?i18nHtml`<div class="setup-service-notes">${services.map(([label,status])=>i18nHtml`<small>${i18nT(label)} · ${i18nT(status)}</small>`).join('')}</div>`:''}</li>`;
    }).join('')}</ul>`:i18nHtml('<p>Pazaryeri seçilmedi.</p>')}
   <p><a href="https://portal.omnigoglobal.com/" target="_blank" rel="noopener">Mağaza kullanıcı girişi</a></p>`;
 }

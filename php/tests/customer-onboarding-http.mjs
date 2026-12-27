@@ -110,6 +110,40 @@ test('PHP HTTP: firma izolasyonu, kurulum kilidi, CSRF, tutarlar, kayıt çakı�
   assert.equal((await request('/shipments?company='+minimalId,'GET',null,minimalClient)).status,403);
   assert.deepEqual((await request('/dashboard?company='+minimalId+'&month='+month,'GET',null,minimalClient)).data.modules,{shipments:false,deliveries:false});
   assert.equal((await request('/companies','POST',{name:'Hatalı',modules:{shipments:'false',deliveries:true}},admin)).status,400);
+  for(const fulfillment of ['own','carrier']){
+   const own=fulfillment==='own';
+   const initialPolicy=(await request('/management/permission-template','GET',null,fresh)).data.configuration;
+   initialPolicy.pages.cityProducts=own?'all_roles':'admin';
+   initialPolicy.defaults.cityProducts.view=own;
+   initialPolicy.pages.payments='admin';
+   initialPolicy.defaults.payments.view=false;
+   const creation={name:'Fulfillment '+fulfillment,marketplaces:[],stockSourceModel:'marketplace',
+    servicePreferences:{fulfillment,shipping:own?'manual':'marketplace',price:'external',invoice:'manual'},
+    setupOptions:{live:['orders','inventory','shipments','payments',...(own?['deliveries','cityProducts']:[])],manual:['support']},initialPolicy};
+   const invalid=await request('/companies','POST',{...creation,servicePreferences:{...creation.servicePreferences,shipping:own?'carrier':'manual'}},admin);
+   assert.equal(invalid.status,400);
+   const response=await request('/companies','POST',creation,admin);
+   assert.equal(response.status,201,JSON.stringify(response.data));
+   const companyId=response.data.id;
+   const profile=(await request('/management/setup/customer?company='+companyId,'GET',null,fresh)).data.profile;
+   assert.equal(profile.servicePreferences.fulfillment,fulfillment);
+
+   const account={...minimalAccount,name:'Store '+fulfillment,username:'model.'+fulfillment,email:fulfillment+'@example.test',companyId};
+   assert.equal((await request('/users','POST',account,admin)).status,201);
+   const session=await request('/login','POST',account);
+   const store={cookie:session.cookie,csrf:session.data.csrf};
+   const dashboard=await request('/dashboard?company='+companyId+'&month='+month,'GET',null,store);
+   assert.equal(dashboard.status,200);
+   assert.equal(dashboard.data.company.fulfillment,fulfillment);
+   assert.equal(dashboard.data.modules.deliveries,own);
+   assert.equal(dashboard.data.workspaceAccess.grants.payments.view,false);
+   assert.equal(dashboard.data.workspaceAccess.grants.cityProducts.view,own);
+   assert.equal(dashboard.data.workspaceAccess.grants.shipments.view,true);
+   assert.equal(dashboard.data.workspaceAccess.grants.deliveries.view,own);
+
+   assert.equal((await request('/management/setup/customer?company='+companyId,'GET',null,store)).status,403);
+   assert.equal((await request('/workspace/revision?company='+minimalId,'GET',null,store)).status,403);
+  }
   const marketPath='/management/setup/marketplaces'+scope;
   const marketVersion=async()=>(await request(marketPath,'GET',null,fresh)).data.items.find(item=>item.provider==='trendyol').version;
   assert.equal((await request('/management/setup/marketplaces/trendyol'+scope,'POST',{action:'add',version:await marketVersion(),storeName:'Yerel test'},fresh)).status,200);

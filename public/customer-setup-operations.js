@@ -25,7 +25,8 @@ export function setupOperationFields(){
 export function setupOperationSelection(fields){
  return {
   stockSourceModel:fields.get('stockSourceModel'),
-  servicePreferences:Object.fromEntries(Object.keys(services).map(key=>[key,fields.get(key)]))
+  servicePreferences:{...Object.fromEntries(Object.keys(services).map(key=>[key,fields.get(key)])),
+   ...(fields.get('fulfillment')?{fulfillment:fields.get('fulfillment')}:{})}
  };
 }
 
@@ -33,6 +34,7 @@ export function setupOperationSummary(stockSourceModel,preferences){
  const label=stockSourceModel==='standard'?'Standart stok yönetimi':stockModels[stockSourceModel];
  if(!label)return '';
  const rows=preferences?Object.entries(services).map(([key,{label,choices}])=>[label,choices[preferences[key]]]).filter(([,value])=>value):[];
+ if(preferences?.fulfillment)rows.unshift(['Sevkiyat modeli',preferences.fulfillment==='own'?'Kendi araçlarıyla sevkiyat':'Kargo firmasıyla gönderim']);
  const note=stockSourceModel==='parasut'?'Paraşüt ana depo eşleştirmesi ve bağlantısı bekleniyor.':
   stockSourceModel==='omnigo'?'Pazaryerine stok gönderimi için bağlantı ve ürün eşleşmesi ayrıca doğrulanır.':'';
  return html`<dl class="store-setup-fixed">${[['Stok kaynağı modeli',label],...rows].map(([heading,value])=>html`<div><dt>${t(heading)}</dt><dd>${t(value)}</dd></div>`).join('')}</dl>

@@ -22,6 +22,14 @@ final class CustomerSetupOperations
         }
         if(!is_string($model)||!isset(self::MODES[$model]))Http::fail(400,'Stok kaynağı modelini seçin.');
         if($services instanceof \stdClass)$services=(array)$services;
+        $fulfillment=null;
+        if(is_array($services)&&array_key_exists('fulfillment',$services)){
+            $fulfillment=$services['fulfillment'];
+            unset($services['fulfillment']);
+            if(!in_array($fulfillment,['own','carrier'],true)
+                ||($fulfillment==='own')!== (($services['shipping']??null)==='manual'))
+                Http::fail(400,'Sevkiyat modeliyle kargo tercihi uyuşmuyor.');
+        }
         if(!is_array($services)||count($services)!==count(self::OPTIONS))
             Http::fail(400,'Fiyat, fatura ve kargo tercihlerini ayrı ayrı seçin.');
         $choices=[];
@@ -30,6 +38,7 @@ final class CustomerSetupOperations
             if(!in_array($choice,$allowed,true))Http::fail(400,'Fiyat, fatura ve kargo tercihlerini kontrol edin.');
             $choices[$key]=$choice;
         }
+        if($fulfillment!==null)$choices['fulfillment']=$fulfillment;
         return [self::STOCK_SOURCE=>$model,self::SERVICES=>$choices];
     }
 

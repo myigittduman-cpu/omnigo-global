@@ -65,3 +65,24 @@ test('Pazaryeri işlem onayları ayrımı açıklarken otomatik veya salt okunur
  assert.equal(mutationPrompt('/shipments/search','POST'),null);assert.equal(mutationPrompt('/shipments/editing','POST',{action:'renew'}),null);assert.equal(mutationPrompt('/push/register','POST'),null);assert.equal(mutationPrompt('/login','POST'),null);
  const html=marketplaceSettingsView([{provider:'n11',name:'n11',selected:true,storeName:'<script>',configured:true}]);assert.match(html,/data-marketplace-configure/);assert.match(html,/Mağaza Ayarları/);assert.doesNotMatch(html,/<script>/);
 });
+
+test('Setup separates catalog reads, writes and verified payment coverage',()=>{
+ const market={name:'idefix',provider:'idefix',selected:true,configured:true};
+ const payouts={status:'probe',readVerified:true};
+ const item={channel:'idefix',updatesEnabled:true,updateResult:'stock_only',services:{catalog:{status:'ready'},payouts,questions:{status:'seller_panel'},requests:{status:'no_records'}}};
+ const view=()=>reviewView([market],{items:[item]},[]);
+ const summary=view();
+ assert.match(summary,/Ürün ve stok okuması · Güncel/);
+ assert.match(summary,/Stok ve fiyat gönderimi · Fiyat bekleniyor/);
+ assert.match(summary,/Sipariş kazancı okundu. Ödeme takvimi doğrulanmadı/);
+ assert.match(summary,/Satıcı panelinde/);
+ assert.match(summary,/Kayıt yok/);
+ payouts.coverage='estimated_payouts';
+ item.updatesEnabled=false;
+ assert.match(view(),/Tahmini ödeme takvimi okundu/);
+ assert.doesNotMatch(view(),/Stok ve fiyat gönderimi/);
+ payouts.readVerified=false;
+ assert.doesNotMatch(view(),/Tahmini ödeme takvimi okundu/);
+ market.selected=false;
+ assert.doesNotMatch(view(),/Ürün ve stok okuması/);
+});

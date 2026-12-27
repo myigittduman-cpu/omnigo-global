@@ -149,21 +149,51 @@ final class DirectMarketplaceTransfers
         if(!CustomerSetupSelection::hasLive($this->db,$company,'orders')){
             return [409,'Mağazanın çalışma kapsamında sipariş aktarımı etkin olmalıdır.'];
         }
-        if($catalog&&(!CustomerSetupSelection::hasLive($this->db,$company,'inventory')||
-            !(new InventorySettings($this->db))->marketplaceEnabled($company))){
+        // Explicit setup selections can start order reads before the first catalog activation.
+        if($catalog&&!isset(CustomerSetupSelection::profile($this->db,$company)['setupOptions'])
+            &&!(new InventorySettings($this->db))->marketplaceEnabled($company)){
             return [409,'Mağazanın çalışma kapsamında sipariş ve pazaryeri stok aktarımı etkin olmalıdır.'];
         }
         if(!RecentOrderSchema::available($this->db)||
-            ($catalog&&!IntegrationImportSchema::tableAvailable($this->db,'inventory_catalog_jobs','company_id'))){
+            ($this->catalogRequested($company,$provider)&&!IntegrationImportSchema::tableAvailable($this->db,'inventory_catalog_jobs','company_id'))){
             return [503,'Sipariş veya stok aktarım tablosu şu anda hazır değil.'];
         }
         return null;
     }
 
+    private function catalogRequested(int $company,string $provider):bool
+    {
+        if(!self::readsCatalog($provider))return false;
+        $profile=CustomerSetupSelection::profile($this->db,$company);
+        return ($profile['workspacePolicy']['inventory']['mode']??'marketplace')!=='store'
+            &&(!isset($profile['setupOptions'])||in_array('inventory',$profile['setupOptions']['live'],true));
+    }
+
+    /** Called under the tenant lock after a complete, revision-checked order read. */
+    public function resumeCatalog(int $company,string $provider):void
+    {
+        if(!self::readsCatalog($provider))return;
+        $job=self::jobs($provider)['stock'];
+        if($this->db->one('SELECT id FROM jobs WHERE company_id=? AND provider=?',[$company,$job]))return;
+        if(!$this->catalogRequested($company,$provider)
+            ||!$this->db->one('SELECT company_id FROM inventory_catalog_jobs WHERE company_id=? AND provider=? AND next_run=?',[$company,$provider,PHP_INT_MAX]))return;
+        $settings=new InventorySettings($this->db);
+        if(!$settings->marketplaceEnabled($company)){
+            // Mixed stores keep the standard first-import checks. Direct-only stores have no such job.
+            $live=CustomerSetupSelection::profile($this->db,$company)['setupOptions']['live']??[];
+            if(!in_array('orders',$live,true)||!in_array('inventory',$live,true)
+                ||(new InventoryActivationRequest($this->db))->selectedProviders($company))return;
+            $settings->ensureJob($company);
+            $this->db->run('INSERT INTO inventory_tracking(company_id,started_at) VALUES(?,?)',[$company,gmdate('c')]);
+        }
+        if(CustomerSetupSelection::jobEnabled($this->db,$company,$job))(new SyncQueue($this->db))->enqueue($company,$job);
+    }
+
     private function schedule(int $company,string $provider):array
     {
         $queue=new SyncQueue($this->db);
-        if(self::readsCatalog($provider)){
+        $catalog=$this->catalogRequested($company,$provider);
+        if($catalog){
             $insert=$this->db->mysql()?'INSERT IGNORE':'INSERT OR IGNORE';
             $this->db->run("$insert INTO inventory_catalog_jobs(company_id,provider,next_run) VALUES(?,?,?)",[$company,$provider,PHP_INT_MAX]);
         }
@@ -174,6 +204,11 @@ final class DirectMarketplaceTransfers
             $this->db->run("UPDATE jobs SET state='pending',attempts=0,error=NULL,next_run=? WHERE company_id=? AND provider=? AND state='blocked' AND lease_token IS NULL",[
                 time(),$company,$job,
             ]);
+        }
+        if(self::readsCatalog($provider)&&(!$catalog||!(new InventorySettings($this->db))->marketplaceEnabled($company))){
+            return ['message'=>'Sipariş ve etkin servislerin okuma görevleri sıraya alındı. '.($catalog
+                ?'Stok için ilk başarılı bağlantı kontrolleri bekleniyor.':'Pazaryeri stok aktarımı seçili değil.'),
+                'transfer'=>$this->status($company,$provider)];
         }
         return ['message'=>!self::readsCatalog($provider)?'Shopify sipariş ve etkin servis okuma görevleri sıraya alındı.' : (self::serviceJobs($provider)
             ?'Sipariş, stok ve etkin servislerin okuma görevleri sıraya alındı.'

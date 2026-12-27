@@ -38,7 +38,7 @@ export async function mountSetupConnections(root,{company,markets,current,onChan
   const editor=bindCredentialEditor(credentials,{provider:key,company:company.id,status:statuses.get(key),current,onVersion:version=>{statuses.get(key).version=version;}});
   credentials.onsubmit=async event=>{event.preventDefault();return run(credentials,async()=>{
    const prior=statuses.get(key);if(prior.error)throw new Error(i18nT('Bağlantı sürümü alınamadı. Kurulumu yeniden açıp tekrar deneyin.'));
-   if(!market.storeName)throw new Error(i18nT('Önce mağaza adını kaydedin.'));
+   if(!market.storeName||store.elements.storeName.value.trim()!==market.storeName.trim())throw new Error(i18nT('Önce mağaza adını kaydedin.'));
    const values=Object.fromEntries(new FormData(credentials));for(const field of Object.keys(values))values[field]=values[field].trim();
    if(key==='koctas')values.shopId=Number(values.shopId);
    if(plan){
@@ -49,7 +49,7 @@ export async function mountSetupConnections(root,{company,markets,current,onChan
    }
    await api(url,'POST',{...values,version:prior.version});credentials.reset();market.configured=true;onChange();
    try{statuses.set(key,await api(url));}catch(error){statuses.set(key,{error:error.message});}
-   if(current()){editor.reset();display();message.textContent=i18nT('API bilgileri kaydedildi. Otomatik aktarım kontrolü sıraya alındı; son kontrolden sonucu izleyin.');}
+   if(current()){editor.reset();display();message.textContent=i18nT('API bilgileri kaydedildi. Son kontrol adımında bağlantı durumlarını yenileyin.');}
    if(current())onCredentialsSaved?.();
   });};
  }

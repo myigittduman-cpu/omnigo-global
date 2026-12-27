@@ -87,8 +87,7 @@ final class DeliveryMapper
 
     public static function phoneOptional(Database $db, int $company): bool
     {
-        $row = $db->one('SELECT name FROM companies WHERE id=?', [$company]);
-        return in_array($row['name'] ?? null, ['FIESTA ANKASTRE', 'TERZİOĞLU SHOP'], true);
+        return DeliveryShippingLabels::usesCarrierLabels($db,$company);
     }
 
     public static function applyContactRequirements(Database $db, int $company, array $delivery): array

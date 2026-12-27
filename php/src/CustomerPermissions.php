@@ -92,7 +92,8 @@ final class CustomerPermissions
         foreach(CustomerPermissionCatalog::PAGE_PARENTS as $page=>$parent){
             if(!isset($policy['pages'][$page]))$pages[$page]=$pages[$parent];
         }
-        if(!$this->vizyona)$pages['cityProducts']='removed';
+        $cityAvailable=($this->profile['servicePreferences']['fulfillment']??null)==='own'||$this->vizyona;
+        if(!$cityAvailable)$pages['cityProducts']='removed';
         $selection=CustomerSetupSelection::stored($this->profile);
         $restrictLegacyExport=static function(array &$grants,array $explicit,?string $role)use($pages,$selection): void{
             if(array_key_exists('export',(array)($explicit['cityProducts']??[])))return;
@@ -112,7 +113,7 @@ final class CustomerPermissions
         return ['version'=>$this->version,'inventory'=>InventorySettings::validate($policy['inventory']??[]),'inventoryManagement'=>(new MarketplaceStockPolicy($this->db))->option($this->company),'notifications'=>array_replace(CustomerNotificationPolicy::DEFAULTS,$policy['notifications']??[]),'cities'=>CustomerCities::fromProfile($this->profile),'pages'=>$pages,'defaults'=>$defaultGrants,'users'=>(object)$userGrants,'roles'=>(object)$roles,'navigationLayouts'=>(object)CustomerNavigationLayout::stored($policy),'roleDefaults'=>CustomerWorkspaceStandard::enabled($this->profile)?array_fill_keys(array_keys(CustomerAccountRoles::LABELS),$defaultGrants):[CustomerAccountRoles::LOGISTICS=>CustomerAccountRoles::logisticsDefaults()],
             ...($includeNewRoleDefaults?$this->newRoleConfiguration($defaultGrants):[]),
             'usesStoreDefaultsForNewAccounts'=>!empty($policy['useStoreDefaultsForNewAccounts']),
-            'setupOptions'=>$selection,'cityProductsAvailable'=>$this->vizyona,
+            'setupOptions'=>$selection,'cityProductsAvailable'=>$cityAvailable,
             'notificationAudiences'=>CustomerNotificationPolicy::audiences($policy),
             'notificationClientOptIn'=>true,
             'notificationRecipients'=>CustomerNotificationRecipients::stored($this->db,$this->company,$policy)];

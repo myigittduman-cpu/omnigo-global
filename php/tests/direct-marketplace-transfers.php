@@ -354,6 +354,27 @@ try{
         'A stock reading slot reserved for one company does not pick another tenant even when its job is older.');
     ensure((int)$db->one("SELECT next_run FROM jobs WHERE company_id=1 AND provider='n11'")['next_run']===0,
         'A scoped worker leaves the other tenant queue untouched.');
+    foreach([31=>['orders','inventory'],32=>['orders'],33=>['orders','inventory'],34=>['inventory'],35=>['orders','inventory']] as $id=>$live){
+        $db->run('INSERT INTO companies(id,name) VALUES(?,?)',[$id,'New store '.$id]);
+        $profile=['setupOptions'=>['live'=>$live,'manual'=>[]],'workspacePolicy'=>['inventory'=>['mode'=>$id===35?'store':'marketplace']]];
+        $db->run('INSERT INTO company_profiles(company_id,payload) VALUES(?,?)',[$id,json_encode($profile)]);
+        if($id===33)$db->run("INSERT INTO records(company_id,kind,payload,updated) VALUES(?,'channels',?,?)",
+            [$id,json_encode(['name'=>'n11','status'=>'active','storeName'=>'Mixed','connection'=>'not_connected']),gmdate('c')]);
+        $settings->saveStore($id,'mediamarkt',['action'=>'add','storeName'=>'Direct '.$id,'version'=>0],$actor);
+        $saved=$settings->saveAndSchedule($id,'mediamarkt',$config['mediamarkt']+['version'=>1],$actor);
+        ensure($saved['transfer']['orders']['state']===($id===34?'idle':'pending'),'Only selected order reads can start independently.');
+        ensure($saved['transfer']['stock']['state']==='idle','No catalog without a verified read.');
+        if($id===34)continue;
+        $adapter=new DirectMarketplaceSyncAdapter($db,$store,'mediamarkt','orders',$reader);
+        $adapter->syncReadOnly($id,time()+30);
+        ensure($transfer->status($id,'mediamarkt')['stock']['state']===($id===31?'pending':'idle'),'Respect explicit scope and mixed-store activation.');
+        ensure((bool)$db->one('SELECT company_id FROM inventory_tracking WHERE company_id=?',[$id])===($id===31),'Never enable manual or unselected catalog.');
+        if($id===33){
+            $db->run('INSERT INTO inventory_tracking(company_id,started_at) VALUES(?,?)',[$id,gmdate('c')]);
+            $adapter->syncReadOnly($id,time()+30);
+            ensure($transfer->status($id,'mediamarkt')['stock']['state']==='pending','Resume after standard catalog activation.');
+        }
+    }
     echo "Üç pazaryerinde sipariş, stok, sayfalama, test ortamı ve mağaza ayrımı geçti.\n";
 }finally{unlink($key);}
 

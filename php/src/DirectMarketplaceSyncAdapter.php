@@ -354,6 +354,9 @@ final class DirectMarketplaceSyncAdapter implements ScheduledReadAdapter
                     if(isset($deliveries[$order['externalId']]))$deliveryStore->store($company,$order,$deliveries[$order['externalId']]);
                 }
                 foreach($deliveries as $source)if(isset($source['retryId']))$deliveryStore->recover($company,$source);
+                if(!isset($state['page'])&&isset($state['lastCompletedAt'])){
+                    (new DirectMarketplaceTransfers($this->db,$this->store))->resumeCatalog($company,$this->provider);
+                }
                 if(!isset($state['page'])&&in_array($this->provider,DirectOrderReconciliation::PROFILES,true)){
                     (new SyncQueue($this->db))->enqueue($company,DirectMarketplaceTransfers::serviceJobs($this->provider)['reconciliation']);
                 }
