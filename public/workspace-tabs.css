@@ -46,7 +46,8 @@ html body #app[data-workspace-tabs] [data-home-hub]>.topbar:has(.portal-chat[dat
  /* Keep the dialog's own dismiss handler, including its draft guard and return path. */
  html:root body:has(#app[data-workspace-tabs]) dialog:is(#dialog,[data-workspace-page])[data-workspace-page][open]:is(
   [data-workspace-page=child],.management-fullscreen:not(:has(.settings-overview:not([hidden]))),
-  .settings-page-dialog,.customer-permissions-dialog,.account-directory-editor,.customer-setup-dialog,
+  .settings-dialog,.settings-page-dialog,.customer-permissions-dialog,.account-directory-editor,.customer-setup-dialog,
+  .store-creation-dialog,.navigation-order-dialog,.stock-listing-picker-dialog,
   .customer-settings-dialog,.marketplace-editor-dialog,:has(.settings-overview[hidden])
  ) > [data-workspace-heading]{
   --workspace-back-width:clamp(68px,10vw,84px);
