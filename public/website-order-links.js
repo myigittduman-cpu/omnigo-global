@@ -1,3 +1,4 @@
+import {marketplaceLogo,vizyonaWeb} from './marketplace-branding.js';
 import {api} from './api.js';
 import {escapeWebsite as esc} from './website-format.js';
 import {html} from './i18n.js';
@@ -9,7 +10,7 @@ import {canReadVizyonaWeb,openVizyonaWebOrders} from './vizyona-web-orders.js';
 export function bindVizyonaOrderSource(root,state,model,current){
  model.vizyonaWeb=state.view==='orders'&&canReadVizyonaWeb(state);
  if(!model.vizyonaWeb)return;
- const open=()=>{if(current()&&state.view==='orders'&&canReadVizyonaWeb(state))openVizyonaWebOrders(state);};
+ const open=()=>{if(current()&&state.view==='orders'&&canReadVizyonaWeb(state))openVizyonaWebOrders(state,{from:model.history?"":model.from,to:model.to});};
  root.addEventListener('click',event=>{
   if(event.target.closest('[data-vizyona-orders]'))open();
  });
@@ -24,7 +25,7 @@ export function bindVizyonaOrderSource(root,state,model,current){
 }
 
 export function vizyonaOrderButton(model){
- return model.vizyonaWeb&&model.provider!=='shopify'?html`<button type="button" class="btn" data-vizyona-orders aria-haspopup="dialog">Vizyona Web · Siparişler</button>`:'';
+ return model.vizyonaWeb&&model.provider!=='shopify'?html`<button type="button" class="btn" data-vizyona-orders aria-haspopup="dialog">${marketplaceLogo(vizyonaWeb,'')}<span>Vizyona Web · Siparişler</span></button>`:'';
 }
 
 export function vizyonaOrderOption(enabled){

@@ -20,7 +20,8 @@ import {bindSalesMap} from './sales-map.js';
 import {analysisPeriodButtons,analysisPeriodRange,emptyMonthlyTotals,futureMonthReport} from './analysis-periods.js';
 import {productPageData,reportProducts} from './report-products.js';
 import {salesChart} from './report-chart.js';
-import {calendarShell,paymentCalendar} from './payment-calendar.js';
+import {calendarShell,paymentCalendar,paymentCalendarView,paymentFilterChannels} from './payment-calendar.js';
+import {vizyonaWeb} from './marketplace-branding.js';
 import {currentPaymentForecast,upcomingPaymentFilename,upcomingPaymentModel} from './upcoming-payment-model.js';
 import {openPreparedPdfShare,openUpcomingPaymentShare} from './upcoming-payment-share.js';
 import {openUpcomingPaymentEntry} from './upcoming-payment-entry.js';
@@ -214,7 +215,8 @@ export function bindReporting(app,state,{navigate}={}){
    if(view==='analytics')data=await readAnalysis();
    else if(view==='payments'){
     const {from,to}=workspaceRange(state);
-    data=await api('/payments/calendar?'+new URLSearchParams({company:token.company,from,to,channel:paymentChannel,period:selectedPeriod}));
+    data=await api('/payments/calendar?'+new URLSearchParams({company:token.company,from,to,channel:paymentChannel===vizyonaWeb?'all':paymentChannel,period:selectedPeriod}));
+    data=paymentCalendarView(data,state.data?.company,paymentChannel);
    }
    else {
     const query='?company='+token.company;
@@ -239,7 +241,7 @@ export function bindReporting(app,state,{navigate}={}){
  }
  async function changePaymentChannel(channel){
   if(shopify||view!=='payments'||changingPaymentChannel||!valid()||!report||channel===paymentChannel)return;
-  if(channel!=='all'&&!report.marketplaces?.includes(channel))return;
+  if(channel!=='all'&&!paymentFilterChannels(report,state.data?.company).includes(channel))return;
   const previous=report;changingPaymentChannel=true;paymentChannel=channel;state.paymentDay='';
   try{await refresh(true);}
   catch(error){if(valid()){report=previous;paymentChannel=previous.channel||'all';display();toast(error.message);}}

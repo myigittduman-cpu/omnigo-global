@@ -9,6 +9,19 @@ final class VizyonaWebSync
 
     private function path():string{return $this->storage.'/vizyona-web';}
 
+    public function history(int $company):array
+    {
+        $source=$this->path().'/source';
+        if($company!==1||!is_file($source))return ['checkedAt'=>0,'rows'=>[]];
+        try{
+            $cfg=(new DeliveryCipher($this->storage.'/backup.key'))->open(1,'vizyona-web',(string)file_get_contents($source));
+            if(!is_array($cfg['excluded']??null))throw new \UnexpectedValueException('Missing exclusion list');
+            return (new VizyonaWebStore($this->db))->list($company,$cfg['excluded']);
+        }catch(\Throwable $error){
+            throw new \RuntimeException('Web sipariş geçmişi okunamadı.',0,$error);
+        }
+    }
+
     public function health():array
     {
         $path=$this->path();

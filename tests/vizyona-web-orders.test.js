@@ -28,13 +28,13 @@ test('web order data stays read only and escapes text, suppresses amounts and ke
 test('unconfigured, unverified and empty web feeds never manufacture order data',()=>{
  assert.match(webOrdersTable({...data,configured:false},true),/XML bağlantısı kurulmadı/);
  assert.match(webOrdersTable({...data,checkedAt:null},true),/doğrulanamadı/);
- assert.match(webOrdersTable({...data,rows:[]},true,data.checkedAt),/Son 7 günlük XML/);
+ assert.match(webOrdersTable({...data,rows:[]},true,data.checkedAt),/Aktarılmış web siparişi/);
  for(const override of [{configured:false},{checkedAt:null},{rows:[]}])assert.doesNotMatch(webOrdersTable({...data,...override},true),/A&lt;42|1\.250|₺|<table/);
 });
 test('waiting and unavailable sources cannot imply a verified empty order list',()=>{
  const source={...data,checkedAt:0};
  const waiting=webOrdersTable({...source,sourceState:'waiting'},true);
- assert.match(waiting,/Son 7 gün için XML kaydı bekleniyor/);
+ assert.match(waiting,/Henüz aktarılmış web siparişi yok/);
  assert.doesNotMatch(waiting,/<table|₺|bulunamadı/);
  assert.match(webOrdersTable({...source,sourceState:'unavailable'},true),/ulaşılamıyor/);
  assert.match(webOrdersTable({...data,rows:[]},true,data.checkedAt+7201),/Güncel XML aktarımı doğrulanamadı/);
@@ -43,7 +43,7 @@ test('failed refresh and age over two hours label the previous snapshot without 
  for(const [source,age] of [[data,7201],[{...data,sourceState:'unavailable'},1]]){
   const table=webOrdersTable(source,true,data.checkedAt+age);
   assert.match(table,/Son doğrulanan kayıtlar/);
-  assert.match(table,/Sipariş onayı/);
+  assert.match(table,/Sipariş durumu/);
   assert.match(table,/A&lt;42&gt;/);
  }
  assert.doesNotMatch(webOrdersTable(data,true,data.checkedAt+7200),/Son doğrulanan kayıtlar/);

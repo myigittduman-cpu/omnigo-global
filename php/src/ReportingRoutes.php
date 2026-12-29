@@ -49,12 +49,11 @@ final class ReportingRoutes
             $policy=new CustomerPermissions($this->db,$company);
             $policy->require($user,'orders');
             $amounts=($user['role']??'')==='admin'||CustomerTurnoverDisplay::canView($policy->access($user));
-            $data=(new VizyonaWebStore($this->db))->list($company);
+            $sync=new VizyonaWebSync($this->db,dirname(__DIR__).'/storage');
+            $data=$sync->history($company);
             if(($_GET['view']??null)==='summary'){
                 $day=(new \DateTimeImmutable('today',new \DateTimeZone('Europe/Istanbul')))->format('Y-m-d');
-                $today=array_filter($data['rows'],static fn($row)=>substr($row['date'],0,10)===$day);
-                $data=['day'=>$day,'count'=>count($today),'checkedAt'=>$data['checkedAt'],
-                    'totalCents'=>$amounts?array_sum(array_column($today,'totalCents')):null];
+                $data=VizyonaWebStore::summary($data,$day,$amounts);
             }else{
                 foreach($data['rows'] as &$row){
                     unset($row['externalId']);
@@ -63,7 +62,7 @@ final class ReportingRoutes
                 unset($row);
             }
             header('Cache-Control: private, no-store');
-            Http::json((new VizyonaWebSync($this->db,dirname(__DIR__).'/storage'))->health()+$data);
+            Http::json($sync->health()+$data);
         }
         if($path==='/api/connection-health'){
             $company=$this->security->company($user,$_GET['company']??null);

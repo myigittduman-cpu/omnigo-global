@@ -62,3 +62,9 @@
 .home-marketplace-products [data-web-filters] select{flex:0 1 180px}
 .home-marketplace-products [data-web-count]{color:var(--product-gold);font-variant-numeric:tabular-nums}
 @media(max-width:520px){.home-marketplace-products [data-web-filters] select{flex:1 1 auto}}
+.home-marketplace-products [data-web-filters] label{display:grid;gap:4px;flex:1 1 155px;min-width:0}
+.home-marketplace-products [data-web-filters] input[type=date]{width:100%;box-sizing:border-box}
+.home-marketplace-products [data-web-filters]{align-items:flex-end}
+.btn[data-vizyona-web-orders],.btn[data-vizyona-orders]{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;max-inline-size:100%;white-space:normal;min-height:44px;height:auto}
+.btn:is([data-vizyona-web-orders],[data-vizyona-orders]) .marketplace-mark{width:84px;height:36px;flex:none}
+.btn[data-vizyona-web-orders] [data-web-period]{min-width:0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}

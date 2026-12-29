@@ -30,7 +30,7 @@ final class VizyonaWebStore
         if(!preg_match('/^(\d{4})-(\d{2})-(\d{2})T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/D',$date,$parts)||
            !checkdate((int)$parts[2],(int)$parts[3],(int)$parts[1])||
            !is_int($row['totalCents']??null)||$row['totalCents']<0||
-           !in_array($row['status']??null,['pending','approved','unknown'],true)||
+           !in_array($row['status']??null,['pending','approved','unknown','completed','cancelled','returned'],true)||
            !is_array($row['items']??null)||!array_is_list($row['items']))throw new \InvalidArgumentException('Geçersiz web siparişi.');
         $items=[];
         foreach($row['items'] as $item){
@@ -90,11 +90,51 @@ final class VizyonaWebStore
         }
     }
 
-    public function list(int $company):array
+    public static function summary(array $data,string $day,bool $amounts):array
+    {
+        $count=$total=$monthCount=$monthTotal=0;
+        $start=substr($day,0,7).'-01';
+        foreach($data['rows'] as $row){
+            $date=substr($row['date'],0,10);
+            if($date<$start||$date>$day||!in_array($row['status'],['approved','completed'],true))continue;
+            $monthCount++;
+            $monthTotal+=$row['totalCents'];
+            if($date===$day){
+                $count++;
+                $total+=$row['totalCents'];
+            }
+        }
+        return ['day'=>$day,'count'=>$count,'monthCount'=>$monthCount,'checkedAt'=>$data['checkedAt'],
+            'archivedAt'=>$data['archivedAt']??0,'totalCents'=>$amounts?$total:null,'monthTotalCents'=>$amounts?$monthTotal:null];
+    }
+
+    public function list(int $company,?array $archiveExclusions=null):array
     {
         try{
             if(!$this->allowed($company))return ['checkedAt'=>0,'rows'=>[]];
             [$checkedAt,$orders,$visible]=$this->read(false);
+            if($archiveExclusions!==null){
+                // Seed orders are separate from the rolling feed and never affect its freshness.
+                $seed=$this->db->one('SELECT preference_value,updated FROM application_preferences WHERE preference_key=?',['vizyona_web_history:1']);
+                if($seed){
+                    $archive=json_decode($seed['preference_value'],true,16,JSON_THROW_ON_ERROR);
+                    if(!is_array($archive)||!array_is_list($archive))throw new \UnexpectedValueException('Invalid order archive');
+                    foreach($archive as $raw){
+                        $order=self::order($raw);
+                        $orders['id:'.$order['externalId']]??=$order;
+                    }
+                }
+                $latest=array_fill_keys($visible,true);
+                $excluded=array_fill_keys($archiveExclusions,true);
+                $rows=[];
+                foreach($orders as $key=>$raw){
+                    $row=self::order($raw);
+                    if(isset($excluded[$row['externalId']]))continue;
+                    $rows[]=$row+['archived'=>!isset($latest[$key])];
+                }
+                usort($rows,static fn($a,$b)=>strcmp($b['date'],$a['date']));
+                return ['checkedAt'=>$checkedAt,'rows'=>$rows,'archivedAt'=>(int)($seed['updated']??0)];
+            }
             return ['checkedAt'=>$checkedAt,'rows'=>array_map(static fn(string $key)=>self::order($orders[$key]),$visible)];
         }catch(\PDOException|\JsonException $error){
             throw new \RuntimeException('Web siparişleri okunamadı.',0,$error);

@@ -52,9 +52,9 @@ function distribution(state,amounts){
  return salesDistribution(distributionRows(state,amounts),amounts,state.data.workspaceAccess?.vizyonaClient);
 }
 
-export function salesDistribution(rows,amounts,vizyona=false){
+export function salesDistribution(rows,amounts,vizyona=false,webName=''){
  const {segments,total,partial,negative}=distributionSegments(rows);
- if(!segments.length)return html`<p class="report-empty">Pazaryeri satış verisi bekleniyor.</p>`;
+ if(!segments.length&&!webName)return html`<p class="report-empty">Pazaryeri satış verisi bekleniyor.</p>`;
  const valueOf=amounts?money:value=>value.toLocaleString(currentLocale());
  const percent=new Intl.NumberFormat(currentLocale(),{style:'percent',maximumFractionDigits:1});
  const arcs=segments.filter(row=>row.share>0);
@@ -86,6 +86,10 @@ export function salesDistribution(rows,amounts,vizyona=false){
       <span class="balanced-sales-pct">${esc(share||'—')}</span>
      </button></li>`;
    }).join('')}
+  ${webName?html`<li><button type="button" class="balanced-sales-channel" data-web-month aria-haspopup="dialog" title="${esc(t('Web siparişleri toplama dahil değildir.'))}">
+    <i class="balanced-sales-dot" aria-hidden="true"></i>${marketplaceLogo(webName,'')}
+    <span class="balanced-sales-name">${esc(webName)}</span><strong class="balanced-sales-value">${esc(t('Veri bekleniyor'))}</strong>
+    <span class="balanced-sales-pct">—</span></button></li>`:''}
   </ul>
   ${notes.length?html`<p class="balanced-sales-note">${esc(notes.join(' '))}</p>`:''}
  </div>`;

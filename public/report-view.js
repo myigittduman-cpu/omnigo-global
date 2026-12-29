@@ -30,7 +30,7 @@ export function analysisShell(state){
  if(shopify)f.channel='Shopify';
  const showMap=f.viewMode==='map'||(!f.viewMode&&!publicDemo&&!shopify);
  if(!marketplaceVisible(f.channel)||(!shopify&&!state.data.channels.some(c=>c.name===f.channel)))f.channel='all';
- return i18nHtml`<section class="reporting" data-reporting="analytics"><form class="report-filter"><label>Başlangıç tarihi<input type="date" max="${today}" name="from" value="${f.from}" required></label><label>Bitiş tarihi<input type="date" max="${today}" name="to" value="${f.to}" required></label><label>Pazaryeri<select name="channel">${shopify?'':i18nHtml('<option value="all">Tüm pazaryerleri</option>')}${state.data.channels.map(c=>i18nHtml`<option ${f.channel===c.name?'selected':''} value="${esc(c.name)}">${esc(c.name)}</option>`).join('')}</select></label><button class="btn primary" type="submit">Filtrele</button></form>
+ return i18nHtml`<section class="reporting" data-reporting="analytics"><form class="report-filter"><label>Başlangıç tarihi<input type="date" max="${today}" name="from" value="${f.from}" required></label><label>Bitiş tarihi<input type="date" max="${today}" name="to" value="${f.to}" required></label><label>Pazaryeri<select name="channel">${shopify?'':i18nHtml('<option value="all">Tüm pazaryerleri</option>')}${state.data.channels.map(c=>i18nHtml`<option ${f.channel===c.name?'selected':''} value="${esc(c.name)}">${esc(c.name)}</option>`).join('')}${web?'<option value="vizyona-web">Vizyona Web</option>':''}</select></label><button class="btn primary" type="submit">Filtrele</button></form>
  <div class="analysis-view-controls">
  <nav class="analysis-period" aria-label="Rapor dönemleri">${analysisPeriodButtons(f.period,today)}</nav>
  <div class="analysis-view-picker" role="group" aria-label="Satış raporu görünümü">
@@ -38,7 +38,7 @@ export function analysisShell(state){
   <button class="btn" type="button" data-analysis-view="map" aria-pressed="${showMap}">Satış haritası</button>
  </div>
  </div>
- ${web?i18nHtml`<div class="toolbar">${web}<span class="form-help">Son 7 günlük web siparişleri pazaryeri toplamlarına dahil değildir.</span></div>`:''}
+ ${web?i18nHtml`<div class="toolbar">${web}<span class="form-help">Seçili dönemin web siparişleri pazaryeri toplamlarına dahil değildir.</span></div>`:''}
  <div class="report-result" aria-live="polite" ${showMap?'hidden':''}>${loadingState('Rapor hazırlanıyor…')}</div>
  <div data-sales-map-root ${showMap?'':'hidden'}></div></section>`;
 }

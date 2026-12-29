@@ -1,3 +1,4 @@
+import {isVizyonaStore,vizyonaWeb} from './marketplace-branding.js';
 import {loadingState} from './content-state.js';
 import {documentOutputActions} from './document-output-actions.js';
 import {html,t,text} from './i18n.js';
@@ -59,6 +60,7 @@ export function upcomingPayments(overview,channel='all',marketplaces=[],company=
  const selectingMonths=selectedMonths.length>0;
  const model=visibleModel??upcomingPaymentModel(overview,channel,marketplaces,selectedStart,new Set(),selectedMonths);
  const tableRows=upcomingPaymentTableRows(model,channel);
+ const emptyWeb=isVizyonaStore(company)&&(channel==='all'||channel===vizyonaWeb)&&!tableRows.some(row=>row.name===vizyonaWeb);
  const pendingChanges=canManage?(overview?.pendingChanges??[]).filter(change=>
   tableRows.some(market=>market.name===change.channel&&market.payments.has(change.date))):[];
  const exportOnly=Boolean(overview?.periods);
@@ -87,12 +89,19 @@ export function upcomingPayments(overview,channel='all',marketplaces=[],company=
     ${documentOutputActions({excel:{attr:'data-upcoming-excel',disabled},pdf:{attr:'data-upcoming-download',disabled},share:{attr:'data-upcoming-share',disabled},print:{attr:'data-upcoming-print',disabled}})}`:''}
    </div>`:''}
   </div>
-  ${overview&&tableRows.length?html`<div class="upcoming-payment-table-scroll corporate-table-viewport" role="region" aria-label="Pazaryeri ödemeleri tablosu" tabindex="0"><table class="corporate-table" data-table-fit aria-labelledby="upcoming-payments-title">
+  ${overview&&(tableRows.length||emptyWeb)?html`<div class="upcoming-payment-table-scroll corporate-table-viewport" role="region" aria-label="Pazaryeri ödemeleri tablosu" tabindex="0"><table class="corporate-table" data-table-fit aria-labelledby="upcoming-payments-title">
     <colgroup><col class="upcoming-market-col"><col class="upcoming-arrow-col"><col class="upcoming-date-col"><col class="upcoming-amount-arrow-col"><col></colgroup>
     <thead class="upcoming-payments-column-labels"><tr>
      <th scope="col" colspan="2">Pazaryeri</th><th scope="col" colspan="2">Ödeme tarihi</th><th scope="col">Tutar</th>
     </tr></thead>
     ${tableRows.map(market=>paymentGroup(market,editing,!excluded.has(market.name),canManage,manualRecords,manualForecastChannels.has(market.name))).join('')}
+    ${emptyWeb?html`<tbody class="upcoming-payments-group"><tr class="upcoming-payment-entry">
+     <th scope="row" class="upcoming-payments-market"><div class="upcoming-market-identity">${platform(vizyonaWeb)}</div></th>
+     <td class="upcoming-payment-market-arrow" aria-hidden="true">${paymentArrow}</td>
+     <td class="upcoming-payments-date">—</td>
+     <td class="upcoming-payment-arrow" aria-hidden="true">${paymentArrow}</td>
+     <td class="upcoming-payments-value"><span class="upcoming-payments-amount">Veri yok</span></td>
+    </tr></tbody>`:''}
    </table></div>`:''}
   <div class="upcoming-payments-empty" role="status">${!overview
    ?loadingState('Hakedişler hazırlanıyor…',{compact:true})

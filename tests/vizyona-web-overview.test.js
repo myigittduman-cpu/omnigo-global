@@ -20,7 +20,8 @@ test('Vizyona website orders stay separate from report channels and sales totals
   for(const page of pages(state)){
    assert.equal(page.match(/data-vizyona-web-orders/g)?.length,1);
    assert.match(page,/pazaryeri toplamlarına dahil değildir/);
-   assert.doesNotMatch(page,/<option[^>]*>Vizyona Web/);
+   assert.match(page,/vizyona-web.webp/);
+   if(page.includes('report-filter'))assert.match(page,/value="vizyona-web"/);
   }
   assert.deepEqual(state.data.channels,[{name:'n11',status:'active'}]);
   assert.doesNotMatch(analysisShell({...state,view:'shopify'}),/data-vizyona-web-orders/);
@@ -40,4 +41,10 @@ test('Other stores, mismatched accounts, demos and missing order grants have no 
   change(state);
   for(const page of pages(state))assert.doesNotMatch(page,/data-vizyona-web-orders|web siparişleri/);
  }
+});
+test('Vizyona Web top products count only accepted items in the requested period',async()=>{
+ const {webTopProducts}=await import('../public/overview-sections.js');
+ const rows=['pending','approved','returned','completed','cancelled'].map(status=>({status,date:'2026-11-10',items:[{sku:'A',name:'Test',quantity:2}]}));
+ assert.equal(webTopProducts(rows,'2026-11-01','2026-11-30')[0].quantity,4);
+ assert.deepEqual(webTopProducts(rows,'2026-12-01','2026-12-31'),[]);
 });

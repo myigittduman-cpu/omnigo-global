@@ -23,9 +23,22 @@ final class UpcomingPaymentForecast
                 ? (new UpcomingPayoutReviewService($this->db))->observe($company)
                 : (new UpcomingPayoutReviewStore($this->db))->report($company,$today);
         }
+        $historicalManual = null;
         $periodItems = [];
         foreach ($review['items']??$snapshot['items'] as $item) {
             if (!in_array($item['channel'],$allowed,true)) continue;
+            // Past review snapshots are immutable. Resolve manual amounts from the current
+            // payment, and let the destination period supply a rescheduled entry.
+            if ($item['source']==='manual' && $item['date']<$today) {
+                if ($historicalManual===null) {
+                    $past=array_filter($payments,static fn(array $payment):bool=>
+                        ($payment['status']??null)==='pending' && ($payment['expectedDate']??'')<$today);
+                    $historicalManual=array_column(UpcomingPayments::snapshot($past,$allowed,'0001-01-01')['items'],null,'id');
+                }
+                $current=$historicalManual[$item['id']]??null;
+                if (!$current || $current['date']!==$item['date'] || $current['channel']!==$item['channel']) continue;
+                $item=$current;
+            }
             unset($item['sourceConnection']);
             $periodItems[] = $item;
         }

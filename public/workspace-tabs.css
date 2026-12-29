@@ -15,8 +15,7 @@ html body #app[data-workspace-tabs] [data-home-hub]>.topbar:has(.portal-chat[dat
  html body #app[data-workspace-tabs] .workspace:has(>.main [data-full-page-back]) > [data-home-hub]{
   display:grid!important;grid-template-rows:auto auto;min-height:0;flex:none;
  }
- html body #app[data-workspace-tabs] .workspace:has(>.main [data-full-page-back]) > [data-home-hub] > #workspace-directory,
- html:root body #app[data-workspace-tabs] .workspace > .main > .workspace-content-actions > [data-workspace-heading]{
+ html body #app[data-workspace-tabs] .workspace:has(>.main [data-full-page-back]) > [data-home-hub] > #workspace-directory{
   display:none!important;
  }
  html body #app[data-workspace-tabs] .workspace.workspace-headers-polished > .main:has([data-full-page-back]){
@@ -33,10 +32,12 @@ html body #app[data-workspace-tabs] [data-home-hub]>.topbar:has(.portal-chat[dat
    position:sticky;top:0;z-index:60;
   }
  }
+ html:root body #app[data-workspace-tabs] .workspace > .main > .workspace-content-actions > [data-workspace-heading],
  html:root body:has(#app[data-workspace-tabs]) dialog:is(#dialog,[data-workspace-page])[data-workspace-page=root][open] > [data-workspace-heading]:is(.dialog-head,header){
   position:relative!important;top:auto!important;min-height:0!important;padding-block:8px!important;
  }
- html:root body:has(#app[data-workspace-tabs]) dialog:is(#dialog,[data-workspace-page])[data-workspace-page=root][open] > [data-workspace-heading] > :is([data-workspace-page-back],[data-workspace-home-exit]){
+ html:root body #app[data-workspace-tabs] .workspace > .main > .workspace-content-actions > [data-workspace-heading] > [data-workspace-home-exit],
+ html:root body:has(#app[data-workspace-tabs]) dialog:is(#dialog,[data-workspace-page])[data-workspace-page=root][open] > [data-workspace-heading] > [data-workspace-home-exit]{
   display:none!important;
  }
  /* Reserve the title row even when the table exceeds the viewport. */
@@ -44,19 +45,15 @@ html body #app[data-workspace-tabs] [data-home-hub]>.topbar:has(.portal-chat[dat
   grid-template-rows:max-content minmax(min-content,1fr);
  }
  /* Keep the dialog's own dismiss handler, including its draft guard and return path. */
- html:root body:has(#app[data-workspace-tabs]) dialog:is(#dialog,[data-workspace-page])[data-workspace-page][open]:is(
-  [data-workspace-page=child],.management-fullscreen:not(:has(.settings-overview:not([hidden]))),
-  .settings-dialog,.settings-page-dialog,.customer-permissions-dialog,.account-directory-editor,.customer-setup-dialog,
-  .store-creation-dialog,.navigation-order-dialog,.stock-listing-picker-dialog,
-  .customer-settings-dialog,.marketplace-editor-dialog,:has(.settings-overview[hidden])
- ) > [data-workspace-heading]{
+ html:root body #app[data-workspace-tabs] .workspace > .main > .workspace-content-actions > [data-workspace-heading],
+ html:root body:has(#app[data-workspace-tabs]) dialog:is(#dialog,[data-workspace-page])[data-workspace-page][open] > [data-workspace-heading]{
   --workspace-back-width:clamp(68px,10vw,84px);
   --workspace-back-height:32px;
   --workspace-back-gap:5px;
   --workspace-back-size:13px;
   --heading-button-zoom:1;
   @media (pointer:coarse){--workspace-back-height:38px}
-  & > [data-workspace-page-back]:not([hidden]){
+  & > :is([data-workspace-page-back],[data-full-page-back]):not([hidden]){
    display:inline-flex!important;
    font-family:var(--corporate-font,'Segoe UI',Arial,sans-serif)!important;
    border-radius:8px!important;
