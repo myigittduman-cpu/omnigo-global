@@ -9,14 +9,15 @@ final class VizyonaWebSync
 
     private function path():string{return $this->storage.'/vizyona-web';}
 
-    public function history(int $company):array
+    public function history(int $company,bool $includeContact=false):array
     {
         $source=$this->path().'/source';
         if($company!==1||!is_file($source))return ['checkedAt'=>0,'rows'=>[]];
         try{
-            $cfg=(new DeliveryCipher($this->storage.'/backup.key'))->open(1,'vizyona-web',(string)file_get_contents($source));
+            $cipher=new DeliveryCipher($this->storage.'/backup.key');
+            $cfg=$cipher->open(1,'vizyona-web',(string)file_get_contents($source));
             if(!is_array($cfg['excluded']??null))throw new \UnexpectedValueException('Missing exclusion list');
-            return (new VizyonaWebStore($this->db))->list($company,$cfg['excluded']);
+            return (new VizyonaWebStore($this->db))->list($company,$cfg['excluded'],$includeContact?$cipher:null);
         }catch(\Throwable $error){
             throw new \RuntimeException('Web sipariş geçmişi okunamadı.',0,$error);
         }
@@ -67,13 +68,14 @@ final class VizyonaWebSync
             if(is_file($path.'/last.json')&&filemtime($path.'/last.json')>$now-3600)return 'recent';
             $result='unavailable';
             try{
-                $cfg=(new DeliveryCipher($this->storage.'/backup.key'))->open(1,'vizyona-web',(string)file_get_contents($path.'/source'));
+                $cipher=new DeliveryCipher($this->storage.'/backup.key');
+                $cfg=$cipher->open(1,'vizyona-web',(string)file_get_contents($path.'/source'));
                 $xml=self::download($cfg['url']);
-                $store=new VizyonaWebStore($this->db);
+                $store=new VizyonaWebStore($this->db,$cipher);
                 if($xml===null){
                     if(!$store->list(1)['rows'])$result='waiting';
                 }else{
-                    $orders=VizyonaWebXml::parse($xml);
+                    $orders=VizyonaWebXml::parse($xml,$cipher);
                     $filtered=array_values(array_filter($orders,static fn($row)=>!in_array($row['externalId'],$cfg['excluded'],true)));
                     $store->save(1,$filtered,$now);
                     $result=$filtered?'ready':'waiting';

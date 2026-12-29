@@ -6,13 +6,15 @@ namespace Omnigo;
 final class OrderSearch
 {
     public function __construct(private Database $db,private ?OrderDetails $details){}
-    public function page(int $company,string $source,string $where,array $args,string $ordering,int $page,string $query,bool $management=false,string $province='all',int $size=OrderList::PAGE_SIZE,string $status='all'):array
+    public function page(int $company,string $source,string $where,array $args,string $ordering,int $page,string $query,bool $management=false,string $province='all',int $size=OrderList::PAGE_SIZE,string $status='all',array $web=[]):array
     {
+        $stack=array_reverse($web);
         $search=new ShipmentSearch($query);$total=0;$selected=[];$tail=[];$offset=0;
         do{
             $rows=$this->db->all('SELECT id,kind,payload,updated FROM '.$source.' WHERE '.$where.' ORDER BY '.$ordering.' LIMIT 100 OFFSET '.$offset,$args);
             $items=array_map(self::item(...),$rows);
             if($this->details)$items=$this->details->summaries($company,$items,false,$management,includeStatus:$status!=='all');
+            if($stack)$items=self::mergeWeb($items,$stack,count($rows)<100);
             foreach($items as $item){
                 if($status!=='all'&&!self::matchesStatus($item,$status))continue;
                 $destinations=$item['destinations']??[];
@@ -24,7 +26,9 @@ final class OrderSearch
                     'phone'=>implode(' ',$item['phones']??[]),
                     'deliveryAddress'=>implode(' ',$item['deliveryAddresses']??[]),
                     'recipientEmail'=>implode(' ',array_column($destinations,'email')),
-                    'province'=>implode(' ',array_column($destinations,'province')),
+                    'province'=>implode(' ',array_column($destinations,'province')?:($item['provider']==='Vizyona Web'?($item['cities']??[]):[])),
+                    'invoiceName'=>implode(' ',array_column($destinations,'company')),
+                    'invoiceAddress'=>implode(' ',[...array_column($destinations,'billingAddress'),...array_column($destinations,'billingCity'),...array_column($destinations,'billingDistrict')]),
                     'district'=>implode(' ',array_column($destinations,'district')),
                     'productName'=>implode(' ',$numbers).' '.implode(' ',array_map(fn($p)=>($p['title']??'').' '.($p['sku']??''),$item['products']??[])),
                 ]))continue;
@@ -37,6 +41,19 @@ final class OrderSearch
         $last=max(0,(int)ceil($total/$size)-1);
         return ['items'=>$page>$last?$tail:$selected,'total'=>$total,'page'=>min($page,$last)];
     }
+    /** Merge newest first before filtering and pagination. Retain older rows for the next SQL batch. */
+    public static function mergeWeb(array $items,array &$stack,bool $final):array
+    {
+        $merged=[];
+        foreach($items as $item){
+            $time=strtotime($item['createdAt']??'');
+            while($stack&&strtotime(end($stack)['createdAt'])>=$time)$merged[]=array_pop($stack);
+            $merged[]=$item;
+        }
+        if($final)while($stack)$merged[]=array_pop($stack);
+        return $merged;
+    }
+
     public static function matchesStatus(array $item,string $status):bool
     {
         $state=strtoupper(strtr((string)($item['state']??''),['ı'=>'I','İ'=>'I','ş'=>'S','Ş'=>'S']));
@@ -66,6 +83,7 @@ final class OrderSearch
             if($mapped!==null)$known=true;
         }
         if($known)return false;
+        if($item['provider']==='Vizyona Web'&&$state==='APPROVED')return $status==='pending';
         $mapped=OrderShipping::state($item['provider'],$item['state']??'');
         if($mapped!=='unknown')return $mapped===$status;
         return match($state){

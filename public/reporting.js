@@ -97,7 +97,7 @@ export function managerComparison(state,current,host,read=api){
 export function bindReporting(app,state,{navigate}={}){
  const shopify=state.view==='shopify';
  const root=app.querySelector('[data-reporting]');if(!root)return;
- if(state.view==='analytics'&&root.dataset.reporting==='analytics')bindWebOrdersEntry(root,state);
+ if(state.view==='analytics'&&root.dataset.reporting==='analytics')bindWebOrdersEntry(root,state,()=>state.reportFilters,navigate);
  if(isFinanceReportPage(root.dataset.reporting)){bindFinanceReport(root,state);return;}
  if(isShipmentDocumentPage(root.dataset.reporting)){bindShipmentDocumentTracking(root,state);return;}
  const actionHost=app.querySelector('.page-heading-actions');

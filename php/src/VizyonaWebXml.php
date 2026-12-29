@@ -2,10 +2,10 @@
 declare(strict_types=1);
 namespace Omnigo;
 
-/** Parse a complete Entegra website export without retaining buyer or delivery data. */
+/** Parse a complete Entegra website export with optional encrypted delivery details. */
 final class VizyonaWebXml
 {
-    public static function parse(string $xml):array
+    public static function parse(string $xml,?DeliveryCipher $cipher=null):array
     {
         if(trim($xml)===''||strlen($xml)>8388608||str_contains($xml,"\0")||
            preg_match('/<!DOCTYPE|<!ENTITY/i',$xml))throw self::invalid();
@@ -34,8 +34,30 @@ final class VizyonaWebXml
             }
             $rows['id:'.$id]=['externalId'=>$id,'orderNo'=>$id,'date'=>self::date(self::text($order,'or_datetime')),
                 'totalCents'=>self::cents(self::text($order,'or_total')),'status'=>self::status($order),'items'=>$items];
+            if($cipher){
+                $contact=self::contact($order);
+                if($contact)$rows['id:'.$id]['contactCipher']=$cipher->seal(1,'vizyona-web-contact',$contact);
+            }
         }
         return array_values($rows);
+    }
+
+    private static function contact(\DOMElement $order):array
+    {
+        $fields=['or_name'=>'name','or_surname'=>'surname','or_email'=>'email','or_phone'=>'phone',
+            'or_address'=>'address','or_citys'=>'city','or_city_detail'=>'district','or_company'=>'company',
+            'customer_business_name'=>'businessName','or_fatura_address'=>'billingAddress',
+            'or_fatura_citys'=>'billingCity','or_fatura_city_detail'=>'billingDistrict'];
+        $values=[];
+        foreach($order->childNodes as $node){
+            if(!$node instanceof \DOMElement||!isset($fields[$node->tagName])||$node->namespaceURI!==null||$node->childElementCount)continue;
+            $text=trim(preg_replace('/\s+/u',' ',$node->textContent));
+            if($text!=='')$values[$fields[$node->tagName]]=$text;
+        }
+        $values['name']=trim(($values['name']??'').' '.($values['surname']??''));
+        $values['company']=$values['company']??$values['businessName']??'';
+        unset($values['surname'],$values['businessName']);
+        return array_filter($values,static fn($value)=>$value!=='');
     }
 
     private static function invalid():\UnexpectedValueException

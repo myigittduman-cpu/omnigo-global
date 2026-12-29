@@ -7,7 +7,7 @@ final class VizyonaWebStore
 {
     private const KEY='vizyona_web_orders:1';
 
-    public function __construct(private Database $db){}
+    public function __construct(private Database $db,private ?DeliveryCipher $cipher=null){}
 
     private function allowed(int $company,bool $lock=false):bool
     {
@@ -37,8 +37,19 @@ final class VizyonaWebStore
             if(!is_int($item['quantity']??null)||$item['quantity']<1)throw new \InvalidArgumentException('Geçersiz ürün adedi.');
             $items[]=['sku'=>self::field($item['sku']??'',180,true),'name'=>self::field($item['name']??'',512,true),'quantity'=>$item['quantity']];
         }
-        return ['externalId'=>self::field($row['externalId']??null,128),'orderNo'=>self::field($row['orderNo']??'',128,true),
+        $result=['externalId'=>self::field($row['externalId']??null,128),'orderNo'=>self::field($row['orderNo']??'',128,true),
             'date'=>$date,'totalCents'=>$row['totalCents'],'status'=>$row['status'],'items'=>$items];
+        if(isset($row['contactCipher'])){
+            $payload=self::field($row['contactCipher'],131072);
+            $packet=json_decode($payload,true,4,JSON_THROW_ON_ERROR);
+            if(!is_array($packet)||count($packet)!==3)throw new \InvalidArgumentException('Geçersiz iletişim bilgisi.');
+            foreach(['cipher'=>null,'nonce'=>12,'tag'=>16] as $field=>$size){
+                $raw=is_string($packet[$field]??null)?base64_decode($packet[$field],true):false;
+                if($raw===false||$raw===''||($size!==null&&strlen($raw)!==$size))throw new \InvalidArgumentException('Geçersiz iletişim bilgisi.');
+            }
+            $result['contactCipher']=$payload;
+        }
+        return $result;
     }
 
     private function read(bool $lock):array
@@ -67,6 +78,13 @@ final class VizyonaWebStore
                 [$checkedAt,$orders,$previous]=$this->read(true);
                 $counts=['inserted'=>0,'updated'=>0,'unchanged'=>0];
                 foreach($batch as $key=>$order){
+                    $previousCipher=$orders[$key]['contactCipher']??null;
+                    if($previousCipher!==null){
+                        // Retain an unchanged encrypted contact despite a fresh random nonce on each import.
+                        if(!isset($order['contactCipher'])||($this->cipher&&
+                            $this->cipher->open(1,'vizyona-web-contact',$previousCipher)===$this->cipher->open(1,'vizyona-web-contact',$order['contactCipher'])))
+                            $order['contactCipher']=$previousCipher;
+                    }
                     $counts[!isset($orders[$key])?'inserted':($orders[$key]===$order?'unchanged':'updated')]++;
                     $orders[$key]=$order;
                 }
@@ -108,7 +126,7 @@ final class VizyonaWebStore
             'archivedAt'=>$data['archivedAt']??0,'totalCents'=>$amounts?$total:null,'monthTotalCents'=>$amounts?$monthTotal:null];
     }
 
-    public function list(int $company,?array $archiveExclusions=null):array
+    public function list(int $company,?array $archiveExclusions=null,?DeliveryCipher $contactReader=null):array
     {
         try{
             if(!$this->allowed($company))return ['checkedAt'=>0,'rows'=>[]];
@@ -121,7 +139,9 @@ final class VizyonaWebStore
                     if(!is_array($archive)||!array_is_list($archive))throw new \UnexpectedValueException('Invalid order archive');
                     foreach($archive as $raw){
                         $order=self::order($raw);
-                        $orders['id:'.$order['externalId']]??=$order;
+                        $key='id:'.$order['externalId'];
+                        $orders[$key]??=$order;
+                        if(isset($order['contactCipher']))$orders[$key]['contactCipher']??=$order['contactCipher'];
                     }
                 }
                 $latest=array_fill_keys($visible,true);
@@ -130,12 +150,17 @@ final class VizyonaWebStore
                 foreach($orders as $key=>$raw){
                     $row=self::order($raw);
                     if(isset($excluded[$row['externalId']]))continue;
+                    if($contactReader&&isset($row['contactCipher'])){
+                        try{$row['contact']=$contactReader->open(1,'vizyona-web-contact',$row['contactCipher']);}
+                        catch(\Throwable){error_log('Vizyona web order contact unavailable');}
+                    }
+                    unset($row['contactCipher']);
                     $rows[]=$row+['archived'=>!isset($latest[$key])];
                 }
                 usort($rows,static fn($a,$b)=>strcmp($b['date'],$a['date']));
                 return ['checkedAt'=>$checkedAt,'rows'=>$rows,'archivedAt'=>(int)($seed['updated']??0)];
             }
-            return ['checkedAt'=>$checkedAt,'rows'=>array_map(static fn(string $key)=>self::order($orders[$key]),$visible)];
+            return ['checkedAt'=>$checkedAt,'rows'=>array_map(static fn(string $key)=>array_diff_key(self::order($orders[$key]),['contactCipher'=>true]),$visible)];
         }catch(\PDOException|\JsonException $error){
             throw new \RuntimeException('Web siparişleri okunamadı.',0,$error);
         }

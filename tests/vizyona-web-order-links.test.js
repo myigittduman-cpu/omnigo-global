@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {ordersView} from '../public/orders-view.js';
-import {managementOrdersShell,managementOrderProviderOptions} from '../public/management-orders-view.js';
-import {bindVizyonaOrderSource} from '../public/website-order-links.js';
+import {managementOrdersShell,managementOrderProviderOptions,managementOrderRows} from '../public/management-orders-view.js';
+import {bindVizyonaOrderSource,webOrderDetail} from '../public/website-order-links.js';
 
 const createState=role=>({
  view:'orders',company:1,user:{companyId:1,role},
@@ -17,20 +17,32 @@ function mount(state){
  return {listeners,model,html:view(model)};
 }
 for(const role of ['admin','client']){
- test(role+' can open web orders separately without overwriting the marketplace selection',()=>{
+ test(role+' uses a normal provider option without intercepting marketplace changes',()=>{
   const {listeners,model,html}=mount(createState(role));
-  assert.equal(html.match(/data-vizyona-orders/g)?.length,1);
+  assert.doesNotMatch(html,/data-vizyona-orders/);
   assert.equal(html.match(/<option value="vizyona-web">Vizyona Web/g)?.length,1);
   assert.match(html,/value="n11" selected/);
-  assert.ok(listeners.change.capture);
-  const target={matches:()=>true,value:'vizyona-web'};
-  let stopped=false;
-  listeners.change.fn({target,stopPropagation(){stopped=true;}});
-  assert.ok(stopped);
-  assert.equal(target.value,'n11');
-  assert.equal(model.provider,'n11');
+  assert.equal(listeners.change,undefined);
   assert.equal(model.page,2);
-  listeners.change.fn({target,stopPropagation(){assert.fail('regular providers must remain selectable');}});
+ });
+ test(role+' restores requested dates once and renders a read-only web order',()=>{
+  const state=createState(role);
+  state.vizyonaWebFilter={company:1,from:'2026-11-01',to:'2026-11-30'};
+  const {model,html}=mount(state);
+  assert.match(html,/value="vizyona-web" selected/);
+  assert.equal(model.from,'2026-11-01');
+  assert.equal(model.to,'2026-11-30');
+  assert.equal(model.page,0);
+  assert.equal(state.vizyonaWebFilter,undefined);
+  const row={provider:'Vizyona Web',id:'vizyona-web-1',orderNumbers:['1'],statusLabel:'Onaylandı',grossCents:12345,readOnly:true,products:[{title:'<Ürün>',sku:'ABC',quantity:1}]};
+  model.data={items:[row],directProviders:{'vizyona-web':'Vizyona Web'}};
+  const view=role==='admin'?managementOrderRows([row]):ordersView(model);
+  assert.match(view,/data-web-order="vizyona-web-1"/);
+  assert.match(view,/vizyona-web.webp/);
+  assert.match(view,/Sipariş tutarı/);
+  assert.doesNotMatch(view,/data-order-detail|data-order-id/);
+  assert.match(webOrderDetail(row),/&lt;Ürün&gt;/);
+  assert.doesNotMatch(webOrderDetail({...row,grossCents:null}),/Sipariş tutarı/);
  });
  test(role+' gets no web shortcut for Shopify, public demos or a different store',()=>{
   for(const delta of [{view:'shopify'},{demo:true},{company:4},{company:2,data:{company:{id:2,name:'Vizyona'}}}]){

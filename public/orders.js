@@ -29,8 +29,9 @@ export function bindOrders(app,state){
  const model={status:'all',productMode:shipmentProductMode(token.company),provider:shopify?'shopify':'all',query:'',...monthDateRange(now()),page:0,pageSize:15,data:null,error:'',busy:false};
  const reads=latestPageRead(model,current);
  const snapshot=pageSnapshot(state,shopify?'shopify-orders':'orders',["data","history","status","provider","query","from","to","page","pageSize"]);snapshot.restore(model);
+ const restored=model.provider;
  scopeOrderMarketplaces(state,model);
- bindVizyonaOrderSource(root,state,model,current);
+ bindVizyonaOrderSource(root,state,model,current,restored,()=>{void refresh();});
  const search=bindLiveSearch(root,{formSelector:'[data-order-filters]',fieldName:'query',current,isBusy:()=>model.busy});
  const menus=bindShipmentOperations(root);
  const paint=()=>{if(current())search.paint(()=>{menus.close();paintContent(root,ordersView(model));});};

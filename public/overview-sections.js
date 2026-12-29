@@ -83,7 +83,7 @@ export function bindOverviewSections(root,state,options={}){
   workspace.classList.add('overview-measures-entering');
  }
  if(!workspace)return;
- bindWebOrdersEntry(workspace,state,()=>workspaceRange(state));
+ bindWebOrdersEntry(workspace,state,()=>workspaceRange(state),options.navigate);
  const sections=overviewSectionOptions(state);
  const token=workspaceToken(state),view=state.view,result=workspace.querySelector('[data-overview-top-result]'),filter=workspace.querySelector('[data-overview-top-channel]');
  if(filter&&state.overviewSections?.company===state.company&&[...filter.options].some(o=>o.value===state.overviewSections.channel))filter.value=state.overviewSections.channel;

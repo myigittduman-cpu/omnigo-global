@@ -16,7 +16,7 @@ import {workspaceToken,sameWorkspace} from './workspace-context.js';
 import {pageSnapshot} from './workspace-page-cache.js';
 import {managementOrdersShell,managementOrderProviderOptions,managementOrderRows,managementOrdersPager} from './management-orders-view.js';
 import {t,text} from './i18n.js';
-import {toast} from './ui.js';
+import {toast,date} from './ui.js';
 import {bindVizyonaOrderSource} from './website-order-links.js';
 
 export function bindManagementOrders(root,state){
@@ -25,10 +25,18 @@ export function bindManagementOrders(root,state){
  const token=workspaceToken(state);
  const current=()=>root.isConnected&&sameWorkspace(state,token)&&state.user?.role==='admin'&&state.view===(shopify?'shopify':'orders');
  const model={status:'all',productMode:shipmentProductMode(token.company),query:'',provider:shopify?'shopify':'all',province:'all',page:0,pageSize:15,data:null};
- const snapshot=pageSnapshot(state,shopify?'shopify-managementOrders':'managementOrders',['query','status','provider','province','page','pageSize','data']);
+ const snapshot=pageSnapshot(state,shopify?'shopify-managementOrders':'managementOrders',['query','status','provider','province','from','to','page','pageSize','data']);
  snapshot.restore(model);
+ const restored=model.provider;
  scopeOrderMarketplaces(state,model);
- bindVizyonaOrderSource(root,state,model,current);
+ bindVizyonaOrderSource(root,state,model,current,restored,()=>{
+  for(const key of ['provider','status','query','province'])form.elements.namedItem(key).value=model[key];
+  const clear=form.querySelector('[data-web-clear-range]');
+  clear.hidden=!model.from||!model.to;
+  if(!clear.hidden)clear.textContent=text`${date(model.from)} – ${date(model.to)} · Tüm geçmiş`;
+  paint(null);
+  void refresh().catch(()=>{});
+ });
  const reads=latestPageRead(model,current);
  root.innerHTML=managementOrdersShell(model);
  const form=root.querySelector('form'),body=root.querySelector('tbody');
@@ -57,6 +65,7 @@ export function bindManagementOrders(root,state){
   if(!background)frame.setAttribute('aria-busy','true');
   const query=new URLSearchParams({company:token.company,view:'management',query:model.query,provider:model.provider,...(model.status&&model.status!=='all'?{status:model.status}:{}),province:model.province,page,pageSize});
   try{
+   if(model.provider==='vizyona-web'&&model.from&&model.to){query.set('from',model.from);query.set('to',model.to);}
    const url='/admin/orders?'+query;
    const preview=!shopify&&!model.data&&takeNavigationRead(state,'orders',url);
    const data=await (preview||api(url,'GET',undefined,{signal:request.signal}));
@@ -70,9 +79,14 @@ export function bindManagementOrders(root,state){
    if(!background)throw error;
   }finally{if(request.finish())frame.removeAttribute('aria-busy');}
  }
+ function clearWebDates(){
+  model.from='';model.to='';
+  const clear=form.querySelector('[data-web-clear-range]');if(clear)clear.hidden=true;
+ }
  function applyFilters({commitSearch=false}={}){
   const next=readSearchFilters(form,model,{commitSearch});
   if(Object.entries(next).some(([key,value])=>model[key]!==value)){
+   if(next.provider!==model.provider)clearWebDates();
    Object.assign(model,next,{page:0});
    feedback.textContent=t('Siparişler yükleniyor…');
   }
@@ -89,7 +103,10 @@ export function bindManagementOrders(root,state){
  root.addEventListener('click',async event=>{
   const button=event.target.closest('button');
   if(!current()||!button||button.disabled)return;
-  if(button.hasAttribute('data-shipment-copy')){
+  if(button.hasAttribute('data-web-clear-range')){
+   clearWebDates();
+   void refresh({page:0}).catch(()=>{});
+  }else if(button.hasAttribute('data-shipment-copy')){
    try{await copyShipmentCell({},button.dataset.shipmentCopy,button.dataset.shipmentCopyValue);if(current())toast(t('Kopyalandı.'));}
    catch(error){if(current())toast(error.message);}
   }else if(button.hasAttribute('data-order-detail')){

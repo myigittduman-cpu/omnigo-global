@@ -58,7 +58,7 @@ export function webMonthLabel(data,day,showAmounts){
  return Number.isSafeInteger(data.monthTotalCents)?money(data.monthTotalCents):t('Veri bekleniyor');
 }
 
-function bindDailyWeb(holder,state,signal){
+function bindDailyWeb(holder,state,signal,navigate){
  let scope='',value=null,next=0,controller=null;
  signal.addEventListener('abort',()=>controller?.abort(),{once:true});
  return async function update(token,day,key){
@@ -66,11 +66,11 @@ function bindDailyWeb(holder,state,signal){
   if(!entry||!canReadVizyonaWeb(state)||signal.aborted)return;
   if(scope!==key){controller?.abort();scope=key;value=null;next=0;controller=null;}
   const active=()=>!signal.aborted&&scope===key&&sameWorkspace(state,token)&&calendarToday()===day&&canReadVizyonaWeb(state);
-  const open=()=>{if(active())openVizyonaWebOrders(state,{from:day,to:day});};
+  const open=()=>{if(active())void openVizyonaWebOrders(state,{from:day,to:day},navigate);};
   entry.onclick=open;
   entry.onkeydown=event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();open();}};
   const monthly=holder.querySelector('[data-web-month]');
-  if(monthly)monthly.onclick=()=>{if(active())openVizyonaWebOrders(state,{from:day.slice(0,7)+'-01',to:day});};
+  if(monthly)monthly.onclick=()=>{if(active())void openVizyonaWebOrders(state,{from:day.slice(0,7)+'-01',to:day},navigate);};
   const paint=()=>{
    if(!active())return;
    const currentEntry=holder.querySelector('[data-web-today]');
@@ -99,8 +99,8 @@ function bindDailyWeb(holder,state,signal){
  };
 }
 
-export function bindDailyOrders(holder,state,signal){
- const web=bindDailyWeb(holder,state,signal);
+export function bindDailyOrders(holder,state,signal,navigate){
+ const web=bindDailyWeb(holder,state,signal,navigate);
  let scope='',markup='',expires=0,request=null,previous=null,rendered='',showAmounts=false;
  function paint(){
   const output=holder.querySelector('[data-daily-orders]');

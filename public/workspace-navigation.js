@@ -157,7 +157,7 @@ export function mountWorkspaceNavigation(app,names,state,{reuseStructure=false,n
  topbar.before(header);header.append(topbar,holder);
  const {signal}=navigationBinding;
  const resumeCategory=mountHomePanel(header,topbar,state,signal,navigate);
- const refreshDaily=bindDailyOrders(holder,state,signal);
+ const refreshDaily=bindDailyOrders(holder,state,signal,navigate);
  bindOperationShortcutLinks(holder,signal);
  let previous='',currentNames=names;
  function refresh(rebuild=true,nextNames=currentNames){

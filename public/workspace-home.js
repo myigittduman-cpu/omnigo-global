@@ -124,7 +124,7 @@ export function mountHomePanel(header,topbar,state,signal,navigate){
    else if(button.hasAttribute('data-open-gmail'))await openGmail(state);
    else if(button.dataset.homeMarket===vizyonaWeb){
     if(current()&&sameWorkspace(state,token)&&isVizyonaStore(state.data.company)){
-     if(canReadVizyonaWeb(state))openVizyonaWebOrders(state);
+     if(canReadVizyonaWeb(state))await openVizyonaWebOrders(state,{},navigate);
      else toast(t('Siparişleri görüntüleme yetkiniz yok.'));
     }
    }
