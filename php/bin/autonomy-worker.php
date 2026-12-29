@@ -130,6 +130,8 @@ try{
     }
     $json=json_encode($report,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);
     if(file_put_contents($file.'.tmp',$json,LOCK_EX)!==strlen($json)||!rename($file.'.tmp',$file))throw new RuntimeException();
+    try{(new \Omnigo\VizyonaWebSync($db,$storage))->run();}
+    catch(Throwable){error_log('Vizyona web sync unavailable');}
 }catch(Throwable $error){
     error_log('Automation: '.get_class($error).' line '.$error->getLine());
     exit(1);

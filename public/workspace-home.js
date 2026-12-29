@@ -5,6 +5,7 @@ import {workspaceCompany} from './workspace-company.js';
 import {gmailVisible,openGmail} from './gmail-workspace.js';
 import {marketplaceLogo,isVizyonaStore,vizyonaWeb} from './marketplace-branding.js';
 import {homeMarketplaceChannels,openMarketplaceProducts} from './home-marketplace-products.js';
+import {canReadVizyonaWeb,openVizyonaWebOrders} from './vizyona-web-orders.js';
 import {canLeaveDialogDrafts} from './dialog-drafts.js';
 import {openHomeStockAction} from './home-stock-actions.js';
 import {homeSalesSection} from './home-daily-orders.js';
@@ -39,7 +40,7 @@ export function homeDirectory(state,groups,shortcuts,panels,showDaily=false,prio
  const channels=homeMarketplaceChannels(state);
  const markets=channels.map(name=>'<button type="button" data-home-market="'+esc(name)+'" aria-label="'+esc(name+' · '+t('Satışa açık ürünler'))+'">'+(marketplaceLogo(name,'')||esc(name))+'</button>');
  if(channels.length&&isVizyonaStore(state.data.company)){
-  const label=esc(t('Vizyona Web · API erişimi bekleniyor'));
+  const label=esc(t(canReadVizyonaWeb(state)?'Vizyona Web · Siparişler':'Vizyona Web'));
   markets.push('<button type="button" data-home-market="Vizyona Web" aria-label="'+label+'" title="'+label+'">'+marketplaceLogo(vizyonaWeb,'')+'</button>');
  }
  const menus=shortcuts;
@@ -122,7 +123,10 @@ export function mountHomePanel(header,topbar,state,signal,navigate){
    else if(['cards','categories'].includes(button.dataset.inventoryEntry))await navigate('inventory',{position:{section:button.dataset.inventoryEntry}});
    else if(button.hasAttribute('data-open-gmail'))await openGmail(state);
    else if(button.dataset.homeMarket===vizyonaWeb){
-    if(current()&&sameWorkspace(state,token)&&isVizyonaStore(state.data.company))toast(t('Vizyona Web · API erişimi bekleniyor'));
+    if(current()&&sameWorkspace(state,token)&&isVizyonaStore(state.data.company)){
+     if(canReadVizyonaWeb(state))openVizyonaWebOrders(state);
+     else toast(t('Siparişleri görüntüleme yetkiniz yok.'));
+    }
    }
    else if(button.dataset.homeMarket)await openMarketplaceProducts(button.dataset.homeMarket,state);
   }catch(error){if(current())toast(error.message||t('İşlem tamamlanamadı.'));}

@@ -43,6 +43,21 @@ final class ReportingRoutes
         }
         if($method!=='GET')return;
         if($path==='/api/work/pending-counts')Http::fail(410,'Bu sayfa kullanımdan kaldırıldı.');
+        if($path==='/api/vizyona-web/orders'){
+            $company=$this->security->company($user,$_GET['company']??null);
+            if($company!==1||(new UpcomingPayoutStore($this->db))->pilot()!==$company)Http::fail(404,'Mağaza bulunamadı.');
+            $policy=new CustomerPermissions($this->db,$company);
+            $policy->require($user,'orders');
+            $amounts=($user['role']??'')==='admin'||CustomerTurnoverDisplay::canView($policy->access($user));
+            $data=(new VizyonaWebStore($this->db))->list($company);
+            foreach($data['rows'] as &$row){
+                unset($row['externalId']);
+                if(!$amounts)$row['totalCents']=null;
+            }
+            unset($row);
+            header('Cache-Control: private, no-store');
+            Http::json((new VizyonaWebSync($this->db,dirname(__DIR__).'/storage'))->health()+$data);
+        }
         if($path==='/api/connection-health'){
             $company=$this->security->company($user,$_GET['company']??null);
             Http::json((new ConnectionHealth($this->db))->storeReport($user,$company));
