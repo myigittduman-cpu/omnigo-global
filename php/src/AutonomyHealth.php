@@ -123,8 +123,8 @@ final class AutonomyHealth
                 if (in_array($status, self::LOGIN, true) || ($item['loginRequired'] ?? false) === true) {
                     $errors[$key.'.login'] = "$label $name aktarımı için satıcı oturumunu yenileyin.";
                 } elseif ($service==='payouts' && $status==='probe' && in_array($slug,['idefix','pttavm','ciceksepeti'],true)
-                    && ($last=strtotime($item['lastSuccessAt']??'')) && $at-$last>=2700) {
-                    $errors[$key]="$label hakediş kaynağı 45 dakikadır güncellenmedi. Satıcı oturumunu kontrol edin.";
+                    && ($last=strtotime($item['panelLastSuccessAt']??$item['lastSuccessAt']??'')) && $at-$last>=2700) {
+                    $errors[$key]="$label hakediş kaynağı en az 45 dakikadır güncellenmedi. Satıcı oturumunu kontrol edin.";
                 } elseif ($service === 'payouts' && !empty($channel['mer2'])) {
                     $errors[$key] = "$label hakediş aktarımı başarısız (MER-2).";
                 } elseif (in_array($status, self::ERRORS, true) || ($service === 'catalog' && !empty($channel['catalogFailure']))) {

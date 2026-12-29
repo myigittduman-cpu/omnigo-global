@@ -53,6 +53,10 @@ final class MarketplaceServiceHealth
                     ?"Ödenmiş emirler ve son $historyDays günün satış satırı kazançları okunur. En erken vade kesin ödeme tarihi değildir."
                     :'Trendyol’un ödendi durumundaki ödeme emirleri okunur. Satış satırı kazançları henüz doğrulanmadı.')];
         }
+        // An earnings API refresh must not advance the independent payout calendar clock.
+        if($provider==='idefix'&&isset($panel['lastSuccessAt'],$sources['payouts'])){
+            $sources['payouts']['panelLastSuccessAt']=$panel['lastSuccessAt'];
+        }
         if(isset(ReturnRequestList::PROVIDERS[$provider])){
             $sources['requests']=$this->requests($company,$provider,$sync,$jobs,$configured,$active);
         }

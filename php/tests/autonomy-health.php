@@ -55,6 +55,10 @@ $initial=AutonomyHealth::inspect($probe,[],$now);
 assertHealth(!$initial['stores'][4]['issues']);
 $probe['capturedAt']=$now+302;
 assertHealth(count(AutonomyHealth::inspect($probe,$initial,$now+302)['stores'][4]['issues'])===1);
+$probe['stores'][4]['channels']['idefix']['payouts']=['status'=>'probe','lastSuccessAt'=>gmdate('c',$now+300),'panelLastSuccessAt'=>gmdate('c',$now-7200)];
+assertHealth(isset(AutonomyHealth::inspect($probe,$initial,$now+302)['stores'][4]['alerts']['idefix.payouts']));
+$probe['stores'][4]['channels']['idefix']['payouts']['panelLastSuccessAt']=gmdate('c',$now+300);
+assertHealth(!AutonomyHealth::inspect($probe,$initial,$now+302)['stores'][4]['issues']);
 echo "Autonomy health OK\n";
 
 $problem=['alerts'=>['amazontr.requests'=>'Amazon iade','n11.orders'=>'n11 sipariş'],'pending'=>[]];

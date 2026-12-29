@@ -312,16 +312,24 @@ final class ConnectionHealth
                     $orderJob=$market['name'];
                     $orderSuccess=$last;
                     // Claiming a lease increments attempts before the first request is sent.
-                    $firstPoll = $key==='pazarama' && ($j['state']??null)==='running'
+                    $publishedOrders = match($key) {
+                        'pazarama'=>!empty($s['salesPublished']),
+                        'idefix','trendyol'=>!empty($s['ordersPublished']),
+                        default=>false,
+                    };
+                    $firstPoll = $publishedOrders && ($j['state']??null)==='running'
                         && (int)$j['attempts']===1 && empty($j['error']) && (int)$j['lease_until']>time()
-                        && !empty($s['salesPublished']) && empty($s['failure']) && empty($s['financialSnapshotHeld'])
+                        && empty($s['failure']) && empty($s['financialSnapshotHeld'])
                         && strtotime($last??'')<=time()+30;
                     if($status==='running'&&$last&&$salesPublished&&((int)($j['attempts']??0)===0||$firstPoll)
                         &&(SyncFreshness::age($last,time())??PHP_INT_MAX)<=(SyncFreshness::fast($key)?SyncFreshness::TARGET_SECONDS:3600)){
                         $status='ready';
                         $message='Son sipariş aktarımı başarılı.';
                     }
-                    if(array_key_exists($orderJob,$waiting)&&($status!=='ready'||!IntegrationHealthSnapshot::successAfterIncident($orderJob,$orderSuccess,$incident))){
+                    // An older verified recovery can remain in progress, but never mark it fresh.
+                    $inProgress=$firstPoll&&$salesPublished&&$status==='running'&&in_array($key,['idefix','trendyol'],true)
+                        &&(SyncFreshness::age($last,time())??PHP_INT_MAX)<900;
+                    if(array_key_exists($orderJob,$waiting)&&(($status!=='ready'&&!$inProgress)||!IntegrationHealthSnapshot::successAfterIncident($orderJob,$orderSuccess,$incident))){
                         if($status!=='error')$message='Son aktarım sorununun düzeldiği henüz doğrulanmadı.';
                         $status='error';
                     }

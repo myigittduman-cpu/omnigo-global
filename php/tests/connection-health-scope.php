@@ -141,6 +141,21 @@ $saveState('sync_idefix',['lastSuccessAt'=>$old,'watermark'=>$old,'startDate'=>'
 $db->run("INSERT INTO jobs(company_id,provider,state,next_run,attempts) VALUES(?,'idefix','pending',?,0)",[$one,$now+60]);
 $idefix=array_column($health->report($admin,0,$one)['items'],null,'channel')['idefix'];
 check($idefix['status']==='ready'&&$idefix['lastSuccessAt']===$stamp,'Yeni sipariş kontrolü başarılıysa eski arşiv saati bağlantıyı arızalı göstermez.');
+$db->run("UPDATE records SET payload=? WHERE company_id=? AND kind='integration_health'",[json_encode(['idefix'=>[
+    'open'=>true,'detectedAt'=>gmdate('c',$now-600),'waitingFor'=>['idefix'=>gmdate('c',$now-700)]
+]],JSON_THROW_ON_ERROR),$one]);
+$readIdefix=static fn()=>array_column($health->report($admin,0,$one)['items'],null,'channel')['idefix']['status'];
+$db->run("UPDATE jobs SET state='running',attempts=1,lease_until=? WHERE company_id=? AND provider='idefix'",[$now+90,$one]);
+check($readIdefix()==='ready','A first poll retains verified recent order coverage');
+$db->run("UPDATE jobs SET attempts=2 WHERE company_id=? AND provider='idefix'",[$one]);
+check($readIdefix()==='error','Retry cannot hide an incident');
+$db->run("UPDATE jobs SET attempts=1 WHERE company_id=? AND provider='idefix'",[$one]);
+foreach([360=>'running',650=>'error',1200=>'error'] as $age=>$expected){
+    $db->run("UPDATE records SET payload=? WHERE company_id=? AND kind='sync_idefix'",[json_encode([
+        'watermark'=>gmdate('c',$now-$age),'ordersPublished'=>true,'startDate'=>'2026-11-01T00:00:00Z'
+    ],JSON_THROW_ON_ERROR),$one]);
+    check($readIdefix()===$expected,'Only a post-incident read supports an active poll');
+}
 check(\Omnigo\SyncFreshness::recentOrderSuccess(['recentOrders'=>['lastSuccessAt'=>$stamp,'watermark'=>$now-3600]],$old)===$old,'Geçmişe yetişen tarama güncel aktarım sayılmaz.');
 check(\Omnigo\SyncFreshness::recentOrderSuccess(['recentOrders'=>['lastSuccessAt'=>$stamp]],$old)===$old,'Tamamlanmış kapsama kanıtı olmadan saat güncellenmez.');
 

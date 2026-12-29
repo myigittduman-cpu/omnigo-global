@@ -63,6 +63,9 @@ final class TransferSnapshot
                     $service = $services[$type] ?? $item['transfers'][$type] ?? [];
                     if ($type === 'catalog') $service['lastSuccessAt'] ??= $catalog['last_success'] ?? null;
                     $channel[$type] = self::service($service);
+                    if ($key==='idefix' && $type==='payouts' && isset($service['panelLastSuccessAt'])) {
+                        $channel[$type]['panelLastSuccessAt']=self::service(['lastSuccessAt'=>$service['panelLastSuccessAt']])['lastSuccessAt'];
+                    }
                 }
                 $channel['catalogFailure'] = !empty($catalog['error'])
                     || in_array($channel['catalog']['status'], ['failed','error','retry','blocked'], true);

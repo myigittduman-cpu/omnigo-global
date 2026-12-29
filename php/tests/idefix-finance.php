@@ -32,6 +32,10 @@ try{
  check($fallback['status']==='probe'&&$fallback['readVerified']&&str_contains($fallback['message'],'sipariş kazançları güncel'),
      'Eski panel takvimi güncel İdefix sipariş kazançlarını gölgelememeli');
  check($health->channel($company,'idefix',[],[],true,true)['payouts']['status']==='stale','API de doğrulanmadığında eski panel yeşil gösterilmez');
+ $published['days']=[gmdate('Y-m-d')=>100];
+ $finance->writeState($company,$sourceKey,['published'=>$published],$finance->state($company,$sourceKey));
+ $stale=$health->channel($company,'idefix',[],$jobs,true,true)['payouts'];
+ check($stale['panelLastSuccessAt']===gmdate('c',$published['checkedAt'])&&$stale['lastSuccessAt']!==$stale['panelLastSuccessAt'],'Panel and earnings timestamps must not overwrite one another');
  $finance->writeState($company,$sourceKey,['published'=>array_replace($published,['checkedAt'=>time()])],$finance->state($company,$sourceKey));
  $panel=$health->channel($company,'idefix',[],$jobs,true,true)['payouts'];
  check($panel['status']==='probe'&&$panel['readVerified']&&str_contains($panel['message'],'Satıcı panelindeki tahmini'),
