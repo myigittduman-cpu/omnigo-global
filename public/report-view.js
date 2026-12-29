@@ -14,6 +14,7 @@ import {manualSalesReport} from './manual-sales-view.js';
 import {insightSection} from './report-stock-insights.js';
 import {calendarToday,shiftCalendarDay} from './calendar-date.js';
 import {customerCan} from './customer-access.js';
+import {webOrdersEntry} from './vizyona-web-orders.js';
 export function analysisShell(state){
  const key=state.company+':'+state.month,today=now(),publicDemo=state.data.publicDemo===true;
  if(state.reportFilters?.key!==key){
@@ -25,6 +26,7 @@ export function analysisShell(state){
  if(f.to>today)f.to=today;
  Object.assign(f,analysisPeriodRange(f.period,today,state.data?.marketplaceSales?.historyStart));
  const shopify=state.view==='shopify';
+ const web=state.view==='analytics'?webOrdersEntry(state):'';
  if(shopify)f.channel='Shopify';
  const showMap=f.viewMode==='map'||(!f.viewMode&&!publicDemo&&!shopify);
  if(!marketplaceVisible(f.channel)||(!shopify&&!state.data.channels.some(c=>c.name===f.channel)))f.channel='all';
@@ -36,6 +38,7 @@ export function analysisShell(state){
   <button class="btn" type="button" data-analysis-view="map" aria-pressed="${showMap}">Satış haritası</button>
  </div>
  </div>
+ ${web?i18nHtml`<div class="toolbar">${web}<span class="form-help">Son 7 günlük web siparişleri pazaryeri toplamlarına dahil değildir.</span></div>`:''}
  <div class="report-result" aria-live="polite" ${showMap?'hidden':''}>${loadingState('Rapor hazırlanıyor…')}</div>
  <div data-sales-map-root ${showMap?'':'hidden'}></div></section>`;
 }

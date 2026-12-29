@@ -437,20 +437,32 @@ export function selectHealthSection(root,section){
 }
 
 export function healthShell(){return i18nHtml`<section class="reporting" data-reporting="connections"><div class="health-result" aria-live="polite">${loadingState('Bağlantılar kontrol ediliyor…')}</div></section>`;}
-function pendingWebCard(report,q,shopify){
- if(shopify||!isVizyonaStore(report.company)||report.items.some(i=>Number(i.companyId)===1&&i.channel===vizyonaWeb)||
-    !'vizyona web vizyonagrup.com entegra'.includes(q))return '';
+function webHealthCard(report,q,shopify,admin){
+ const health=report.vizyonaWeb;
+ if(!admin||report.readOnly||!health||shopify||!isVizyonaStore(report.company)||report.items.some(i=>Number(i.companyId)===1&&i.channel===vizyonaWeb)||
+    !'vizyona web vizyonagrup.com entegra xml'.includes(q))return '';
+ const checked=Number.isSafeInteger(health.attemptedAt)&&health.attemptedAt>0?health.attemptedAt*1000:null;
+ const status=health.configured!==true?'inactive':health.sourceState==='waiting'?'waiting':
+  health.sourceState==='ready'&&checked?'ready':'error';
+ const [badge,message]={
+  inactive:['XML bağlantısı kurulmadı','Web siparişleri için XML kaynağı tanımlanmamış.'],
+  waiting:['Sipariş bekleniyor','Son 7 gün için XML kaydı bekleniyor.'],
+  ready:['XML aktarımı sağlıklı','Son 7 günün web siparişleri saatlik kontrol ediliyor.'],
+  error:['Kontrol gerekli','Güncel XML aktarımı doğrulanamadı.']
+ }[status];
  return i18nHtml`<article class="health-card"><div class="health-card-body">
   <div class="health-card-head"><h3 class="health-marketplace-heading">${platform(vizyonaWeb)}</h3></div>
-  <span class="health-badge inactive">API erişimi bekleniyor</span>
+  <span class="health-badge ${status}">${esc(i18nT(badge))}</span>
+  <div class="health-order-summary"><p>${esc(i18nT(message))}</p></div>
   <dl><div><dt>Mağaza</dt><dd>www.vizyonagrup.com</dd></div>
-  <div><dt>Bağlantı</dt><dd>Entegra · Vizyona Web</dd></div></dl>
-  <p>Sipariş, iptal ve iade aktarımı henüz başlamadı.</p></div></article>`;
+  <div><dt>Bağlantı</dt><dd>Entegra · Sipariş XML</dd></div>
+  <div><dt>Son kontrol</dt><dd>${timestamp(checked)}</dd></div></dl>
+  </div></article>`;
 }
 export function healthResult(report,search='',options={}){
  const {admin=Boolean(report.commerce),section='marketplaces',shopify=false}=options;
  if(!report.company?.id)return i18nHtml('<p class="report-empty">Bağlantıları görmek için müşteri seçin.</p>');
- const q=search.toLocaleLowerCase('tr-TR'),web=pendingWebCard(report,q,shopify),items=report.items.filter(i=>(String(i.channel).toLowerCase()==='shopify')===shopify&&Number(i.companyId)===Number(report.company.id)&&(i.channel+' '+i.storeName).toLocaleLowerCase('tr-TR').includes(q))
+ const q=search.toLocaleLowerCase('tr-TR'),web=webHealthCard(report,q,shopify,admin),items=report.items.filter(i=>(String(i.channel).toLowerCase()==='shopify')===shopify&&Number(i.companyId)===Number(report.company.id)&&(i.channel+' '+i.storeName).toLocaleLowerCase('tr-TR').includes(q))
   .map(item=>connectionPresentation(report.readOnly?{...item,readOnly:true,message:labels[item.status]??''}:item,report.checkedAt));
  const showStockUpdates=!/^v[iİı]zyona$/iu.test(report.company.name?.trim()??'');
  const summary=items.length?healthChart(items,report.checkedAt,showStockUpdates,admin):web?'':i18nHtml('<p class="report-empty">Bu sayfada eşleşen bağlantı bulunmuyor.</p>');

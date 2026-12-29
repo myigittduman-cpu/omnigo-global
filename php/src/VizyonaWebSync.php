@@ -12,13 +12,15 @@ final class VizyonaWebSync
     public function health():array
     {
         $path=$this->path();
-        if(!is_file($path.'/source'))return ['configured'=>false,'sourceState'=>'unavailable'];
+        if(!is_file($path.'/source'))return ['configured'=>false,'sourceState'=>'unavailable','attemptedAt'=>0];
+        $at=0;
         try{
             $state=json_decode((string)@file_get_contents($path.'/last.json'),true,4,JSON_THROW_ON_ERROR);
-            if(($state['time']??0)>time()-7200&&in_array($state['result']??null,['waiting','ready'],true))
-                return ['configured'=>true,'sourceState'=>$state['result']];
+            if(is_int($state['time']??null)&&$state['time']<=time())$at=max(0,$state['time']);
+            if($at>time()-7200&&in_array($state['result']??null,['waiting','ready'],true))
+                return ['configured'=>true,'sourceState'=>$state['result'],'attemptedAt'=>$at];
         }catch(\Throwable){}
-        return ['configured'=>true,'sourceState'=>'unavailable'];
+        return ['configured'=>true,'sourceState'=>'unavailable','attemptedAt'=>$at];
     }
 
     public static function download(string $url):?string

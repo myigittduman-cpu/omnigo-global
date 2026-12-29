@@ -1,3 +1,4 @@
+import {canReadVizyonaWeb,openVizyonaWebOrders} from './vizyona-web-orders.js';
 import {salesDistribution} from './balanced-overview.js';
 import {salesTurnoverVisible} from './sales-turnover.js';
 import {api} from './api.js';
@@ -36,7 +37,39 @@ export function dailyOrderFigures(data,connected=[]){
   channels.map(row=>channelStart(row)+number(row.orders)+amount(row.grossCents)+'</b></span>').join('');
 }
 
+export function webDailyLabel(data,day,showAmounts){
+ if(!data?.configured||data.day!==day||data.sourceState==='unavailable')return t('Güncel veri doğrulanamadı');
+ if(data.sourceState==='waiting')return t('XML kaydı bekleniyor');
+ if(data.sourceState!=='ready'||!Number.isSafeInteger(data.count)||data.count<0)return t('Güncel veri doğrulanamadı');
+ return data.count+' '+t('sipariş')+(showAmounts&&Number.isSafeInteger(data.totalCents)?' · '+money(data.totalCents):'');
+}
+
+function bindDailyWeb(holder,state,signal){
+ let scope='',value=null,next=0,controller=null;
+ signal.addEventListener('abort',()=>controller?.abort(),{once:true});
+ return async function update(token,day,key){
+  const entry=holder.querySelector('[data-web-today]');
+  if(!entry||!canReadVizyonaWeb(state)||signal.aborted)return;
+  if(scope!==key){controller?.abort();scope=key;value=null;next=0;controller=null;}
+  const active=()=>!signal.aborted&&scope===key&&sameWorkspace(state,token)&&calendarToday()===day&&canReadVizyonaWeb(state);
+  entry.onclick=()=>{if(active())openVizyonaWebOrders(state);};
+  const paint=()=>{
+   const text=holder.querySelector('[data-web-today] b');
+   if(text&&active()&&value)text.textContent=webDailyLabel(value,day,salesTurnoverVisible(state.data)&&state.data.homeDay?.showAmounts!==false);
+  };
+  paint();
+  if(controller||Date.now()<next||document.hidden||!holder.isConnected||holder.closest('.workspace')?.querySelector('[data-full-page-back]'))return;
+  const current=new AbortController();controller=current;
+  try{
+   const result=await api('/vizyona-web/orders?company='+token.company+'&view=summary','GET',undefined,{signal:current.signal});
+   if(active()){value=result;next=Date.now()+5*minute;}
+  }catch{if(active()){value={};next=Date.now()+minute;}}
+  finally{if(controller===current){controller=null;paint();}}
+ };
+}
+
 export function bindDailyOrders(holder,state,signal){
+ const web=bindDailyWeb(holder,state,signal);
  let scope='',markup='',expires=0,request=null;
  function paint(){
   const output=holder.querySelector('[data-daily-orders]');
@@ -45,6 +78,7 @@ export function bindDailyOrders(holder,state,signal){
  async function refresh(){
   const token=workspaceToken(state),day=calendarToday();
   const key=[token.user,token.company,token.revision,day].join('/');
+  void web(token,day,key);
   if(scope!==key||!holder.querySelector('[data-daily-orders]')){
    request?.abort();request=null;scope=key;expires=0;markup=esc(t('Siparişler yükleniyor…'));paint();
   }
@@ -88,7 +122,9 @@ function dashboardDaySection(state,ordersLink){
 }
 
 export function homeSalesSection(state,ordersLink,restricted){
- const daily=ordersLink&&!restricted?dailyOrdersSection():dashboardDaySection(state,ordersLink);
+ const web=ordersLink&&canReadVizyonaWeb(state)?'<button type="button" class="home-daily-orders" data-web-today aria-haspopup="dialog">'+
+  esc(t('Vizyona Web'))+' · '+esc(t('Bugün'))+' · <b>'+esc(t('Yükleniyor…'))+'</b> · '+esc(t('Ciroya dahil değil'))+' →</button>':'';
+ const daily=(ordersLink&&!restricted?dailyOrdersSection():dashboardDaySection(state,ordersLink))+web;
  const month=state.data?.homeMonth;
  if(!month&&!restricted)return '<section class="home-sales-summary">'+daily+'<p class="report-empty">'+esc(t('Aylık satış dağılımı bu hesap için kullanılamıyor.'))+'</p></section>';
  const amounts=month?.showAmounts===true&&salesTurnoverVisible(state.data);

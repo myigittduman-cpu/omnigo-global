@@ -26,7 +26,7 @@ test('web order data stays read only and escapes text, suppresses amounts and ke
  assert.doesNotMatch(webOrdersTable(data,false),/Sipariş tutarı|1\.250|₺/);
 });
 test('unconfigured, unverified and empty web feeds never manufacture order data',()=>{
- assert.match(webOrdersTable({...data,configured:false},true),/API erişimi bekleniyor/);
+ assert.match(webOrdersTable({...data,configured:false},true),/XML bağlantısı kurulmadı/);
  assert.match(webOrdersTable({...data,checkedAt:null},true),/doğrulanamadı/);
  assert.match(webOrdersTable({...data,rows:[]},true,data.checkedAt),/Son 7 günlük XML/);
  for(const override of [{configured:false},{checkedAt:null},{rows:[]}])assert.doesNotMatch(webOrdersTable({...data,...override},true),/A&lt;42|1\.250|₺|<table/);

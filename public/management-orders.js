@@ -17,6 +17,7 @@ import {pageSnapshot} from './workspace-page-cache.js';
 import {managementOrdersShell,managementOrderProviderOptions,managementOrderRows,managementOrdersPager} from './management-orders-view.js';
 import {t,text} from './i18n.js';
 import {toast} from './ui.js';
+import {bindVizyonaOrderSource} from './website-order-links.js';
 
 export function bindManagementOrders(root,state){
  const shopify=state.view==='shopify';
@@ -27,6 +28,7 @@ export function bindManagementOrders(root,state){
  const snapshot=pageSnapshot(state,shopify?'shopify-managementOrders':'managementOrders',['query','status','provider','province','page','pageSize','data']);
  snapshot.restore(model);
  scopeOrderMarketplaces(state,model);
+ bindVizyonaOrderSource(root,state,model,current);
  const reads=latestPageRead(model,current);
  root.innerHTML=managementOrdersShell(model);
  const form=root.querySelector('form'),body=root.querySelector('tbody');
@@ -40,7 +42,7 @@ export function bindManagementOrders(root,state){
  function paint(data){
   if(data?.orderStatuses)paintContent(form.elements.namedItem('status'),orderStatusOptions({...model,data}));
   const requestFilter=providerSelect.value;
-  if(!shopify&&paintContent(providerSelect,managementOrderProviderOptions(data,undefined,model.marketplaces))){
+  if(!shopify&&paintContent(providerSelect,managementOrderProviderOptions(data,undefined,model.marketplaces,model.vizyonaWeb))){
    providerSelect.value=requestFilter||model.provider;
    if(!providerSelect.value)providerSelect.value='all';
   }

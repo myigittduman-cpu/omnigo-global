@@ -53,3 +53,12 @@
  .market-product-summary{font-size:12px}
  .home-marketplace-products .market-product-scroll :is(td,th){padding:13px 10px}
 }
+.home-marketplace-products [data-web-filters] input,
+.home-marketplace-products [data-web-filters] select{
+ min-width:0;max-width:100%;min-height:44px;padding:8px 12px;border-radius:8px;
+ border:1px solid var(--product-line);background:var(--control-surface,#243349);color:inherit;font-size:16px
+}
+.home-marketplace-products [data-web-filters] input{flex:1 1 280px}
+.home-marketplace-products [data-web-filters] select{flex:0 1 180px}
+.home-marketplace-products [data-web-count]{color:var(--product-gold);font-variant-numeric:tabular-nums}
+@media(max-width:520px){.home-marketplace-products [data-web-filters] select{flex:1 1 auto}}

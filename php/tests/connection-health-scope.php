@@ -252,3 +252,10 @@ foreach(['n11','pazarama'] as $market){
     $due=(int)$db->one('SELECT next_run FROM jobs WHERE company_id=? AND provider=?',[$fiesta,$job])['next_run'];
     check(($due<=time())===($market==='pazarama'),'Only a Pazarama order may wake the finance job');
 }
+
+// Web feed diagnostics are scoped to the selected Vizyona account, never a global report.
+check(!isset($health->report($admin,0,$one)['vizyonaWeb']),'Different company name must not unlock web diagnostics');
+$db->run('UPDATE companies SET name=? WHERE id=?',['VİZYONA',$one]);
+$web=$health->report($admin,0,$one)['vizyonaWeb']??[];
+check(isset($web['configured'],$web['sourceState'])&&!array_diff(array_keys($web),['configured','sourceState','attemptedAt']),'Only web source health is exposed');
+check(!isset($health->report($admin,0,$two)['vizyonaWeb'])&&!isset($health->report($admin)['vizyonaWeb']),'Web status belongs to one selected store');

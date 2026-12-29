@@ -153,7 +153,12 @@ final class ConnectionHealth
     public function report(array $user,int $page=0,?int $selectedCompany=null): array
     {
         Security::admin($user);
-        return $this->collect($user,$page,$selectedCompany,false);
+        $report=$this->collect($user,$page,$selectedCompany,false);
+        if($selectedCompany===1&&(new UpcomingPayoutStore($this->db))->pilot()===$selectedCompany){
+            $health=(new VizyonaWebSync($this->db,dirname(__DIR__).'/storage'))->health();
+            $report['vizyonaWeb']=array_intersect_key($health,array_flip(['configured','sourceState','attemptedAt']));
+        }
+        return $report;
     }
 
     public function storeReport(array $user,int $company):array

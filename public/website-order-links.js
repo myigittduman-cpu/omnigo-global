@@ -2,6 +2,34 @@ import {api} from './api.js';
 import {escapeWebsite as esc} from './website-format.js';
 import {html} from './i18n.js';
 import {sameWorkspace,workspaceToken} from './workspace-context.js';
+import {canReadVizyonaWeb,openVizyonaWebOrders} from './vizyona-web-orders.js';
+
+// XML orders have a different time window and no shipment actions. Never send
+// their shortcut as a marketplace provider or save it in the orders snapshot.
+export function bindVizyonaOrderSource(root,state,model,current){
+ model.vizyonaWeb=state.view==='orders'&&canReadVizyonaWeb(state);
+ if(!model.vizyonaWeb)return;
+ const open=()=>{if(current()&&state.view==='orders'&&canReadVizyonaWeb(state))openVizyonaWebOrders(state);};
+ root.addEventListener('click',event=>{
+  if(event.target.closest('[data-vizyona-orders]'))open();
+ });
+ root.addEventListener('change',event=>{
+  const select=event.target;
+  if(!select.matches('[data-order-filters] select[name="provider"]')||select.value!=='vizyona-web')return;
+  event.stopPropagation();
+  select.value=model.provider;
+  if(!select.value)select.value='all';
+  open();
+ },true);
+}
+
+export function vizyonaOrderButton(model){
+ return model.vizyonaWeb&&model.provider!=='shopify'?html`<button type="button" class="btn" data-vizyona-orders aria-haspopup="dialog">Vizyona Web · Siparişler</button>`:'';
+}
+
+export function vizyonaOrderOption(enabled){
+ return enabled?html`<option value="vizyona-web">Vizyona Web</option>`:'';
+}
 
 export async function bindWebsiteOrderLinks(root,state){
  const token=workspaceToken(state);

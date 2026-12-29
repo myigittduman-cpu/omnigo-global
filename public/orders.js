@@ -19,7 +19,7 @@ import {bindShipmentOperations} from './shipment-operations.js';
 import {shipmentProductMode} from './shipment-product-policy.js';
 import {workspaceToken,sameWorkspace} from './workspace-context.js';
 import {now} from './ui.js';
-import {bindWebsiteOrderLinks} from './website-order-links.js';
+import {bindWebsiteOrderLinks,bindVizyonaOrderSource} from './website-order-links.js';
 export function bindOrders(app,state){
  const shopify=state.view==='shopify';
  const root=app.querySelector('[data-orders]');if(!root||!customerCan(state,'orders'))return;
@@ -30,6 +30,7 @@ export function bindOrders(app,state){
  const reads=latestPageRead(model,current);
  const snapshot=pageSnapshot(state,shopify?'shopify-orders':'orders',["data","history","status","provider","query","from","to","page","pageSize"]);snapshot.restore(model);
  scopeOrderMarketplaces(state,model);
+ bindVizyonaOrderSource(root,state,model,current);
  const search=bindLiveSearch(root,{formSelector:'[data-order-filters]',fieldName:'query',current,isBusy:()=>model.busy});
  const menus=bindShipmentOperations(root);
  const paint=()=>{if(current())search.paint(()=>{menus.close();paintContent(root,ordersView(model));});};

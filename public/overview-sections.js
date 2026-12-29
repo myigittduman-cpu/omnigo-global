@@ -14,6 +14,7 @@ import {customerPageVisible} from './customer-access.js';
 import {customerOverviewMenu} from './customer-overview-menu.js';
 import {usesCustomerOverviewTabs} from './customer-overview-layout.js';
 import {bindOverviewSalesDistribution} from './balanced-overview.js';
+import {webOrdersEntry,bindWebOrdersEntry} from './vizyona-web-orders.js';
 
 const overviewMeasureVisits=new WeakMap();
 
@@ -32,7 +33,8 @@ export function overviewSections(state,{summary,sales,header=''}){
  const tabs=Object.entries(sections).map(([key,label])=>html`<button class="btn" type="button" role="tab" id="overview-tab-${key}" data-overview-tab="${key}" aria-selected="${active===key}" aria-controls="overview-panel-${key}" tabindex="${active===key?0:-1}">${t(label)}${key==='attention'?'<span class="attention-count" data-attention-count hidden></span>':''}</button>`).join('');
  const contents={closing:()=>closingShell(),summary:()=>summary,sales:()=>sales,top:()=>topShell(state),attention:()=>attentionShell(state)};
  const panels=Object.keys(sections).map(key=>html`<div id="overview-panel-${key}" role="tabpanel" aria-labelledby="overview-tab-${key}" ${key===active?'':'hidden'}>${contents[key]()}</div>`).join('');
- return html`<section class="overview-sections" data-overview-sections>${header}<nav class="overview-section-tabs ${state.user?.role==='admin'?'overview-section-tabs--admin':usesCustomerOverviewTabs(state)?'overview-section-tabs--customer':''}" role="tablist" aria-label="Genel bakış bölümleri">${tabs}</nav>${panels}</section>`;
+ const web=webOrdersEntry(state);
+ return html`<section class="overview-sections" data-overview-sections>${header}${web?html`<div class="toolbar">${web}<span class="form-help">Son 7 günlük web siparişleri pazaryeri toplamlarına dahil değildir.</span></div>`:''}<nav class="overview-section-tabs ${state.user?.role==='admin'?'overview-section-tabs--admin':usesCustomerOverviewTabs(state)?'overview-section-tabs--customer':''}" role="tablist" aria-label="Genel bakış bölümleri">${tabs}</nav>${panels}</section>`;
 }
 function topShell(state){
  return html`<section class="panel overview-top-products"><div class="panel-heading"><h2>En Çok Satan 10</h2><label class="overview-top-filter">Pazaryeri<select data-overview-top-channel><option value="all">Tüm pazaryerleri</option>${state.data.channels.filter(c=>c.status==='active').map(c=>html`<option value="${esc(c.name)}">${esc(c.name)}</option>`).join('')}</select></label></div><p class="panel-note">${t(!isVizyonaReport(state.data)&&state.data.turnoverDisplayBasis==='after_cancellations'?'Üstte seçtiğiniz tarih aralığı · İptal sonrası satış adedine göre ilk 10 ürün':isVizyonaReport(state.data)||state.data.turnoverDisplayBasis==='before_cancellations'?'Üstte seçtiğiniz tarih aralığı · Satış adedine göre ilk 10 ürün':'Üstte seçtiğiniz tarih aralığı · Net satış adedine göre ilk 10 ürün')}</p><div data-overview-top-result></div></section>`;
@@ -60,6 +62,7 @@ export function bindOverviewSections(root,state,options={}){
   workspace.classList.add('overview-measures-entering');
  }
  if(!workspace)return;
+ bindWebOrdersEntry(workspace,state);
  const sections=overviewSectionOptions(state);
  const token=workspaceToken(state),view=state.view,result=workspace.querySelector('[data-overview-top-result]'),filter=workspace.querySelector('[data-overview-top-channel]');
  if(filter&&state.overviewSections?.company===state.company&&[...filter.options].some(o=>o.value===state.overviewSections.channel))filter.value=state.overviewSections.channel;
