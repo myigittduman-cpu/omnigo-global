@@ -54,7 +54,8 @@
  display:grid;grid-template-columns:minmax(0,1fr) 8px;gap:8px 14px;justify-items:start;align-content:center;text-align:start
 }
 .stock-menu .stock-operation>span{font-size:.98rem;font-weight:650}
-.stock-menu .stock-operation>small{font-size:.83rem;font-weight:400;color:var(--muted,#b9c3d3);text-align:start}
+.stock-menu .stock-operation>span:not([data-feature-badge]){grid-area:1 / 1;min-inline-size:0;max-inline-size:100%}
+.stock-menu .stock-operation>small{grid-area:2 / 1;min-inline-size:0;max-inline-size:100%;font-size:.83rem;font-weight:400;color:var(--muted,#b9c3d3);text-align:start}
 .stock-menu [data-marketplace-status]>small{color:inherit}
 .stock-menu .stock-operation::after{
  content:"";grid-area:1 / 2 / 3 / 3;align-self:center;inline-size:6px;block-size:6px;transform:rotate(45deg);

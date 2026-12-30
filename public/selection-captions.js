@@ -1,5 +1,6 @@
 const scope='#app,dialog';
-const excluded='.workspace-menu-link,.mobile-nav button';
+// Stock menu cards use their own title accent and reserve ::after for the arrow.
+const excluded='.workspace-menu-link,.mobile-nav button,.stock-menu .stock-operation';
 const pressable=[
  'stock-cards-section','file-center-view','notification-category','health-section-button','payment-list-tab',
  'analysis-period','inbox-status','inbox-provider-filter','attention-type','filter','city','delivery-queue',
