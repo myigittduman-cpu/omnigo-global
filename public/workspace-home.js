@@ -119,7 +119,10 @@ export function mountHomePanel(header,topbar,state,signal,navigate){
     if(sameWorkspace(state,token)&&competitorChannels(state).length)await openCompetitorAnalysis(state);
    }
    else if(button.hasAttribute('data-parasut-invoices')){
-    if(sameWorkspace(state,token)&&canEstimateProfit(state)&&Number(state.company)===4)location.assign('/parasut-connect.html?company=4');
+    const allowed=()=>current()&&sameWorkspace(state,token)&&canEstimateProfit(state)&&Number(state.company)===4;
+    if(!allowed())return;
+    const {openParasutInvoices}=await import('./parasut-invoices.js');
+    if(allowed())await openParasutInvoices(state,allowed);
    }
    else if(button.hasAttribute('data-profit-estimate')){
     const active=()=>current()&&sameWorkspace(state,token)&&canEstimateProfit(state);

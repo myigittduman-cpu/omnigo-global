@@ -15,11 +15,6 @@
   min-width: 0;
 }
 
-body:has([data-parasut-connect]) .parasut-return {
-  margin: clamp(1rem, 5vh, 3rem) auto;
-  width: calc(100% - 2rem);
-}
-
 [data-parasut-connect] > *, [data-parasut-connect] label > * { min-width: 0; max-width: 100%; }
 [data-parasut-connect] .btn { white-space: normal; height: auto; min-height: 44px; }
 [data-parasut-connect] > div { display: grid; gap: .75rem; }
@@ -34,23 +29,33 @@ body:has([data-parasut-connect]) .parasut-return {
 [data-fiesta-trial] summary { cursor:pointer; }
 [data-fiesta-trial] [role=status] { margin:0; }
 
-body:has([data-parasut-connect]) {
+body:has(> [data-invoice-standalone]) {
   background: radial-gradient(ellipse at 18% 0,#21334b,transparent 58%),#0d1828;
   margin:0; color-scheme:dark; min-height:100dvh;
 }
-body:has([data-parasut-connect]) .parasut-return {
-  --fa-gold:#efd398; --fa-muted:#bdcce1; --fa-rule:#344863;
-  width:min(1240px,calc(100% - 48px)); max-width:none; margin:0 auto;
-  background:none; border:0; box-shadow:none; padding:0 0 48px;
-  line-height:1.5; color:#f0f5fc; font: 15px/1.5 "DM Sans", "Segoe UI", Arial, sans-serif; overflow-wrap:anywhere;
+#app[data-invoice-standalone] {
+  width:100%;max-width:none;margin:0;
+  padding:0 var(--workspace-gutter,22px) 48px;
+  background:none;border:0;box-shadow:none;scrollbar-gutter:stable;
+  color:#f0f5fc;font:15px/1.5 var(--corporate-font,"Segoe UI",Arial,sans-serif);
 }
+.parasut-return {--fa-gold:#efd398;--fa-muted:#bdcce1;--fa-rule:#344863;overflow-wrap:anywhere}
+.parasut-invoices-dialog {scrollbar-gutter:stable;overflow-anchor:none;color-scheme:dark}
+.parasut-invoices-dialog .parasut-return {line-height:1.5;align-content:start}
+.parasut-invoices-dialog [data-order-center]>.fa-toolbar {justify-content:flex-end}
+.parasut-invoices-dialog #baglanti {margin:0}
+.parasut-invoices-dialog .fa-empty {min-height:clamp(165px,12vw,190px)}
+.parasut-return [data-order-center][aria-busy=true] .fa-btn:disabled {opacity:1;cursor:progress}
+.parasut-return [data-order-center][aria-busy=true] .fa-metrics strong {color:var(--fa-muted)}
 .parasut-return *, .parasut-return {box-sizing:border-box;min-width:0;}
 .parasut-return [hidden] {display:none!important}
 .fa-brand,.fa-toolbar,.fa-actions {display:flex;align-items:center;flex-wrap:wrap;gap:12px}
 .fa-brand,.fa-toolbar {justify-content:space-between}
-.fa-brand {padding-block:8px;border-bottom:1px solid var(--fa-rule);margin-bottom:26px}
-.fa-brand img {display:block;object-fit:contain;width:144px;height:82px}
+.fa-brand {position:sticky;top:0;z-index:1;background:#1c293b;padding:6px 10px;border-bottom:1px solid var(--fa-rule);margin-bottom:18px}
+.fa-brand img {display:block;object-fit:contain;width:100px;height:56px}
 .fa-brand a {font-weight:600;text-decoration:none}
+#app[data-invoice-standalone][aria-busy=true] #baglanti>:not([data-parasut-status]) {display:none}
+#app[data-invoice-standalone] :is(#baglanti,[data-order-center]) {scroll-margin-block-start:88px}
 [data-order-center]:not([hidden]),.fa-stack,.fa-card {display:grid;gap:18px;grid-template-columns:minmax(0,1fr)}
 .parasut-return :is(h1,h2,p) {margin:0}
 .parasut-return h1 {font-size:clamp(24px,3vw,34px);line-height:1.25;color:#fff;font-weight:650;letter-spacing:-.6px}
@@ -109,9 +114,9 @@ body:has([data-parasut-connect]) .parasut-return {
  .fa-line>strong:last-child {text-align:start}
 }
 @media(max-width:680px){
- body:has([data-parasut-connect]) .parasut-return {width:calc(100% - 28px);font-size:14px}
+ #app[data-invoice-standalone] {padding-inline:var(--workspace-gutter,12px);font-size:14px}
  .fa-brand {margin-bottom:18px}
- .fa-brand img {height:68px;width:115px}
+ .fa-brand img {height:48px;width:90px}
  .fa-metrics,.fa-editor {grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
  .fa-metrics .fa-btn {padding:13px;font-size:13px}
  .fa-grid,.fa-totals,.fa-line {grid-template-columns:1fr}
@@ -153,5 +158,8 @@ body:has([data-parasut-connect]) .parasut-return {
 }
 @media(max-width:680px){
  [data-order-center]>.fa-toolbar>.fa-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
- [data-order-center]>.fa-toolbar>.fa-actions>a{grid-column:1/-1}
+ [data-order-center]>.fa-toolbar>.fa-actions>[data-invoice-settings]{grid-column:1/-1}
+ .parasut-return .fa-btn {white-space:normal;text-align:center;padding-inline:8px}
+ .parasut-return :is(input,select) {font-size:16px}
+ .parasut-return .fa-editor :is(label,button) {min-width:0}
 }

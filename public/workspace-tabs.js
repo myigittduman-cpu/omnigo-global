@@ -198,6 +198,7 @@ export function createWorkspaceTabs(app,state,{pageHistory,showHome,allowed,noti
   const market=item.dataset.homeMarket;
   const selector=item.hasAttribute('data-competitor-analysis')?'.competitor-analysis':
    item.hasAttribute('data-profit-estimate')?'.profit-estimate-dialog':
+   item.hasAttribute('data-parasut-invoices')?'.parasut-invoices-dialog':
    item.hasAttribute('data-open-settings')?'.settings-dialog':
    item.hasAttribute('data-open-gmail')?'[data-gmail]':'';
   if(!market&&!selector)return;

@@ -25,7 +25,7 @@ test('Geniş alt sayfalar araç çubuğunun altında tam açılır ve önceki sa
  assert.equal(showWorkspacePage({ownerDocument:doc,matches:()=>false}),false);
  for(const selector of ['.settings-dialog','.settings-page-dialog','.customer-settings-dialog','.customer-permissions-dialog',
   '.customer-setup-dialog','.marketplace-editor-dialog','.system-health-detail','.order-detail-dialog','.operation-dossier-dialog',
-  '.inventory-dialog','.transfer-status-dialog','.gmail-workspace-dialog','.notification-detail-dialog','.sales-map-dialog']){
+  '.inventory-dialog','.transfer-status-dialog','.gmail-workspace-dialog','.notification-detail-dialog','.sales-map-dialog','.parasut-invoices-dialog']){
   const bar={dataset:{},querySelector(){return this.exit;},append(exit){this.exit=exit;}};
   const props=new Map(),header={parentElement:bar,dataset:{},hasAttribute:()=>false,setAttribute(){}};
   const dialog=Object.assign(new EventTarget(),{

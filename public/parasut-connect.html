@@ -9,11 +9,11 @@
  <link rel="stylesheet" href="/base.css">
  <link rel="stylesheet" href="/corporate-design.css">
  <link rel="stylesheet" href="/parasut-oauth-return.css">
- <link rel="stylesheet" href="/parasut-connect.css?v=fiesta8">
+ <link rel="stylesheet" href="/parasut-connect.css?v=fiesta9">
 </head>
 <body>
- <main id="app" class="parasut-return">
-  <header class="fa-brand"><a href="/" aria-label="Omnigo ana menü"><img src="/assets/omnigo-logo.png" width="150" height="84" alt="Omnigo Global"></a><a href="/">← Ana menü</a></header>
+ <main id="app" class="parasut-return" data-invoice-standalone aria-busy="true">
+  <header class="fa-brand"><a class="btn primary" href="/" data-invoice-back>← Geri</a><img src="/assets/omnigo-logo.png" width="150" height="84" alt="Omnigo Global"></header>
   <section data-order-center hidden></section>
   <div id="baglanti">
   <h1>Paraşüt bağlantısı</h1>
@@ -41,6 +41,6 @@
   </div>
  </main>
  <dialog id="dialog" aria-labelledby="dialogTitle"></dialog>
- <script type="module" src="/parasut-connect.js?v=fiesta8"></script>
+ <script type="module" src="/parasut-connect.js?v=fiesta9"></script>
 </body>
 </html>

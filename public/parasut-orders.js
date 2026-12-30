@@ -63,41 +63,59 @@ function summary(job){
  return [header,buyer,lines];
 }
 
-export function orderCenter(root,openHistory){
+export function orderCenter(root,openHistory,{scroller,openSettings}={}){
  let generation=0,active=false,filter='',page=0,dirty=false,pending=false;
+ let view='list',editingKey=null,listTop=0;
+ const scrollTo=top=>{
+  if(scroller)scroller.scrollTop=top;
+  else root.scrollIntoView({block:'start',behavior:'instant'});
+ };
  const area=el('div','','fa-stack'),message=el('p','','fa-error');
  message.setAttribute('role','alert');
- window.addEventListener('beforeunload',event=>{if(dirty){event.preventDefault();event.returnValue='';}});
+ const beforeUnload=event=>{if(dirty){event.preventDefault();event.returnValue='';}};
  const clear=()=>{dirty=false;area.replaceChildren();message.textContent='';};
  function guard(){return !dirty||window.confirm('Kaydetmediğiniz taslaktan çıkılsın mı?');}
  async function request(step,data,done){
   if(!active||pending)return;
   const token=generation;
-  message.textContent='';pending=true;root.setAttribute('aria-busy','true');
+  message.textContent='';pending=step;root.setAttribute('aria-busy','true');
   const disabled=[...root.querySelectorAll('button:not(:disabled,[data-fiesta-history])')];
   disabled.forEach(b=>b.disabled=true);
   try{
    const result=await api(endpoint,'POST',{action:'orderQueue',mode:'live',step,...data});
-   if(active&&generation===token){clear();done(result);}
+   if(active&&generation===token){
+    if(scroller&&view==='list'&&step!=='list')listTop=scroller.scrollTop;
+    clear();done(result);
+   }
   }catch(error){
    if(active&&generation===token){message.textContent=error.message;
-    if(step==='list'){area.replaceChildren(button('Yeniden dene',list));}
+    if(step==='list'&&view==='list'){area.replaceChildren(button('Yeniden dene',list));}
     message.scrollIntoView({block:'nearest'});}
   }finally{if(generation===token){pending=false;root.removeAttribute('aria-busy');disabled.forEach(b=>b.disabled=false);}}
  }
  function list(){if(guard())void request('list',{filter,page},renderList);}
  function inspect(key){void request('detail',{key},renderJob);}
- function renderList(data){
+ function renderList(data,loading=false){
+  const returning=view!=='list';
+  view='list';editingKey=null;
   page=data.page;
   const counts=data.counts;
   const metrics=group('fa-metrics');
   for(const [k,title] of [['offered','Onay bekliyor'],['review','İnceleme'],['approved','İç onay verildi'],['manual','Yerel taslak']]){
    const b=button('',()=>{filter=filter===k?'':k;page=0;list();});
-   b.setAttribute('aria-pressed',String(filter===k));b.append(el('span',title),el('strong',String(counts[k]??0)));metrics.append(b);
+   b.setAttribute('aria-pressed',String(filter===k));b.append(el('span',title),el('strong',loading?'–':String(counts[k]??0)));metrics.append(b);
   }
   const dropdown=select('Durum filtresi',{'':'Tüm kayıtlar',...states},filter);
   dropdown.onchange=()=>{filter=dropdown.value;page=0;list();};
   const box=group('fa-card',group('fa-toolbar',el('h2','Siparişler ve taslaklar'),group('fa-actions',dropdown,button('Yenile',list))));
+  if(loading){
+   dropdown.disabled=true;
+   const progress=el('small','Siparişler yükleniyor…');
+   progress.setAttribute('role','status');
+   box.append(progress,group('fa-empty'));
+   area.append(metrics,box);
+   return;
+  }
   const check=data.checked&&Date.now()/1000-data.checked<480?'Son kontrol '+date(data.checked):'Otomatik kontrol bekleniyor';
   box.append(el('small',check+' · Başlangıç '+date(data.since)+' · '+data.total+' kayıt'));
   if(!data.fresh)box.append(el('p','Ana depo verisi güncel değil. Aktarım durduruldu.','fa-callout'));
@@ -117,8 +135,10 @@ export function orderCenter(root,openHistory){
    }
   }
   area.append(metrics,box);
+  if(returning)scrollTo(listTop);
  }
  function renderJob({job}){
+  view='detail';editingKey=null;
   const {key,version,state}=job;
   const top=group('fa-toolbar',button('← Listeye dön',list),el('strong',states[state],'fa-chip '+state));
   area.append(top,...summary(job));
@@ -138,11 +158,12 @@ export function orderCenter(root,openHistory){
   }else if(state==='review'&&job.blocked&&!job.offer){
    area.append(button('Aynı teklifi yeniden kontrol et',()=>{if(window.confirm('Mevcut anahtarla teklif aktarımı yeniden denensin mi?'))void send('retry',{});}));
   }else if(state==='manual')area.append(button('Taslağı düzenle',()=>edit(job),true));
-  root.scrollIntoView({block:'start'});
+  scrollTo(0);
  }
  function edit(job=null){
   if(!guard())return;
   void request('catalog',{},({items})=>{
+   view='editor';editingKey=job?.key??null;
    const o=job?.order??{};
    const buyer=buyerEditor(o.buyer),type=select('Belge türü',docs,o.type??'e_archive');
    const issued=input(o.date??today(),'date'),due=input(o.due??today(),'date'),note=input(o.note,'text',500);
@@ -180,15 +201,19 @@ export function orderCenter(root,openHistory){
    const lines=formCard('Ürün ve hizmetler',el('small','Karttan gelen birim fiyatı KDV hariç tutar olarak kontrol edin. Ürün kartı değişmez.'),rows,button('+ Satır ekle',()=>{if(data.size<40){dirty=true;add();}}),total);
    const wrap=group('fa-stack',group('fa-toolbar',button('← Listeye dön',list),el('strong','Yalnız Omnigo’da saklanır','fa-chip')),head,buyer.view,lines,
     group('fa-toolbar',el('span','Manuel taslaklar Paraşüt’e gönderilmez ve stok ayırmaz.'),save));
-   wrap.oninput=()=>dirty=true;area.append(wrap);root.scrollIntoView({block:'start'});
+   wrap.oninput=()=>dirty=true;area.append(wrap);scrollTo(0);
   });
  }
- return visible=>{
+ function activate(visible){
   if(visible===active)return;
   generation++;active=visible;pending=false;root.hidden=!visible;clear();root.replaceChildren();
+  window.removeEventListener('beforeunload',beforeUnload);
+  view='list';editingKey=null;listTop=0;root.removeAttribute('aria-busy');
   if(!visible)return;
-  const link=el('a','Bağlantı ayarları','fa-btn');link.href='#baglanti';
-  const heading=group('',el('small','FİESTA ANKASTRE   /   FİNANS'),el('h1','Paraşüt · Faturalar'));
+  window.addEventListener('beforeunload',beforeUnload);
+  const link=button('Bağlantı ayarları',openSettings);
+  link.dataset.invoiceSettings='';
+  const heading=scroller?[]:[group('',el('small','FİESTA ANKASTRE   /   FİNANS'),el('h1','Paraşüt · Faturalar'))];
   const history=button('Geçmiş',async()=>{
    if(!active||history.hasAttribute('aria-busy'))return;
    const token=generation;
@@ -200,9 +225,19 @@ export function orderCenter(root,openHistory){
   history.dataset.fiestaHistory='';
   history.setAttribute('aria-haspopup','dialog');
   history.setAttribute('aria-controls','dialog');
-  root.append(group('fa-toolbar',heading,group('fa-actions',link,history,button('+ Yeni taslak',()=>edit(),true))),
+  root.append(group('fa-toolbar',...heading,group('fa-actions',link,history,button('+ Yeni taslak',()=>edit(),true))),
    el('p','İç onay yalnız Omnigo’ya kaydedilir. Resmî fatura kesimi ve stok gönderimi kapalı.','fa-callout'),message,area);
-  area.append(el('p','Siparişler yükleniyor…'));
+  renderList({page,counts:{}},true);
   list();
- };
+ }
+ const canLeave=()=>!['draft','billing','retry','approve'].includes(pending)&&guard();
+ function back(){
+  if(view==='list')return false;
+  if(!pending){
+   if(editingKey){if(guard())inspect(editingKey);}
+   else list();
+  }
+  return true;
+ }
+ return {activate,canLeave,back};
 }

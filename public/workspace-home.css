@@ -180,7 +180,7 @@ html body #app [data-home-hub] .topbar .top-actions :is(.home-header-mail,.chat-
  }
 }
 @media(min-width:901px) and (max-width:1240px){
- #app #workspace-directory [data-menu-group=finance] .home-tiles:has(>[data-profit-estimate]:nth-child(4)) .home-card{
+ #app #workspace-directory [data-menu-group=finance] .home-tiles:has(>[data-profit-estimate]:nth-child(4),>.home-card:nth-child(4):last-child) .home-card{
   flex-direction:column;align-items:flex-start;padding-inline:7px
  }
 }
@@ -461,7 +461,17 @@ html body #app [data-home-hub] .topbar .top-actions :is(.home-header-mail,.chat-
 #workspace-directory [data-menu-group=finance] .home-tiles:has(>[data-competitor-analysis]:last-child){
  grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)
 }
-@media(min-width:1101px) and (max-width:1540px){
+/* Keep the launcher anchored while hover, busy and restored focus switch. */
+#app #workspace-directory [data-menu-group=finance] .home-tiles>.home-card {
+ transform:none!important;
+}
+/* The sixth finance action starts a two-row layout regardless of its permission or source. */
+@media(width>520px){
+ #workspace-directory [data-menu-group=finance] .home-tiles:has(>.home-card:nth-child(6)){
+  grid-auto-flow:row;grid-template-columns:repeat(3,minmax(0,1fr))
+ }
+}
+@media(min-width:1101px) and (max-width:1760px){
  #app #workspace-directory [data-menu-group=finance] .home-tiles:has(>[data-competitor-analysis]:nth-child(5)) .home-card{
   flex-direction:column;align-items:flex-start;justify-content:center;padding-inline:7px
  }
