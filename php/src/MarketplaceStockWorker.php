@@ -239,7 +239,9 @@ final class MarketplaceStockWorker
         $destination=$listing&&$origin==='hepsiburada'?HepsiburadaStockIdentity::catalogSku($listing):($listing['remote_id']??null);
         if($destination!==$job['remote_id']||$listing['sku']!==$job['sku']||$this->db->one('SELECT product_key FROM inventory_removed_products WHERE company_id=? AND product_key=?',[$company,$job['product_key']]))throw new \DomainException('Ürün eşleşmesi değişti. Stok gönderilmedi.');
         if($origin!==null&&$job['state']==='queued'){
-            $target=(new ActiveMarketplaceListings($this->db,IdefixStockGrant::automatic($job['request_id'])))->writableTarget($company,$job['product_key'],$job['listing_key'],MarketplaceStockJob::CHANNELS[$provider]);
+            $confirmedZero=$provider==='pazarama'&&(new MarketplaceListingTransfers($this->db))
+                ->approvedPazaramaZero($company,$job['product_key'],$job['listing_key'],(int)$job['actor_id'],$job['request_id'],(int)$job['quantity']);
+            $target=(new ActiveMarketplaceListings($this->db,IdefixStockGrant::automatic($job['request_id']),$confirmedZero))->writableTarget($company,$job['product_key'],$job['listing_key'],MarketplaceStockJob::CHANNELS[$provider]);
             if($target===null&&$this->automatic($job)){
                 $this->requireCurrentCommonStock($company,$job);
                 throw new MarketplaceStockFailure(retryable:true,retryAfter:90);

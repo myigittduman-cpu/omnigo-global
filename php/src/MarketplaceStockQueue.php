@@ -61,7 +61,9 @@ final class MarketplaceStockQueue
             if(!$product||!$row||$row['sku']===''||$row['source_quantity']===null)throw new \OutOfBoundsException('Seçilen ürün bu mağazanın pazaryeri ilanıyla eşleşmiyor.');
             $destination=$row['remote_id'];
             if($this->pilot){
-                $target=(new ActiveMarketplaceListings($this->db,IdefixStockGrant::automatic($request)))->writableTarget($company,$key,$listing,$label);
+                $confirmedZero=$provider==='pazarama'&&(new MarketplaceListingTransfers($this->db))
+                    ->approvedPazaramaZero($company,$key,$listing,(int)$actor['id'],$request,$quantity);
+                $target=(new ActiveMarketplaceListings($this->db,IdefixStockGrant::automatic($request),$confirmedZero))->writableTarget($company,$key,$listing,$label);
                 if(($target['provider']??null)!==$label||$target['remoteId']!==$row['remote_id']||$target['sku']!==$row['sku']){
                     throw new \DomainException('İlanın güncel satış durumu ve ürün eşleşmesi doğrulanamadı.');
                 }

@@ -25,7 +25,8 @@ final class MarketplaceListingTransferWorker
             if(!in_array($line['state'],['waiting','sending'],true))continue;
             $provider=$line['provider'];
             $values=$plan['changes'][$provider]??['quantity'=>$row['quantity'],'priceCents'=>$row['price']];
-            $this->advance([...$row,'quantity'=>$values['quantity'],'price'=>$values['priceCents'],'stockToken'=>$plan['stockToken']??null],$line,$plan['targets'][$provider]);
+            $this->advance([...$row,'quantity'=>$values['quantity'],'price'=>$values['priceCents'],
+                'stockToken'=>$plan['stockToken']??null,'pazaramaZeroKey'=>$plan['pazaramaZeroKey']??null],$line,$plan['targets'][$provider]);
             if(!isset($plan['changes']))break;
         }
         unset($line);
@@ -176,7 +177,9 @@ final class MarketplaceListingTransferWorker
         };
         $current=[];
         $automaticStock=$row['price']===null&&str_starts_with($row['stockToken']??'','sync-');
-        foreach((new ActiveMarketplaceListings($this->db,$automaticStock))->writableCardTargets($company,$row['card_key']) as $candidate){
+        $confirmedZero=$row['pazaramaZeroKey']!==null&&$line['provider']==='Pazarama'&&$row['quantity']===0
+            &&$row['price']===null&&count($approved)===1&&$approved[0]['key']===$row['pazaramaZeroKey'];
+        foreach((new ActiveMarketplaceListings($this->db,$automaticStock,$confirmedZero))->writableCardTargets($company,$row['card_key']) as $candidate){
             $current[$candidate['provider']][$candidate['key']]=$candidate;
         }
         $previous=[];

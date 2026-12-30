@@ -382,7 +382,25 @@ final class MarketplaceListingTransfers
         return $changes;
     }
 
-    public function submit(int $company,array $input,array $actor,?array $sharedStock=null,?string $commonRevision=null,bool $commonEdit=false,?string $openingKey=null): array
+    private const PAZARAMA_ZERO=['Pazarama'=>['quantity'=>0,'priceCents'=>null]];
+
+    /** Only an outstanding barcode-specific approval may authorize its own child stock job. */
+    public function approvedPazaramaZero(int $company,string $card,string $listing,int $operator,string $request,int $quantity):bool
+    {
+        if($quantity!==0||!preg_match('/^pilot:pazarama:edit-[a-f0-9]{24}-[a-f0-9]{16}$/D',$request)||!$this->installed())return false;
+        $pending=$this->db->all('SELECT request_id,payload FROM marketplace_listing_transfers
+            WHERE company_id=? AND card_key=? AND actor_id=? AND done=0 LIMIT 2',[$company,$card,$operator]);
+        if(count($pending)!==1)return false;
+        $plan=json_decode($pending[0]['payload'],true,64,JSON_THROW_ON_ERROR);
+        $targets=$plan['targets']['Pazarama']??[];
+        if(($plan['pazaramaZeroKey']??null)!==$listing||($plan['changes']??null)!==self::PAZARAMA_ZERO
+            ||count($targets)!==1||$targets[0]['key']!==$listing||$targets[0]['productKey']!==$card
+            ||!is_string($plan['stockToken']??null))return false;
+        return $request==='pilot:pazarama:'.MarketplaceStockJob::transferRequestId(
+            $pending[0]['request_id'],'stock','pazarama',$listing,$plan['stockToken']);
+    }
+
+    public function submit(int $company,array $input,array $actor,?array $sharedStock=null,?string $commonRevision=null,bool $commonEdit=false,?string $openingKey=null,?string $pazaramaZeroKey=null): array
     {
         $card=$input['cardKey']??'';$id=$input['requestId']??'';
         $quantity=$input['quantity']??null;$price=$input['priceCents']??null;
@@ -402,11 +420,15 @@ final class MarketplaceListingTransfers
             }
         }
         if(!$this->installed())self::install($this->db);
-        return TransactionRetry::run($this->db,function()use($company,$card,$id,$quantity,$price,$changes,$actor,$sharedStock,$commonRevision,$commonEdit,$openingKey){
+        return TransactionRetry::run($this->db,function()use($company,$card,$id,$quantity,$price,$changes,$actor,$sharedStock,$commonRevision,$commonEdit,$openingKey,$pazaramaZeroKey){
             $this->db->one('SELECT id FROM companies WHERE id=?'.$this->db->lock(),[$company]);
             MarketplaceStockPolicy::requireOperator($this->db,$company,$actor);
             if(!MarketplaceStockJob::allowed($this->db,MarketplaceStockPilot::load(),$company))throw new \DomainException('Bu mağazada pazaryeri stok yönetimi kapalı.');
             $common=new InventoryCommonStock($this->db);
+            // A reviewed barcode is passed by the internal caller, never read from an HTTP payload.
+            if($pazaramaZeroKey!==null&&(!$commonEdit||!$common->enabled($company)||$changes!==self::PAZARAMA_ZERO
+                ||$sharedStock!==null||$commonRevision!==null||$openingKey!==null||!preg_match('/^[a-f0-9]{64}$/D',$pazaramaZeroKey)))
+                throw new \DomainException('Pazarama stok sıfırlama kapsamı geçersiz.');
             $stockChange=$quantity!==null||array_filter($changes??[],static fn(array $change):bool=>$change['quantity']!==null);
             $stock=null;
             if($stockChange&&$common->enabled($company)){
@@ -418,10 +440,11 @@ final class MarketplaceListingTransfers
             }
             $old=$this->db->one('SELECT * FROM marketplace_listing_transfers WHERE company_id=? AND request_id=?',[$company,$id]);
             if($old){
+                $prior=json_decode($old['payload'],true,64,JSON_THROW_ON_ERROR);
                 $same=$old['card_key']===$card&&(int)$old['actor_id']===(int)$actor['id']
                     &&($old['quantity']===null?null:(int)$old['quantity'])===$quantity
                     &&($old['price']===null?null:(int)$old['price'])===$price
-                    &&(json_decode($old['payload'],true,64,JSON_THROW_ON_ERROR)['changes']??null)===$changes;
+                    &&($prior['pazaramaZeroKey']??null)===$pazaramaZeroKey&&($prior['changes']??null)===$changes;
                 if(!$same)throw new \DomainException('İşlem kimliği farklı bir gönderimde kullanılmış.');
                 return $this->result($old);
             }
@@ -429,7 +452,14 @@ final class MarketplaceListingTransfers
             if($pending&&($changes===null||$sharedStock!==null||$openingKey!==null)){
                 throw new \DomainException('Bu stok kartının önceki aktarımı devam ediyor. Sonucu düzenleme penceresinden izleyebilirsiniz.');
             }
-            $plan=$this->plan($company,$card,$commonRevision!==null);
+            $plan=$this->plan($company,$card,$commonRevision!==null,$pazaramaZeroKey!==null);
+            if($pazaramaZeroKey!==null){
+                $offers=$plan['targets']['Pazarama']??[];
+                if($pending||count($offers)!==1||$offers[0]['key']!==$pazaramaZeroKey||$offers[0]['requestId']!==null
+                    ||$offers[0]['quantity']<=0||$offers[0]['productKey']!==$card)
+                    throw new \DomainException('Pazarama barkodu tek bir güncel ilanla doğrulanamadı.');
+                $plan['pazaramaZeroKey']=$pazaramaZeroKey;
+            }
             if($openingKey!==null){
                 (new InventoryListingOpening($this->db))->verify($company,$card,$openingKey,$id,$changes??[],$plan,$stock);
             }
@@ -499,9 +529,9 @@ final class MarketplaceListingTransfers
         return [...$row,'payload'=>json_encode($plan,JSON_THROW_ON_ERROR),'done'=>1,'due'=>0];
     }
 
-    private function plan(int $company,string $card,bool $automaticStock=false): array
+    private function plan(int $company,string $card,bool $automaticStock=false,bool $confirmedPazaramaZero=false): array
     {
-        $listings=new ActiveMarketplaceListings($this->db,$automaticStock);
+        $listings=new ActiveMarketplaceListings($this->db,$automaticStock,$confirmedPazaramaZero);
         $providers=$listings->cardProviders($company,$card);
         $targets=[];
         foreach($listings->writableCardTargets($company,$card) as $target){

@@ -6,7 +6,7 @@ namespace Omnigo;
 final class ActiveMarketplaceListings
 {
     private const SALE_PROVIDERS=['hepsiburada','n11','koctas','pttavm','trendyol'];
-    public function __construct(private Database $db,private bool $automaticStock=false) {}
+    public function __construct(private Database $db,private bool $automaticStock=false,private bool $confirmedPazaramaZero=false) {}
 
     public function page(int $company,string $query,string $provider,int $page,int $pageSize=15): array
     {
@@ -112,7 +112,7 @@ final class ActiveMarketplaceListings
         if(!$scope)return [];
         [$from,$params]=$scope;
         $rows=$this->db->all($this->columns().$from.' AND '.$keyColumn.'=? ORDER BY l.provider,l.listing_key',[...$params,$productKey]);
-        return array_values((new ActiveMarketplaceListingTargets($this->db))->forRows($company,$rows,$scope[2],$channelScoped,$this->automaticStock));
+        return array_values((new ActiveMarketplaceListingTargets($this->db))->forRows($company,$rows,$scope[2],$channelScoped,$this->automaticStock,$this->confirmedPazaramaZero));
     }
 
     public static function quantity(array $row): ?int
