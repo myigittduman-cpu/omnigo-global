@@ -5,7 +5,7 @@
  <meta name="viewport" content="width=device-width, initial-scale=1">
  <meta name="robots" content="noindex, nofollow">
  <meta name="referrer" content="no-referrer">
- <title>Paraşüt bağlantı denemesi · Omnigo</title>
+ <title>Paraşüt bağlantısı · Omnigo</title>
  <link rel="stylesheet" href="/base.css">
  <link rel="stylesheet" href="/parasut-oauth-return.css">
  <link rel="stylesheet" href="/parasut-connect.css">
@@ -13,8 +13,8 @@
 <body>
  <main class="parasut-return">
   <p><a href="/">Yönetici Portalı’na dön</a></p>
-  <h1>Paraşüt bağlantı denemesi</h1>
-  <p>Seçili firmanın alış faturalarını okuma yetkisini kontrol eder. Aktarım onayı veya zamanlaması oluşturmaz.</p>
+  <h1>Paraşüt bağlantısı</h1>
+  <p>Bağlamak istediğiniz firmanın DevHub bilgilerini girin. Fatura erişimi Paraşüt onayından sonra kontrol edilir. Bu işlem fatura kesmez.</p>
   <form data-parasut-connect hidden>
    <label>Omnigo mağazası <select name="company" required></select></label>
    <label>Paraşüt ortamı <select name="mode" required><option value="live" selected>Canlı</option><option value="test">Test (Stage)</option></select></label>
@@ -22,7 +22,7 @@
    <label>İstemci gizli anahtarı (Client Secret) <input type="password" name="clientSecret" required maxlength="512" autocomplete="new-password" spellcheck="false"></label>
    <label>Paraşüt firma numarası <input name="companyId" required inputmode="numeric" pattern="[1-9][0-9]{0,19}" maxlength="20"></label>
    <label>DevHub’da kayıtlı olması gereken dönüş adresi <input data-parasut-redirect readonly></label>
-   <div><button type="submit" class="btn primary">Paraşüt ile bağlan ve dene</button></div>
+   <div><button type="submit" class="btn primary">Alış faturası erişimini dene</button></div>
   </form>
   <form data-fiesta-paytr hidden autocomplete="off">
    <h2>Fiesta Ankastre · PayTR test bağlantısı</h2>
@@ -34,6 +34,6 @@
   </form>
   <div data-parasut-status aria-live="polite"></div>
  </main>
- <script type="module" src="/parasut-connect.js?v=3"></script>
+ <script type="module" src="/parasut-connect.js?v=4"></script>
 </body>
 </html>

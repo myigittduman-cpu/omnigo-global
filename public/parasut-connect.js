@@ -57,11 +57,30 @@ company.addEventListener('change',loadPaytr);
 const save=document.createElement('button');
 save.type='submit';
 save.className='btn primary';
-save.textContent='Fiesta için canlı bağlantıyı kaydet';
+save.textContent='Fiesta alış faturalarını bağla';
+const linkSales=document.createElement('button');
+linkSales.type='submit';linkSales.className='btn primary';linkSales.textContent='Fiesta satış faturalarını bağla';
+const verifySales=document.createElement('button');
+verifySales.type='button';verifySales.className='btn';verifySales.textContent='Satış bağlantısını kontrol et';
+const salesStatus=document.createElement('p');
+salesStatus.setAttribute('role','status');
+verifySales.onclick=async()=>{
+ if(company.value!=='4'||mode.value!=='live')return;
+ verifySales.disabled=true;
+ salesStatus.innerHTML=loadingState('Satış faturası erişimi kontrol ediliyor…');
+ try{
+  const result=await api('/commerce/parasut/connection-check?company=4','POST',{mode:'live',action:'verifySales'});
+  if(!verifySales.hidden)salesStatus.textContent=result.message;
+ }catch(error){if(!verifySales.hidden)salesStatus.innerHTML=contentError(error.message);}
+ finally{verifySales.disabled=false;}
+};
+form.querySelector('[type=submit]').parentElement.before(linkSales,verifySales,salesStatus);
 form.querySelector('[type=submit]').after(save);
 save.after(bills,billList);
 const updateRedirect=()=>{
  save.hidden=company.value!=='4'||company.selectedOptions[0]?.text!=='FIESTA ANKASTRE'||mode.value!=='live';
+ linkSales.hidden=verifySales.hidden=salesStatus.hidden=save.hidden;
+ salesStatus.replaceChildren();
  bills.hidden=save.hidden;billList.replaceChildren();billPage=1;bills.textContent='Alış faturalarını göster';
  form.querySelector('[data-parasut-redirect]').value=mode.value?location.origin+'/parasut-oauth-'+mode.value+'.html':'';
 };
@@ -83,7 +102,8 @@ form.addEventListener('submit',async event=>{
  status.innerHTML=loadingState('Paraşüt onay ekranı hazırlanıyor…');
  try{
   const result=await api('/commerce/parasut/connection-check?company='+encodeURIComponent(data.company),'POST',{
-   action:'start',mode:data.mode,saveConnection:event.submitter===save,clientId:data.clientId.trim(),clientSecret:data.clientSecret.trim(),companyId:data.companyId.trim(),
+   action:'start',mode:data.mode,saveConnection:event.submitter===save||event.submitter===linkSales,
+   salesAccess:event.submitter===linkSales,clientId:data.clientId.trim(),clientSecret:data.clientSecret.trim(),companyId:data.companyId.trim(),
   });
   const target=new URL(result.url);
   const host=data.mode==='live'?'https://id.parasut.com':'https://id-staging.parasut.com';

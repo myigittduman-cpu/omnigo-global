@@ -238,4 +238,64 @@ $tests['Paraşüt bağlantı denemesi iki ortamda firma ve oturumla sınırlı']
     check($cipher->open(4,'parasut_live:4',$row['preference_value'])['refreshToken']==='synthetic-refresh');
     reject(fn()=>$http->send('POST','https://api.parasut.com/v4/42/purchase_bills'));
 };
+$tests['Paraşüt satış erişimi, çevrimdışı yenileme ve sipariş doğrulaması']=function(){
+    [$db,$cipher,$admin]=fixture();
+    $db->run("UPDATE companies SET name='FIESTA ANKASTRE' WHERE id=4");
+    $project=Omnigo\FiestaWebOrders::PROJECT;
+    $order=str_repeat('a',24);
+    $attrs=['item_type'=>'invoice','order_no'=>'OG-'.strtoupper($order),'net_total'=>'25.9800','currency'=>'TRL',
+        'issue_date'=>gmdate('Y-m-d'),'invoice_no'=>'TEST-2026-01','archived'=>false];
+    $codes=[];$reads=0;$grants=0;
+    $http=new CommerceTransport(function($method,$url,$headers,$body)use(&$attrs,&$reads,&$grants,&$codes){
+        if($method==='POST'){
+            check($url==='https://id.parasut.com/realms/parasut/protocol/openid-connect/token');
+            parse_str($body,$input);
+            if($input['grant_type']==='refresh_token')check($input['refresh_token']==='synthetic-refresh-'.$grants);
+            ++$grants;
+            return response(['token_type'=>'Bearer','access_token'=>'synthetic-access-'.$grants,'refresh_token'=>'synthetic-refresh-'.$grants,
+                'scope'=>'openid offline_access','expires_in'=>300,'refresh_expires_in'=>0]);
+        }
+        ++$reads;
+        check($method==='GET'&&$body===null&&in_array('Authorization: Bearer synthetic-access-'.$grants,$headers,true));
+        check(str_starts_with($url,'https://api.parasut.com/v4/42/sales_invoices'));
+        if($codes)return response([],array_shift($codes));
+        if(str_ends_with($url,'?page%5Bsize%5D=1'))return response(['data'=>[]]);
+        check(str_ends_with($url,'/123'));
+        return response(['data'=>['id'=>'123','type'=>'sales_invoices','attributes'=>$attrs]]);
+    });
+    $check=new Omnigo\ParasutConnectionCheck($db,$cipher,$http);
+    $input=['clientId'=>'synthetic-client','clientSecret'=>'synthetic-secret','companyId'=>'42','salesAccess'=>true,'saveConnection'=>true];
+    $connect=function()use($check,$input,$admin){
+        $url=$check->start(4,$admin,'live','https://portal.example.test',$input)['url'];
+        parse_str(parse_url($url,PHP_URL_QUERY),$query);
+        return $check->complete(4,$admin,'live',['code'=>'synthetic-code','state'=>$query['state']]);
+    };
+    reject(fn()=>$check->verifySales(4),409);
+    reject(fn()=>$check->start(2,$admin,'live','https://portal.example.test',$input),403);
+    $codes=[403];reject($connect,403);
+    reject(fn()=>$check->verifySales(4),409);
+    check($connect()['verified']&&$reads===2);
+    $saved=fn()=>$cipher->open(4,'parasut_live:4',$db->one("SELECT preference_value FROM application_preferences WHERE preference_key='parasut_live:4'")['preference_value']);
+    check(abs($saved()['refreshExpiresAt']-time()-2592000)<3);
+    $codes=[401];check($check->verifySales(4)['verified']&&$reads===4&&$grants===3);
+    check($saved()['refreshToken']==='synthetic-refresh-3');
+    $codes=[403];reject(fn()=>$check->verifySales(4),403);check($reads===5&&$grants===3);
+    $codes=[401,401];reject(fn()=>$check->verifySales(4),409);check($reads===7&&$grants===4);
+    $codes=[429];reject(fn()=>$check->verifySales(4),429);check($reads===8);
+    reject(fn()=>$check->webInvoice(2,$project,$order,'123',2598),403);
+    reject(fn()=>$check->webInvoice(4,str_repeat('d',32),$order,'123',2598),403);
+    reject(fn()=>$check->webInvoice(4,$project,$order,'123/cancel',2598),400);check($reads===8);
+    $invoice=fn()=>$check->webInvoice(4,$project,$order,'123',2598);
+    foreach(['order_no'=>'OG-OTHER','item_type'=>'estimate','archived'=>true,'cancelled'=>true,'currency'=>'USD','net_total'=>'25.99'] as $key=>$bad){
+        $good=$attrs;$attrs[$key]=$bad;reject($invoice,409);$attrs=$good;
+    }
+    check($invoice()['reference']==='TEST-2026-01');
+    reject(fn()=>$http->send('POST','https://api.parasut.com/v4/42/sales_invoices'));
+    reject(fn()=>$http->send('GET','https://api.parasut.com/v4/42/sales_invoices/123/cancel'));
+    reject(fn()=>$http->send('GET','https://api.parasut.com/v4/42/contacts'));
+    $badGateway=new ParasutGateway(new CommerceTransport(fn()=>response(['token_type'=>'Bearer','access_token'=>'synthetic-a',
+        'refresh_token'=>'synthetic-r','scope'=>'openid','expires_in'=>300,'refresh_expires_in'=>0])));
+    reject(fn()=>$badGateway->token($input,['grant_type'=>'authorization_code']));
+    check(!$db->one('SELECT 1 FROM commerce_jobs'));
+};
 foreach($tests as $name=>$test){$test();echo "Geçti: $name\n";}echo count($tests)." ödeme/muhasebe senaryosu geçti; dış servise bağlantı kurulmadı.\n";

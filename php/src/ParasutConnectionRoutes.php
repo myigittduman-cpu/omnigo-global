@@ -15,9 +15,13 @@ final class ParasutConnectionRoutes
         $company=$this->security->company($user,$_GET['company']??null);
         $input=Http::body(8192);
         $mode=Validation::choice($input['mode']??null,['live','test']);
-        $action=Validation::choice($input['action']??null,['start','complete','bills']);
+        $action=Validation::choice($input['action']??null,['start','complete','bills','verifySales']);
         $this->security->consumeAttempt(hash('sha256','parasut-check:'.$user['id'].':'.$company.':'.$action));
         $check=new ParasutConnectionCheck($this->db,new DeliveryCipher($this->config['commerce']['key_path']??dirname(__DIR__).'/storage/backup.key'),new CommerceTransport());
+        if($action==='verifySales'){
+            if($mode!=='live')Http::fail(400,'Canlı ortamı seçin.');
+            Http::json($check->verifySales($company));
+        }
         if($action==='bills'){
             $page=$input['page']??1;
             if($mode!=='live'||!is_int($page)||$page<1||$page>10000)Http::fail(400,'Fatura sayfasını kontrol edin.');

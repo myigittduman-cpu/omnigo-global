@@ -20,8 +20,43 @@ final class ParasutGateway
     {
         $r=CommerceTransport::accept($this->http->send('POST',self::issuer($config).'/token',['Content-Type: application/x-www-form-urlencoded'],http_build_query(['client_id'=>$config['clientId'],'client_secret'=>$config['clientSecret'],...$grant],'','&',PHP_QUERY_RFC3986)));
         foreach(['access_token','refresh_token'] as $field)if(!is_string($r[$field]??null)||$r[$field]===''||strlen($r[$field])>16384||preg_match('/[\x00-\x20\x7f]/',$r[$field]))throw new CommerceFailure('Paraşüt yetki yanıtı doğrulanamadı.');
-        if(strcasecmp((string)($r['token_type']??''),'Bearer')!==0||!is_int($r['expires_in']??null)||$r['expires_in']<1||!is_int($r['refresh_expires_in']??null)||$r['refresh_expires_in']<1)throw new CommerceFailure('Paraşüt yetki süresi doğrulanamadı.');
-        return ['accessToken'=>$r['access_token'],'refreshToken'=>$r['refresh_token'],'expiresAt'=>time()+$r['expires_in'],'refreshExpiresAt'=>time()+$r['refresh_expires_in']];
+        $lifetime=$r['refresh_expires_in']??null;
+        if(!is_string($r['token_type']??null)||strcasecmp($r['token_type'],'Bearer')!==0
+            ||!is_int($r['expires_in']??null)||$r['expires_in']<1||!is_int($lifetime)||$lifetime<0)
+            throw new CommerceFailure('Paraşüt yetki süresi doğrulanamadı.');
+        // Confidential clients receive a rolling 30-day idle window for offline grants.
+        $offline=is_string($r['scope']??null)&&in_array('offline_access',explode(' ',$r['scope']),true);
+        if($lifetime===0){
+            if(!$offline||empty($config['clientSecret']))throw new CommerceFailure('Paraşüt çevrimdışı erişimi doğrulanamadı.');
+            $lifetime=30*86400;
+        }
+        $now=time();
+        return ['accessToken'=>$r['access_token'],'refreshToken'=>$r['refresh_token'],
+            'expiresAt'=>$now+$r['expires_in'],'refreshExpiresAt'=>$now+$lifetime];
+    }
+    public function salesAccess(array $config):void
+    {
+        $data=$this->salesRead($config,'?page%5Bsize%5D=1');
+        if(!array_is_list($data)||count($data)>1||($data!==[]&&($data[0]['type']??null)!=='sales_invoices'))
+            throw new CommerceFailure('Paraşüt satış faturası yanıtı doğrulanamadı.');
+    }
+    public function salesInvoice(array $config,string $id):array
+    {
+        if(!preg_match('/^[1-9][0-9]{0,23}$/D',$id))Http::fail(400,'Paraşüt kayıt numarasını kontrol edin.');
+        $data=$this->salesRead($config,'/'.$id);
+        if(($data['type']??null)!=='sales_invoices'||($data['id']??null)!==$id||!is_array($data['attributes']??null))
+            throw new CommerceFailure('Paraşüt satış faturası doğrulanamadı.');
+        return $data['attributes'];
+    }
+    private function salesRead(array $config,string $suffix):array
+    {
+        if(($config['mode']??null)!=='live'||!preg_match('/^[1-9][0-9]{0,19}$/D',$config['companyId']??''))
+            throw new CommerceFailure('Canlı Paraşüt firması doğrulanamadı.');
+        $result=CommerceTransport::accept($this->http->send('GET',
+            self::LIVE_API_BASE.'/'.$config['companyId'].'/sales_invoices'.$suffix,
+            ['Authorization: Bearer '.$config['accessToken']]));
+        if(!is_array($result['data']??null))throw new CommerceFailure('Paraşüt satış faturası yanıtı okunamadı.');
+        return $result['data'];
     }
     public function purchaseAccess(array $config): void
     {

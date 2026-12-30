@@ -1,0 +1,132 @@
+diff --git a/src/WebsiteRoutes.php b/src/WebsiteRoutes.php
+index dbfda56..d5414d7 100644
+--- a/src/WebsiteRoutes.php
++++ b/src/WebsiteRoutes.php
+@@ -281,4 +281,13 @@ JSON,true,10,JSON_THROW_ON_ERROR);
+                 if(isset($input['document'])){
+                     if(!$panel&&$user['role']!=='admin')Http::fail(403,'Mağaza yönetim hesabı gerekiyor.');
++                    if($input['document']==='parasut'){
++                        if(!FiestaWebOrders::matches($company,$key))Http::fail(403,'Bu mağazada Paraşüt kullanılamaz.');
++                        $this->security->consumeAttempt(hash('sha256','web-parasut:'.$company.':'.$user['id'].':'.intdiv(time(),60)));
++                        $config=PortalConfiguration::load(dirname(__DIR__).'/config.php');
++                        if(!empty($config['store_review']))Http::fail(403,'Bu ortamda canlı fatura bağlantısı kapalı.');
++                        $cipher=new DeliveryCipher($config['commerce']['key_path']??dirname(__DIR__).'/storage/backup.key');
++                        $check=new ParasutConnectionCheck($this->db,$cipher,new CommerceTransport());
++                        Http::json($orders->linkParasut($company,$key,$order,$input['parasutId']??null,$user,$check));
++                    }
+                     Http::json($orders->recordDocument($company,$key,$order,$input,$user));
+                 }
+diff --git a/src/WebsiteOrders.php b/src/WebsiteOrders.php
+index 8db7367..927c79f 100644
+--- a/src/WebsiteOrders.php
++++ b/src/WebsiteOrders.php
+@@ -257,8 +257,35 @@ final class WebsiteOrders
+         $draft=(new WebsiteProjects($this->db))->row($company,$project);
+         $reasons=array_column(json_decode($draft['payload'],true,32,JSON_THROW_ON_ERROR)['modules']['returnReasons']??[],'name');
++        if(FiestaWebOrders::matches($company,$project)&&$row['status']==='paid'&&!isset($snapshot['invoice'])
++            &&in_array($snapshot['stage']??null,['approved','preparing','shipped','delivered'],true)){
++            $snapshot['parasutConfigured']=(bool)$this->db->one('SELECT 1 FROM application_preferences WHERE preference_key=?',['parasut_live:'.$company]);
++        }
+         return [...$this->summary($row),...$snapshot,'hasReservedStock'=>$hasReservedStock,'returnReasons'=>$reasons];
+     }
+
+     public function recordDocument(int $company,string $project,string $order,array $input,array $actor):array
++    {
++        return $this->saveDocument($company,$project,$order,$input,$actor,null);
++    }
++
++    public function linkParasut(int $company,string $project,string $order,mixed $id,array $actor,ParasutConnectionCheck $check):array
++    {
++        if(!FiestaWebOrders::matches($company,$project))Http::fail(403,'Mağaza eşleşmedi.');
++        if(!is_string($id)||!preg_match('/^[1-9][0-9]{0,23}$/D',$id))Http::fail(400,'Paraşüt kayıt numarasını kontrol edin.');
++        (new WebsiteProjects($this->db))->row($company,$project);
++        $row=$this->row($project,$order);
++        $snapshot=$this->payload($company,$row);
++        if($row['status']!=='paid'||!in_array($snapshot['stage']??null,['approved','preparing','shipped','delivered'],true))
++            Http::fail(409,'Ödemesi alınmış ve onaylanmış bir sipariş gerekiyor.');
++        if(isset($snapshot['invoice'])){
++            if(($snapshot['invoice']['parasutId']??null)===$id)return $snapshot['invoice'];
++            Http::fail(409,'Bu siparişin faturası zaten kayıtlı.');
++        }
++        // Complete the remote read before acquiring local order locks.
++        $doc=$check->webInvoice($company,$project,$order,$id,(int)$row['total_cents']);
++        return $this->saveDocument($company,$project,$order,$doc,$actor,$id);
++    }
++
++    private function saveDocument(int $company,string $project,string $order,array $input,array $actor,?string $parasutId):array
+     {
+         $type=$input['document'];
+@@ -269,5 +296,5 @@ final class WebsiteOrders
+         if(!is_string($reference)||!preg_match('~^[A-Za-z0-9][A-Za-z0-9._/-]{1,63}$~D',$reference))Http::fail(400,'Belge numarasını kontrol edin.');
+         if(!is_string($issued)||!preg_match('/^\d{4}-\d{2}-\d{2}$/D',$issued)||!checkdate((int)substr($issued,5,2),(int)substr($issued,8,2),(int)substr($issued,0,4)))Http::fail(400,'Belge tarihini kontrol edin.');
+-        return TransactionRetry::run($this->db,function()use($company,$project,$order,$type,$actor,$reference,$issued,$amount){
++        return TransactionRetry::run($this->db,function()use($company,$project,$order,$type,$actor,$reference,$issued,$amount,$parasutId){
+             $this->db->one('SELECT id FROM companies WHERE id=?'.$this->db->lock(),[$company]);
+             (new WebsiteProjects($this->db))->row($company,$project);
+@@ -279,4 +306,10 @@ final class WebsiteOrders
+             if($amount!==(int)$row['total_cents'])Http::fail(409,'Belge ve sipariş tutarları eşleşmiyor.');
+             $doc=['reference'=>$reference,'issued'=>$issued,'amountCents'=>$amount,'source'=>'manual'];
++            if($parasutId!==null){
++                if($row['status']!=='paid'||!in_array($snapshot['stage']??null,['approved','preparing','shipped','delivered'],true))
++                    Http::fail(409,'Sipariş durumu değişti. Siparişi yeniden açın.');
++                $doc['source']='parasut';
++                $doc['parasutId']=$parasutId;
++            }
+             if(isset($snapshot[$type])){
+                 if($snapshot[$type]===$doc)return $doc;
+@@ -287,4 +320,11 @@ final class WebsiteOrders
+             }elseif($row['status']!=='returned')Http::fail(409,'Önce tam ürün iadesi kaydedilmeli.');
+             $now=gmdate('c');
++            if($parasutId!==null){
++                $claim='web_invoice:'.$company.':'.substr(hash('sha256',$parasutId),0,40);
++                if($this->db->one('SELECT 1 FROM application_preferences WHERE preference_key=?',[$claim]))
++                    Http::fail(409,'Paraşüt kaydı başka bir siparişle eşleştirilmiş.');
++                $this->db->run('INSERT INTO application_preferences(preference_key,preference_value,version,updated) VALUES(?,?,1,?)',
++                    [$claim,$this->cipher->seal($company,$claim,['project'=>$project,'order'=>$order]),time()]);
++            }
+             $snapshot[$type]=$doc;
+             $snapshot['events'][]=['type'=>$type,'at'=>$now];
+diff --git a/public/website-orders.js b/public/website-orders.js
+index 068d420..44e9dbf 100644
+--- a/public/website-orders.js
++++ b/public/website-orders.js
+@@ -66,9 +66,10 @@ function documentSection(order,type){
+  const label=invoice?'Paraşüt fatura kaydı':'Geri ödeme kaydı';
+  const doc=order[type];
+- if(doc)return '<h3>'+label+'</h3><p>Elle kaydedildi · '+esc(doc.reference)+' · '+esc(doc.issued)+' · '+esc(money(doc.amountCents))+'</p>'+
++ if(doc)return '<h3>'+label+'</h3><p>'+(doc.source==='parasut'?'Paraşüt’ten doğrulandı':'Elle kaydedildi')+' · '+esc(doc.reference)+' · '+esc(doc.issued)+' · '+esc(money(doc.amountCents))+'</p>'+
+   (invoice&&['cancelled','returned'].includes(order.status)?'<p>Faturanın iptal veya iade durumunu Paraşüt’te kontrol edin.</p>':'');
+  if(invoice?(order.status==='awaiting_card'||!order.stage||order.stage==='new'||['cancelled','returned'].includes(order.status)):order.status!=='returned')return '';
+  return `<details class="web-order-actions"><summary>${label}</summary>
+  <p>${invoice?'Paraşüt’te düzenlenen faturayı siparişle eşleştirin. Bu işlem fatura kesmez.':'Dışarıda tamamlanan tam geri ödemeyi kaydedin. Bu işlem para göndermez.'}</p>
++ ${invoice&&order.parasutConfigured?'<p>Paraşüt’teki sipariş no alanı <strong>'+esc(order.reference)+'</strong> olmalı. Belge tarihi, numarası ve toplamı Paraşüt’ten alınır.</p><label>Paraşüt kayıt ID’si<input name="parasutId" inputmode="numeric" maxlength="24" placeholder="Fatura adresinin sonundaki sayı"></label><button type="button" class="btn" data-document="parasut">Paraşüt’ten doğrula ve eşleştir</button><h4>Elle kayıt</h4>':''}
+  <label>${invoice?'Fatura numarası':'Geri ödeme referansı'}<input name="reference" maxlength="64" required></label>
+  <label>Belge tarihi<input type="date" name="issued" required></label>
+@@ -78,4 +79,9 @@ function documentSection(order,type){
+ function documentBody(container,type){
+  const value=name=>container.querySelector('[name="'+name+'"]').value.trim();
++ if(type==='parasut'){
++  const parasutId=value('parasutId');
++  if(!/^[1-9][0-9]{0,23}$/.test(parasutId))throw Error('Paraşüt kayıt numarasını kontrol edin.');
++  return {document:type,parasutId};
++ }
+  const amount=value('amount').replace(',','.');
+  if(!/^\d{1,10}(?:\.\d{1,2})?$/.test(amount))throw Error('Belge tutarını kuruş dahil girin.');
+diff --git a/public/website-orders.html b/public/website-orders.html
+index fa3eb91..39872cf 100644
+--- a/public/website-orders.html
++++ b/public/website-orders.html
+@@ -8,3 +8,3 @@
+ <main class="web-orders" data-web-orders><p role="status">Siparişler yükleniyor…</p></main>
+ <dialog id="dialog"></dialog><div id="toast" role="status"></div>
+-<script type="module" src="/website-orders.js?v=og-home2"></script></body></html>
++<script type="module" src="/website-orders.js?v=og-sales1"></script></body></html>
+diff --git a/public/website-returns.html b/public/website-returns.html
+index de37943..7790977 100644
+--- a/public/website-returns.html
++++ b/public/website-returns.html
+@@ -8,3 +8,3 @@
+ <main class="web-orders" data-web-orders="returns"><p role="status">İptal ve iadeler yükleniyor…</p></main>
+ <dialog id="dialog"></dialog><div id="toast" role="status"></div>
+-<script type="module" src="/website-orders.js?v=og-home2"></script></body></html>
++<script type="module" src="/website-orders.js?v=og-sales1"></script></body></html>

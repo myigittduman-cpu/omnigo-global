@@ -19,3 +19,8 @@ body:has([data-parasut-connect]) .parasut-return {
   margin: clamp(1rem, 5vh, 3rem) auto;
   width: calc(100% - 2rem);
 }
+
+[data-parasut-connect] > *, [data-parasut-connect] label > * { min-width: 0; max-width: 100%; }
+[data-parasut-connect] .btn { white-space: normal; height: auto; min-height: 44px; }
+[data-parasut-connect] > div { display: grid; gap: .75rem; }
+[data-parasut-connect] [role="status"]:empty, [data-parasut-connect] [hidden] { display: none; }
