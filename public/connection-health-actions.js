@@ -46,6 +46,16 @@ export function connectionControlContent(name,data,card){
 export function bindHealthActions(root,state,{current,refresh,refreshCommerce}){
  let opening=false;
  root.addEventListener('click',async event=>{
+  if(event.target.closest('[data-fiesta-history]')){
+   if(opening||!current()||state.user.role!=='admin'||Number(state.company)!==4)return;
+   opening=true;
+   try{
+    const {openFiestaHistory}=await import('./fiesta-parasut-history.js');
+    if(current()&&Number(state.company)===4)await openFiestaHistory(state,current);
+   }catch{if(current())toast('Paraşüt geçmişi açılamadı.');}
+   finally{opening=false;}
+   return;
+  }
   const button=event.target.closest('[data-health-refresh],[data-health-manual],[data-commerce-health-refresh],[data-commerce-health-manual]');if(!button||opening||!current()||state.user.role!=='admin')return;
   if(button.hasAttribute('data-health-refresh')){button.disabled=true;try{await refresh(true);}catch(e){if(current())toast(e.message);}finally{if(button.isConnected)button.disabled=false;}return;}
   if(button.matches('[data-commerce-health-refresh],[data-commerce-health-manual]')){

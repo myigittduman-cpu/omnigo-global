@@ -1,4 +1,5 @@
-import {orderCenter} from './parasut-orders.js?v=fiesta7';
+import {orderCenter} from './parasut-orders.js?v=fiesta8';
+import {webChannel} from './marketplace-branding.js';
 import {api,setCsrf} from './api.js';
 import {contentError,loadingState} from './content-state.js';
 import {parasutCheckKey} from './parasut-oauth-return.js';
@@ -134,12 +135,32 @@ async function trialRequest(step,fields={}){
 trialButton.onclick=()=>trialRequest('status');
 
 
-const center=orderCenter(document.querySelector('[data-order-center]'));
+let stores=[];
+const state={user:null,company:null,data:null,contextRevision:0};
+const selectedFiesta=()=>dedicated()&&state.user?.role==='admin'&&state.user.id!=null&&webChannel(state.data?.company)?.id==='website';
+const closeHistory=()=>{
+ const dialog=document.querySelector('#dialog.fiesta-history-dialog');
+ if(dialog?.open)dialog.close();
+ dialog?.querySelector('[data-results]')?.replaceChildren();
+};
+window.addEventListener('pagehide',closeHistory);
+const center=orderCenter(document.querySelector('[data-order-center]'),async()=>{
+ const current=revision;
+ const valid=()=>current===revision&&selectedFiesta();
+ if(!valid())return;
+ const {openFiestaHistory}=await import('./fiesta-parasut-history.js');
+ if(valid())await openFiestaHistory(state,valid);
+});
 const updateRedirect=()=>{
  revision++;
+ closeHistory();
+ const selected=stores.find(store=>String(store.id)===company.value);
+ state.company=selected?Number(selected.id):null;
+ state.data=selected?{company:selected}:null;
+ state.contextRevision=revision;
  trialBox.hidden=true;trialBox.replaceChildren();demoProducts=[];demoSources={};trialButton.textContent='Sipariş ve stok denemesi';
  const special=dedicated();
- center(special);
+ center(selectedFiesta());
  panel.hidden=!special;submit.hidden=special;info.replaceChildren();if(!form.hidden)status.replaceChildren();
  for(const field of [...fields,redirect]){
    field.closest('label').hidden=special;
@@ -189,7 +210,8 @@ async function initialize(){
   const me=await api('/me');
   if(me.user?.role!=='admin'||!me.csrf)throw Error('Bu ekran yalnız Yönetici Portalı’nda kullanılabilir.');
   setCsrf(me.csrf);
-  const stores=await api('/companies');
+  stores=await api('/companies');
+  state.user=me.user;
   const selected=new URLSearchParams(location.search).get('company');
   company.add(new Option('Mağaza seçin',''));
   for(const store of stores)company.add(new Option(store.name,String(store.id),false,String(store.id)===selected));

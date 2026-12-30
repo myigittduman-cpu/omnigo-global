@@ -402,7 +402,9 @@ function transferProgress(transfers={}){
 
   const {status,pages,totalPages}=stage;
   if(status==='unused')return '';
-  const caption=states[status]??(Object.hasOwn(labels,status)?labels[status]:i18nT('Kontrol gerekli'));
+  const caption=status==='published'&&Number.isSafeInteger(stage.products)&&stage.products>=0
+   ?stage.products+' '+i18nT('ürün')+' · '+i18nT('Yayımlandı')
+   :states[status]??(Object.hasOwn(labels,status)?labels[status]:i18nT('Kontrol gerekli'));
   const percent=status==='ready'?100:Number.isSafeInteger(totalPages)&&totalPages>pages&&Number.isSafeInteger(pages)&&pages>0
    ?Math.max(1,Math.floor(pages/totalPages*100)):null;
   const reading=status==='running';
@@ -444,6 +446,37 @@ function marketplaceCardHead(item){
   ${item.active?i18nHtml`<div class="health-head-progress">${transferProgress(item.transfers)}</div>`:''}
  </div>`;
 }
+function fiestaServices(web,ready){
+ const {stock={},questions={},payouts={}}=web;
+ const counted=value=>Number.isSafeInteger(value)&&value>=0;
+ const validTime=value=>Number.isSafeInteger(value)&&value>0&&Number.isFinite(new Date(value*1000).getTime());
+ const stamp=value=>validTime(value)?controlTime(new Date(value*1000).toISOString()):'';
+ const detail=(key,title,tone,label,notes=[])=>i18nHtml`<li data-service="${key}">
+  <div class="health-detail-heading"><strong>${esc(i18nT(title))}</strong><span class="health-badge ${tone}">${esc(label)}</span></div>
+  ${notes.filter(Boolean).map(text=>i18nHtml`<small>${esc(text)}</small>`).join('')}</li>`;
+ const unavailable=(key,title)=>detail(key,title,'error',i18nT('Doğrulanamadı'));
+ const inventory=stamp(stock.checkedAt)&&[stock.active,stock.archived,stock.missing].every(counted)&&['ready','stale','mismatch'].includes(stock.state)
+  ?detail('catalog','Paraşüt · Ana depo',stock.state==='ready'?'ready':'stale',
+   stock.state==='ready'?i18nT('Okundu'):stock.state==='stale'?i18nT('Güncel değil'):i18nT('Kart farkı var'),[
+    stock.active+' '+i18nT('etkin')+' · '+stock.archived+' '+i18nT('arşivli')+' · '+stamp(stock.checkedAt),
+    stock.missing?stock.missing+' '+i18nT('etkin kartta miktar eksik'):'',
+    stock.watch?.state==='ready'?i18nT('Değişiklik kontrolü')+' · '+stamp(stock.watch.checkedAt):
+     stock.watch?.state==='waiting'?i18nT('Değişiklik algılandı. Tam depo okuması bekleniyor.'):
+     stock.watch?i18nT('Son değişiklik kontrolü doğrulanamadı.'):'',
+    stock.held?i18nT('Web satışı kapalı'):''])
+  :unavailable('catalog','Paraşüt · Ana depo');
+ const inbox=counted(questions.count)&&['ready','disabled'].includes(questions.state)
+  ?detail('questions','Ürün soruları',questions.state==='disabled'?'inactive':'ready',i18nT(questions.state==='disabled'?'Form kapalı':'Form açık'),
+    [questions.count+' '+i18nT('kayıt')]):unavailable('questions','Ürün soruları');
+ const statement=stamp(payouts.checkedAt)&&['ready','stale','no_records'].includes(payouts.state)
+  ?detail('payouts','PayTR · Hakedişler',payouts.state,
+    payouts.state==='no_records'?i18nT('Planlı ödeme yok'):payouts.state==='stale'?i18nT('Güncel değil'):i18nT('Planlı ödeme var'),
+    [i18nT('Döküm')+' · '+stamp(payouts.checkedAt)]):unavailable('payouts','PayTR · Hakedişler');
+ const changes=ready&&counted(web.cancelled)&&counted(web.returned)
+  ?detail('requests','Sipariş durumu','ready',web.cancelled+' '+i18nT('iptal')+' · '+web.returned+' '+i18nT('iade'))
+  :unavailable('requests','İptal ve iade');
+ return i18nHtml`<ul class="health-services">${inventory}${inbox}${statement}${changes}</ul>`;
+}
 function webHealthCard(report,q,shopify,admin){
  const channel=webChannel(report.company);
  if(!admin||report.readOnly||shopify||!channel)return '';
@@ -453,10 +486,13 @@ function webHealthCard(report,q,shopify,admin){
      report.items.some(i=>Number(i.companyId)===Number(report.company.id)&&i.channel===channel.label))return '';
   const checked=Number.isSafeInteger(status.attemptedAt)&&status.attemptedAt>0?status.attemptedAt*1000:null;
   const ready=status.sourceState==='ready'&&checked!==null&&Number.isFinite(new Date(checked).getTime());
-  const message=i18nT(ready?'Web siparişleri doğrudan mağazanın sipariş kayıtlarından okunuyor.':'Web siparişlerine erişim doğrulanamadı.');
-  // This check proves source access only. It does not measure a batch or a catalogue sync.
+  const hasCount=Number.isSafeInteger(status.orderCount)&&status.orderCount>=0;
+  const message=ready&&hasCount?status.orderCount+' '+i18nT('web siparişi')+' · '+i18nT(status.shared?'Ortak sipariş listesine bağlı':'Liste bağlantısı doğrulanamadı')
+   :i18nT(ready?'Web siparişleri doğrudan mağazanın sipariş kayıtlarından okunuyor.':'Web siparişlerine erişim doğrulanamadı.');
+  const catalog=status.catalog?.state==='ready'?{status:'published',products:status.catalog.products}
+   :{status:status.catalog?'error':'not_reported'};
   const item={channel:channel.label,active:true,status:ready?'ready':'error',lastSuccessAt:ready?checked:null,message,
-   transfers:{orders:{status:ready?'direct_read':'error'},catalog:{status:'not_reported'}}};
+   transfers:{orders:{status:ready?'direct_read':'error'},catalog}};
   return i18nHtml`<article class="health-card"><div class="health-card-body">
    ${marketplaceCardHead(item)}
    <span class="health-badge ${item.status}">${esc(i18nT(ready?'Sipariş kaynağı bağlı':'Kontrol gerekli'))}</span>
@@ -464,8 +500,11 @@ function webHealthCard(report,q,shopify,admin){
    <dl><div><dt>Mağaza</dt><dd>${esc(report.company.name)}</dd></div>
    <div><dt>Son kontrol</dt><dd>${timestamp(checked)}</dd></div>
    <div><dt>Bağlantı</dt><dd>Omnigo · Web sitesi</dd></div></dl>
-   ${serviceList()}
-  </div>${healthActionButtons(item)}</article>`;
+   ${fiestaServices(status,ready)}
+  </div><div class="health-card-actions">
+   <button type="button" class="btn" data-health-refresh>Durumu yenile</button>
+   <button type="button" class="btn" data-fiesta-history>Paraşüt geçmişi</button>
+  </div></article>`;
  }
  const health=report.vizyonaWeb;
  if(!health||!isVizyonaStore(report.company)||report.items.some(i=>Number(i.companyId)===1&&i.channel===vizyonaWeb)||

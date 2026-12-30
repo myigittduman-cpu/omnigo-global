@@ -7,11 +7,12 @@
  <meta name="referrer" content="no-referrer">
  <title>Paraşüt · Faturalar | Omnigo</title>
  <link rel="stylesheet" href="/base.css">
+ <link rel="stylesheet" href="/corporate-design.css">
  <link rel="stylesheet" href="/parasut-oauth-return.css">
- <link rel="stylesheet" href="/parasut-connect.css?v=fiesta7">
+ <link rel="stylesheet" href="/parasut-connect.css?v=fiesta8">
 </head>
 <body>
- <main class="parasut-return">
+ <main id="app" class="parasut-return">
   <header class="fa-brand"><a href="/" aria-label="Omnigo ana menü"><img src="/assets/omnigo-logo.png" width="150" height="84" alt="Omnigo Global"></a><a href="/">← Ana menü</a></header>
   <section data-order-center hidden></section>
   <div id="baglanti">
@@ -39,6 +40,7 @@
   <div data-parasut-status aria-live="polite"></div>
   </div>
  </main>
- <script type="module" src="/parasut-connect.js?v=fiesta7"></script>
+ <dialog id="dialog" aria-labelledby="dialogTitle"></dialog>
+ <script type="module" src="/parasut-connect.js?v=fiesta8"></script>
 </body>
 </html>

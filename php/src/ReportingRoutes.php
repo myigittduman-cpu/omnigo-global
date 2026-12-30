@@ -7,6 +7,14 @@ final class ReportingRoutes
     public function __construct(private Database $db,private Security $security) {}
     public function handle(string $path,string $method,array $user): void
     {
+        if($path==='/api/admin/fiesta-history'){
+            Security::admin($user);
+            if(!empty($user['websiteOnly']))Http::fail(403,'Bu ekrana erişemezsiniz.');
+            if($method!=='GET')Http::fail(405,'Geçmiş yalnızca görüntülenebilir.');
+            $company=$this->security->company($user,$_GET['company']??null);
+            header('Cache-Control: private, no-store');
+            Http::json((new FiestaParasutHistory($this->db))->listing($company,$_GET));
+        }
         (new FinanceOverviewRoutes($this->db,$this->security))->handle($path,$method,$user);
         if($path==='/api/payments/upcoming-receipt'&&$method==='POST'){
             Security::admin($user);$data=Http::body(2048);

@@ -25,12 +25,13 @@ try{
     $write=static function(array $value)use($file,$cipher):void{
         if(!file_put_contents($file,$cipher->seal(4,'website-paytr:'.FiestaWebOrders::PROJECT,$value)))throw new RuntimeException('Fixture');
     };
-    $write($cfg);
     $calls=0;$error=false;
     $reports=new Reports($dir,$cipher,static function(string $a,string $b)use(&$calls,&$error,$sample):array{
         ++$calls;if($error)throw new RuntimeException('Simulated outage');
         return $sample;
     });
+    ensurePayout($reports->scheduleHealth(time())===['state'=>'unavailable']&&$calls===0,'No credentials, no transport');
+    $write($cfg);
     $dec=fn(bool $force=false)=>$reports->period('2026-12-20','2026-12-31',$force);
     $result=$dec();
     ensurePayout($result['state']==='ready'&&count($result['rows'])===3,'Month filter');
@@ -42,6 +43,57 @@ try{
     ensurePayout($stale['state']==='stale'&&$stale['rows']===$result['rows'],'Stale snapshot');
     $cfg['merchantId']++;$write($cfg);
     ensurePayout($dec()['state']==='unavailable','Prevent cross-merchant reuse');
+
+    // The health endpoint must never trigger transport, write files or reveal payment amounts.
+    $now=(new DateTimeImmutable('2026-12-30T21:01:00Z'))->getTimestamp(); // Dec 31 in Istanbul.
+    $before=$calls;
+    $write(['directVerified'=>false]+$cfg);
+    ensurePayout($reports->scheduleHealth($now)===['state'=>'unavailable'],'Unverified merchant');
+    $write($cfg);
+    $store=static function(string $month,int $at,array $records)use($dir,$cipher,$cfg):void{
+        $key='fiesta-paytr-report-'.FiestaWebOrders::PROJECT.'-'.$month;
+        $body=$cipher->seal(4,$key.':'.$cfg['merchantId'],['state'=>'ready','checkedAt'=>$at,'rows'=>$records]);
+        if(file_put_contents($dir.'/'.$key.'.enc',$body)!==strlen($body))throw new RuntimeException('Cannot write fixture');
+    };
+    $local=static fn(string $day,int $net,string $kind='scheduled')=>[
+        'date'=>$day,'netCents'=>$net,'kind'=>$kind,'currency'=>'TRY','private'=>'PRIVATE',
+    ];
+    $prior=[$local('2026-12-30',900),$local('2026-12-31',0),$local('2026-12-31',1300,'settled')];
+    $next=[$local('2027-01-01',-100)];
+    $store('2026-12',$now-5,$prior);
+    $store('2027-01',$now-60,$next);
+    $summary=['checkedAt'=>$now-60,'count'=>0,'until'=>'2027-01-31'];
+    ensurePayout($reports->scheduleHealth($now)===['state'=>'no_records']+$summary,'Exclude settled, past, nonpositive rows');
+    $store('2026-12',$now-5,[...$prior,$local('2026-12-31',140015)]);
+    $store('2027-01',$now-60,[...$next,$local('2027-01-31',123401)]);
+    $files=static function()use($dir):array{
+        $result=[];
+        foreach(glob($dir.'/*')?:[] as $path)$result[$path]=hash_file('sha256',$path);
+        return $result;
+    };
+    $saved=$files();
+    $summary['count']=2;
+    ensurePayout($reports->scheduleHealth($now)===['state'=>'ready']+$summary,'Today through next month, oldest reading and no private fields');
+    ensurePayout($reports->scheduleHealth($now+1740)===['state'=>'stale']+$summary,'Older month expires exactly at TTL');
+    ensurePayout($saved===$files(),'Health check modified local storage');
+    $store('2027-01',$now+61,$next);
+    ensurePayout($reports->scheduleHealth($now)===['state'=>'unavailable'],'Future reading');
+    foreach([$local('2026-12-31',10),$local('2027-01-30',10,'unknown'),['netCents'=>'10']+$next[0],['currency'=>'']+$next[0]] as $malformed){
+        $store('2027-01',$now,[$malformed]);
+        ensurePayout($reports->scheduleHealth($now)===['state'=>'unavailable'],'Invalid monthly statement');
+    }
+    $store('2027-01',$now,$next);
+    $write(['merchantId'=>$cfg['merchantId']+1]+$cfg);
+    try{
+        $different=$reports->scheduleHealth($now);
+    }catch(RuntimeException){
+        // The outer health service masks authentication failures.
+        $different=['state'=>'unavailable'];
+    }
+    ensurePayout($different===['state'=>'unavailable'],'Merchant-bound statements');
+    $write($cfg);
+    ensurePayout($reports->scheduleHealth((new DateTimeImmutable('2027-01-01T00:00:00+03:00'))->getTimestamp())===['state'=>'unavailable'],'Missing second month');
+    ensurePayout($calls===$before,'Schedule inspection must not contact PayTR');
     echo "Fiesta PayTR payout tests passed\n";
 }finally{
     foreach(glob($dir.'/*')?:[] as $path)if(is_file($path))unlink($path);

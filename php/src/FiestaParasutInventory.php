@@ -118,7 +118,7 @@ final class FiestaParasutInventory
         return $list;
     }
 
-    public function sync(FiestaParasutBridge $client):array
+    public function sync(FiestaParasutBridge $client,?int $changedSnapshot=null):array
     {
         $path=$this->storage.'/'.self::FILE;
         $handle=fopen($path.'.lock','c');
@@ -127,7 +127,9 @@ final class FiestaParasutInventory
         try{
             if(!flock($handle,LOCK_EX|LOCK_NB))throw new CommerceFailure('Başka bir okuma çalışıyor.');
             $prior=$this->enabled(4)?$this->snapshot():null;
-            if($prior&&isset($prior['stats']['archived'],$prior['prices'])&&$prior['time']>time()-self::INTERVAL+300)return $prior['stats'];
+            // A newer full scan supersedes any pending change signal.
+            if($changedSnapshot!==null&&(!$prior||$changedSnapshot!==$prior['time']))throw new CommerceFailure('Depo kaydı değişti.');
+            if($changedSnapshot===null&&$prior&&isset($prior['stats']['archived'],$prior['prices'])&&$prior['time']>time()-self::INTERVAL+300)return $prior['stats'];
             $status=$client->status();
             if(!$status['offline'])throw new CommerceFailure('Çevrimdışı erişimi kontrol edin.');
             $depots=self::pages($client,'warehouses');

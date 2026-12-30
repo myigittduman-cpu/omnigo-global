@@ -10,9 +10,11 @@ final class CommerceConnectionHealth
     {
         $available=$enabled&&$this->connections!==null&&class_exists(CommerceSchema::class)&&CommerceSchema::ready($this->db);
         $items=[];
+        $evidence=$company===4?(new FiestaWebHealth($this->db))->accounting($company):[];
         foreach(['parasut','paytr','iyzico'] as $provider){
             $item=['provider'=>$provider,'state'=>'disabled','liveEnabled'=>false,'lastSuccess'=>null,'operation'=>null];
-            if($available)$item=[...$item,...$this->provider($company,$provider)];
+            if(isset($evidence[$provider]))$item['evidence']=$evidence[$provider];
+            elseif($available)$item=[...$item,...$this->provider($company,$provider)];
             $items[]=$item;
         }
         return $items;

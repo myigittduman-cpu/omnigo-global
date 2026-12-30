@@ -193,6 +193,36 @@ final class FiestaPaytrPayouts
         }finally{fclose($lock);}
     }
 
+    /** Inspect both statement months without initiating a refresh or exposing financial details. */
+    public function scheduleHealth(int $now):array
+    {
+        if(!is_file($this->storage.'/website-paytr-'.self::PROJECT.'.enc'))return ['state'=>'unavailable'];
+        $day=(new \DateTimeImmutable('@'.$now))->setTimezone(new \DateTimeZone('Europe/Istanbul'));
+        $config=$this->read($this->storage.'/website-paytr-'.self::PROJECT.'.enc','website-paytr:'.self::PROJECT);
+        if(empty($config['directVerified'])||empty($config['merchantId'])||empty($config['merchantKey'])||empty($config['merchantSalt']))
+            return ['state'=>'unavailable'];
+        $oldest=$now;
+        $count=0;
+        foreach([$day->format('Y-m'),$day->modify('first day of next month')->format('Y-m')] as $month){
+            $key='fiesta-paytr-report-'.self::PROJECT.'-'.$month;
+            $path=$this->storage.'/'.$key.'.enc';
+            if(!is_file($path))return ['state'=>'unavailable'];
+            $data=$this->read($path,$key.':'.$config['merchantId']);
+            $stamp=$data['checkedAt']??null;
+            if(($data['state']??null)!=='ready'||!is_int($stamp)||$stamp<=0||$stamp>$now+60||
+                !is_array($data['rows']??null)||!array_is_list($data['rows']))return ['state'=>'unavailable'];
+            $oldest=min($oldest,$stamp);
+            foreach($data['rows'] as $row){
+                $date=self::day($row['date']??null);
+                if(substr($date,0,7)!==$month||!in_array($row['kind']??null,['settled','scheduled'],true)
+                    ||!is_int($row['netCents']??null)||empty($row['currency']))return ['state'=>'unavailable'];
+                if($row['kind']==='scheduled'&&$date>=$day->format('Y-m-d')&&$row['netCents']>0)++$count;
+            }
+        }
+        return ['state'=>$now-$oldest>=self::TTL?'stale':($count?'ready':'no_records'),
+            'checkedAt'=>$oldest,'count'=>$count,'until'=>$day->modify('last day of next month')->format('Y-m-d')];
+    }
+
     public function period(string $from,string $to,bool $refresh=false):array
     {
         $first=self::day($from);$last=self::day($to);

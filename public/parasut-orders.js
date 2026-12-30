@@ -63,7 +63,7 @@ function summary(job){
  return [header,buyer,lines];
 }
 
-export function orderCenter(root){
+export function orderCenter(root,openHistory){
  let generation=0,active=false,filter='',page=0,dirty=false,pending=false;
  const area=el('div','','fa-stack'),message=el('p','','fa-error');
  message.setAttribute('role','alert');
@@ -74,7 +74,7 @@ export function orderCenter(root){
   if(!active||pending)return;
   const token=generation;
   message.textContent='';pending=true;root.setAttribute('aria-busy','true');
-  const disabled=[...root.querySelectorAll('button:not(:disabled)')];
+  const disabled=[...root.querySelectorAll('button:not(:disabled,[data-fiesta-history])')];
   disabled.forEach(b=>b.disabled=true);
   try{
    const result=await api(endpoint,'POST',{action:'orderQueue',mode:'live',step,...data});
@@ -189,7 +189,18 @@ export function orderCenter(root){
   if(!visible)return;
   const link=el('a','Bağlantı ayarları','fa-btn');link.href='#baglanti';
   const heading=group('',el('small','FİESTA ANKASTRE   /   FİNANS'),el('h1','Paraşüt · Faturalar'));
-  root.append(group('fa-toolbar',heading,group('fa-actions',link,button('+ Yeni taslak',()=>edit(),true))),
+  const history=button('Geçmiş',async()=>{
+   if(!active||history.hasAttribute('aria-busy'))return;
+   const token=generation;
+   history.setAttribute('aria-busy','true');
+   try{await openHistory();}
+   catch{if(active&&generation===token)message.textContent='Paraşüt geçmişi açılamadı.';}
+   finally{history.removeAttribute('aria-busy');}
+  });
+  history.dataset.fiestaHistory='';
+  history.setAttribute('aria-haspopup','dialog');
+  history.setAttribute('aria-controls','dialog');
+  root.append(group('fa-toolbar',heading,group('fa-actions',link,history,button('+ Yeni taslak',()=>edit(),true))),
    el('p','İç onay yalnız Omnigo’ya kaydedilir. Resmî fatura kesimi ve stok gönderimi kapalı.','fa-callout'),message,area);
   area.append(el('p','Siparişler yükleniyor…'));
   list();

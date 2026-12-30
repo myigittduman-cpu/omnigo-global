@@ -78,6 +78,15 @@ final class FiestaParasutBridge
         return $r;
     }
 
+    public function history(string $resource,int $page,bool $archived=false):array
+    {
+        if(!in_array($resource,FiestaParasutHistory::RESOURCES,true)||$page<1||$page>10000||($archived&&!in_array($resource,['sales','offers'],true)))
+            throw new CommerceFailure('Geçersiz geçmiş sorgusu.');
+        $input=['action'=>'history','resource'=>$resource,'page'=>$page];
+        if($archived)$input['archived']=true;
+        return $this->read($input);
+    }
+
     public function estimate(array $order,?string $verifyId=null):string
     {
         if(($order['confirmed']??false)!==true||($order['live']??false)!==true||isset($order['action'])||isset($order['company']))
