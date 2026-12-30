@@ -1,3 +1,4 @@
+import {orderCenter} from './parasut-orders.js?v=fiesta7';
 import {api,setCsrf} from './api.js';
 import {contentError,loadingState} from './content-state.js';
 import {parasutCheckKey} from './parasut-oauth-return.js';
@@ -13,6 +14,7 @@ let version=null;
 async function loadPaytr(){
  const active=company.value==='4'&&company.selectedOptions[0]?.text==='FIESTA ANKASTRE';
  paytr.hidden=!active;
+ paytr.closest('details').hidden=!active;
  if(!active){paytr.reset();version=null;return;}
  try{
   const saved=await api(paytrUrl);
@@ -37,7 +39,7 @@ connect.href='https://www.fiestaankastre.com/admin/parasut';
 connect.target='_blank';connect.rel='noopener noreferrer';
 connect.className='btn primary';connect.textContent='Fiesta üzerinden Paraşüt’e bağlan';
 const notice=document.createElement('p');
-notice.textContent='Yetkilendirme Fiesta Ankastre sayfasında açılır. Bağladıktan sonra bu ekrana dönüp erişimi kontrol edin. Yalnız ürün, depo ve fatura eşleştirmesi okunur.';
+notice.textContent='Yetkilendirme Fiesta Ankastre sayfasında açılır. Bağladıktan sonra bu ekrana dönüp erişimi kontrol edin. Yeni doğrulanmış siparişlerde müşteri ve teklif aktarılır. Fatura kesimi ve stok gönderimi kapalıdır.';
 const verify=document.createElement('button');
 verify.type='button';verify.className='btn';verify.textContent='Fiesta bağlantısını kontrol et';
 const info=document.createElement('p');info.setAttribute('role','status');
@@ -132,10 +134,12 @@ async function trialRequest(step,fields={}){
 trialButton.onclick=()=>trialRequest('status');
 
 
+const center=orderCenter(document.querySelector('[data-order-center]'));
 const updateRedirect=()=>{
  revision++;
  trialBox.hidden=true;trialBox.replaceChildren();demoProducts=[];demoSources={};trialButton.textContent='Sipariş ve stok denemesi';
  const special=dedicated();
+ center(special);
  panel.hidden=!special;submit.hidden=special;info.replaceChildren();if(!form.hidden)status.replaceChildren();
  for(const field of [...fields,redirect]){
    field.closest('label').hidden=special;

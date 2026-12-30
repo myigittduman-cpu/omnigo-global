@@ -15,6 +15,7 @@ import {createAiButton} from './omnigo-ai.js';
 import {sameWorkspace,workspaceToken} from './workspace-context.js';
 
 const paths={
+ parasutInvoices:'M5 3h14v18l-3-2-4 2-4-2-3 2V3ZM8 8h8m-8 4h8m-8 4h4',
  competitorAnalysis:'M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0ZM15 15l6 6M6 12l3-3 2 2 3-4',
  profitEstimate:'M6 2h12a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM8 7h8M8 12h1m3 0h1m3 0h1M8 17h1m3 0h1m3 0h1',
  fileCenter:'M2 6a2 2 0 0 1 2-2h5l3 3h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2zM3 10h18',
@@ -49,15 +50,17 @@ export function homeDirectory(state,groups,shortcuts,panels,showDaily=false,prio
  const sellerLink=menus.marketplaces?.links.length?'<button type="button" class="home-sellers" data-workspace-shortcut-toggle aria-expanded="false" aria-controls="workspace-shortcuts-marketplaces">'+icon('store')+esc(t('Satıcı panelleri'))+'</button>':'';
  const analysis=competitorChannels(state).length?homeCard('competitorAnalysis','data-competitor-analysis','analytics',esc(t('Rakip Fiyat Analizi'))):'';
  const sectionsToRender=groups.filter(Boolean);
- if(analysis&&!sectionsToRender.some(group=>group.id==='finance')){
+ const invoiceLink=canEstimateProfit(state)&&Number(state.company)===4?homeCard('parasutInvoices','data-parasut-invoices','finance','Paraşüt · Faturalar'):'';
+ if((analysis||invoiceLink)&&!sectionsToRender.some(group=>group.id==='finance')){
   const system=sectionsToRender.findIndex(group=>group.id==='system');
   sectionsToRender.splice(system<0?sectionsToRender.length:system,0,{id:'finance',heading:esc(t('Finans ve analiz')),items:[]});
  }
  const directory=sectionsToRender.map(({id,heading,items})=>{
   const calculator=id==='finance'&&items.length&&canEstimateProfit(state)?homeCard('profitEstimate','data-profit-estimate','analytics',esc(t('Tahmini Kâr'))):'';
-  return '<section class="home-group" data-menu-group="'+id+'" aria-labelledby="workspace-menu-'+id+'"><h2 id="workspace-menu-'+id+'">'+heading+'</h2><div class="home-tiles">'+items.join('')+calculator+(id==='finance'?analysis:'')+'</div></section>';
+  const invoices=id==='finance'?invoiceLink:'';
+  return '<section class="home-group" data-menu-group="'+id+'" aria-labelledby="workspace-menu-'+id+'"><h2 id="workspace-menu-'+id+'">'+heading+'</h2><div class="home-tiles">'+items.join('')+invoices+calculator+(id==='finance'?analysis:'')+'</div></section>';
  });
- const tools=priority?groups.filter(Boolean).flatMap(group=>group.items):[];
+ const tools=priority?groups.filter(Boolean).flatMap(group=>group.items).concat(invoiceLink?[invoiceLink]:[]):[];
  const sections=priority?'<div class="home-sections vizyona-home">'+
   (priority.length?'<div class="vizyona-priority">'+priority.join('')+'</div>':'')+
   (tools.length?'<div class="vizyona-tools">'+tools.join('')+'</div>':'')+'</div>':
@@ -115,6 +118,9 @@ export function mountHomePanel(header,topbar,state,signal,navigate){
    if(button.hasAttribute('data-competitor-analysis')){
     if(sameWorkspace(state,token)&&competitorChannels(state).length)await openCompetitorAnalysis(state);
    }
+   else if(button.hasAttribute('data-parasut-invoices')){
+    if(sameWorkspace(state,token)&&canEstimateProfit(state)&&Number(state.company)===4)location.assign('/parasut-connect.html?company=4');
+   }
    else if(button.hasAttribute('data-profit-estimate')){
     const active=()=>current()&&sameWorkspace(state,token)&&canEstimateProfit(state);
     if(!active())return;
@@ -134,7 +140,7 @@ export function mountHomePanel(header,topbar,state,signal,navigate){
   finally{button.removeAttribute('aria-busy');}
  }
  header.addEventListener('click',event=>{
-  void activate(event.target.closest('button[data-home-market],button[data-open-gmail],button[data-inventory-entry],button[data-profit-estimate],button[data-competitor-analysis]'));
+  void activate(event.target.closest('button[data-home-market],button[data-open-gmail],button[data-inventory-entry],button[data-profit-estimate],button[data-parasut-invoices],button[data-competitor-analysis]'));
  },{signal});
  return categoryId=>openHomeStockAction('category-products',state,
   ()=>header.isConnected&&!signal.aborted&&!header.parentElement?.querySelector('[data-full-page-back]'),

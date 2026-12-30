@@ -12,6 +12,10 @@ final class InventoryProfitEstimate
 
     public function listing(int $company,array $query): array
     {
+        if($company===4&&FiestaParasutBridge::installed(4)&&FiestaPaytrPayouts::matches($this->db,4)){
+            try{return $this->fromWarehouse(FiestaParasutInventory::local()->snapshot(),$query);}
+            catch(\Throwable $e){throw new \DomainException('Paraşüt kartları okunamadı. Bağlantıyı kontrol edin.',0,$e);}
+        }
         $page=(new InventoryRead($this->db))->productPage(
             $company,is_string($query['query']??null)?$query['query']:'',(int)($query['page']??0),
             'all',pageSize:TablePageSize::resolve($query['pageSize']??null,20),includeCategoryOptions:false
@@ -39,6 +43,32 @@ final class InventoryProfitEstimate
             ];
         }
         return ['items'=>$items,'total'=>$page['total'],'page'=>$page['page'],'pageSize'=>$page['pageSize']];
+    }
+
+    public function fromWarehouse(array $stock,array $query):array
+    {
+        if(($stock['company']??null)!==4)throw new \DomainException('Firma uyuşmuyor.');
+        $term=self::normalize(is_string($query['query']??null)?$query['query']:'');
+        $size=TablePageSize::resolve($query['pageSize']??null,20);
+        $rows=[];
+        foreach($stock['rows'] as $row){
+            if(!$row['inWarehouse'])continue;
+            if($term!==''&&!str_contains(self::normalize($row['sku'].' '.$row['title'].' '.$row['barcode']),$term))continue;
+            $rows[]=$row;
+        }
+        usort($rows,static fn($a,$b)=>($a['archived']<=>$b['archived'])?:strnatcasecmp($a['sku'],$b['sku'])?:strcmp($a['key'],$b['key']));
+        $total=count($rows);
+        $page=max(0,min((int)($query['page']??0),(int)ceil($total/$size)-1));
+        $reference=$this->reference();
+        $items=[];
+        foreach(array_slice($rows,$page*$size,$size) as $row){
+            $price=$stock['prices'][$row['key']]??[];
+            $items[]=['key'=>$row['key'],'sku'=>$row['sku'],'title'=>$row['title'].($row['archived']?' · Arşiv':''),
+                'desi'=>self::desi($row['title'],$reference),'purchaseCents'=>$price['purchaseCents']??null,
+                'saleCents'=>$price['saleCents']??null,'vat'=>$row['vat']];
+        }
+        return ['items'=>$items,'total'=>$total,'page'=>$page,'pageSize'=>$size,'source'=>'parasut',
+            'readAt'=>$stock['time'],'aged'=>time()-$stock['time']>FiestaParasutInventory::INTERVAL+1800];
     }
 
     public static function sale(array $local,array $offers): ?int

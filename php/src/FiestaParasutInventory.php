@@ -40,7 +40,7 @@ final class FiestaParasutInventory
         $active=array_filter($items,static fn(array $row):bool=>($row['archived']??null)===false);
         if(!$active)throw new CommerceFailure('Etkin ürün listesi doğrulanamadı.');
         $items=$active;
-        $counts=$stock=$rows=$stats=[];
+        $counts=$stock=$rows=$stats=$prices=[];
         foreach(FiestaParasutCatalogPlan::complete($levels) as $entry){
             $id=FiestaParasutCatalogPlan::id($entry['product']??null);
             if(($entry['warehouse']??null)!==$main||array_key_exists($id,$stock))throw new CommerceFailure('Ana depo stok satırı tekil değil.');
@@ -85,13 +85,19 @@ final class FiestaParasutInventory
             if($norm==='FA40109235'&&$qty!==0)$issues[]='Fiziksel sayım kontrolü';
             if($issues)$stats['issues']++;
             $key=hash('sha256','fiesta:parasut:'.$id);
+            $money=static fn(mixed $n):?int=>is_int($n)&&$n>0&&$n<=999999999?$n:null;
+            $prices[$key]=['purchaseCents'=>$money($item['purchaseCents']??null),'saleCents'=>$money($item['saleCents']??null)];
             $rows[$key]=['key'=>$key,'parasutId'=>$id,'sku'=>$sku,'title'=>$item['name'],'barcode'=>(string)($item['barcode']??''),
                 'archived'=>$item['archived'],'inWarehouse'=>isset($entryIds[$id]),'unit'=>$item['unit']??'','vat'=>$item['vat']??null,'quantity'=>$qty,'reasons'=>$issues,'available'=>$issues?0:$qty];
         }
         if(!$rows||!$stats['matchedLevels'])throw new CommerceFailure('Ana depo ve ürün listesi eşleşmedi.');
         $stats['unlistedLevels']=count($stock);
         $stats['total']=count($rows);
-        return ['company'=>4,'time'=>$at,'warehouse'=>$main,'rows'=>$rows,'stats'=>$stats];
+        $depot=array_intersect_key($prices,array_filter($rows,static fn($row)=>$row['inWarehouse']));
+        $stats['purchasePrices']=count(array_filter(array_column($depot,'purchaseCents')));
+        $stats['salePrices']=count(array_filter(array_column($depot,'saleCents')));
+        $stats['bothPrices']=count(array_filter($depot,static fn($p)=>$p['purchaseCents']&&$p['saleCents']));
+        return ['company'=>4,'time'=>$at,'warehouse'=>$main,'rows'=>$rows,'stats'=>$stats,'prices'=>$prices];
     }
 
     private static function pages(FiestaParasutBridge $client,string $resource):array
@@ -121,7 +127,7 @@ final class FiestaParasutInventory
         try{
             if(!flock($handle,LOCK_EX|LOCK_NB))throw new CommerceFailure('Başka bir okuma çalışıyor.');
             $prior=$this->enabled(4)?$this->snapshot():null;
-            if($prior&&isset($prior['stats']['archived'])&&$prior['time']>time()-self::INTERVAL+300)return $prior['stats'];
+            if($prior&&isset($prior['stats']['archived'],$prior['prices'])&&$prior['time']>time()-self::INTERVAL+300)return $prior['stats'];
             $status=$client->status();
             if(!$status['offline'])throw new CommerceFailure('Çevrimdışı erişimi kontrol edin.');
             $depots=self::pages($client,'warehouses');

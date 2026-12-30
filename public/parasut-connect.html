@@ -5,14 +5,16 @@
  <meta name="viewport" content="width=device-width, initial-scale=1">
  <meta name="robots" content="noindex, nofollow">
  <meta name="referrer" content="no-referrer">
- <title>Paraşüt bağlantısı · Omnigo</title>
+ <title>Paraşüt · Faturalar | Omnigo</title>
  <link rel="stylesheet" href="/base.css">
  <link rel="stylesheet" href="/parasut-oauth-return.css">
- <link rel="stylesheet" href="/parasut-connect.css?v=fiesta6">
+ <link rel="stylesheet" href="/parasut-connect.css?v=fiesta7">
 </head>
 <body>
  <main class="parasut-return">
-  <p><a href="/">Yönetici Portalı’na dön</a></p>
+  <header class="fa-brand"><a href="/" aria-label="Omnigo ana menü"><img src="/assets/omnigo-logo.png" width="150" height="84" alt="Omnigo Global"></a><a href="/">← Ana menü</a></header>
+  <section data-order-center hidden></section>
+  <div id="baglanti">
   <h1>Paraşüt bağlantısı</h1>
   <p>Mağazayı seçerek Paraşüt bağlantısını kontrol edin. Bu işlem fatura kesmez.</p>
   <form data-parasut-connect hidden>
@@ -24,6 +26,7 @@
    <label>DevHub’da kayıtlı olması gereken dönüş adresi <input data-parasut-redirect readonly></label>
    <div><button type="submit" class="btn primary">Alış faturası erişimini dene</button></div>
   </form>
+  <details data-paytr-options hidden><summary>PayTR test bağlantısı</summary>
   <form data-fiesta-paytr hidden autocomplete="off">
    <h2>Fiesta Ankastre · PayTR test bağlantısı</h2>
    <label>Mağaza numarası <input name="merchantId" inputmode="numeric" required></label>
@@ -32,8 +35,10 @@
    <button type="submit" class="btn">PayTR test bilgilerini kaydet</button>
    <p data-paytr-status role="status"></p>
   </form>
+  </details>
   <div data-parasut-status aria-live="polite"></div>
+  </div>
  </main>
- <script type="module" src="/parasut-connect.js?v=fiesta6"></script>
+ <script type="module" src="/parasut-connect.js?v=fiesta7"></script>
 </body>
 </html>

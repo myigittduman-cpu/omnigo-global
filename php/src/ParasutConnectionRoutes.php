@@ -13,9 +13,18 @@ final class ParasutConnectionRoutes
         if(!empty($this->config['store_review']))Http::fail(404,'Paraşüt bağlantı denemesi bu ortamda açık değil.');
         if($method!=='POST')Http::fail(405,'Paraşüt bağlantı denemesi işlemi desteklenmiyor.');
         $company=$this->security->company($user,$_GET['company']??null);
-        $input=Http::body(8192);
+        $input=Http::body(24576,true);
         $mode=Validation::choice($input['mode']??null,['live','test']);
-        $action=Validation::choice($input['action']??null,['start','complete','bills','verifySales','trial']);
+        $action=Validation::choice($input['action']??null,['start','complete','bills','verifySales','trial','orderQueue']);
+        if($action==='orderQueue'){
+            if($company!==4||$mode!=='live'||!FiestaParasutCards::trial($company)||!FiestaPaytrPayouts::matches($this->db,$company))
+                Http::fail(403,'Bu işlem yalnız Fiesta yönetimi için açık.');
+            try{
+                $result=FiestaParasutOrders::local($this->db)->handle((int)$user['id'],$input);
+            }catch(CommerceFailure $error){Http::fail(409,$error->getMessage());}
+            catch(\Throwable){Http::fail(503,'Paraşüt işlem listesine ulaşılamadı. Lütfen yeniden deneyin.');}
+            Http::json($result);
+        }
         if($action==='trial'){
             if($mode!=='test'||!FiestaParasutCards::trial($company)||!FiestaPaytrPayouts::matches($this->db,$company))
                 Http::fail(403,'Bu işlem yalnız Fiesta denemesi için açık.');

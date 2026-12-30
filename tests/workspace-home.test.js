@@ -16,6 +16,16 @@ const state={
 };
 const render=value=>workspaceNavigation({},value,false,true);
 
+test('Only the current Fiesta administrator sees the invoice workspace next to profit estimates',()=>{
+ const fiesta={...state,company:4,companies:[{id:4,name:'FIESTA ANKASTRE'}],data:{...state.data,company:{id:4,name:'FIESTA ANKASTRE'}}};
+ const list=ids(render(fiesta));
+ assert.ok(list.includes('parasutInvoices'));
+ assert.equal(list.indexOf('parasutInvoices')+1,list.indexOf('profitEstimate'));
+ for(const other of [state,{...fiesta,demo:true},{...fiesta,user:{id:3,role:'client'}},{...fiesta,data:state.data}]){
+  assert.doesNotMatch(render(other),/data-parasut-invoices/);
+ }
+});
+
 const ids=html=>[...html.matchAll(/data-home-item="([^"]+)"/g)].map(m=>m[1]);
 const pageIds=html=>ids(html).filter(id=>!['profitEstimate','competitorAnalysis'].includes(id));
 const legacyIds=html=>[...html.matchAll(/<button [^>]*(?:data-nav="([^"]+)"|aria-controls="workspace-shortcuts-([^"]+)")[^>]*>/g)].map(m=>m[1]||m[2]);

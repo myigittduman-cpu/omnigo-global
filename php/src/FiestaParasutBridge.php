@@ -2,7 +2,7 @@
 declare(strict_types=1);
 namespace Omnigo;
 
-/** Restricted first-party reads. Only the request signer is available to the portal. */
+/** Restricted first-party reads and verified order estimates. Only the request signer is available to the portal. */
 final class FiestaParasutBridge
 {
     public const ENDPOINT='https://www.fiestaankastre.com/admin/parasut/kopru';
@@ -76,6 +76,17 @@ final class FiestaParasutBridge
           !is_array($r['rows']??null)||!array_is_list($r['rows'])||count($r['rows'])>25||(!$r['pages']&&$r['rows']))
             throw new CommerceFailure('Paraşüt sayfa bütünlüğü doğrulanamadı.');
         return $r;
+    }
+
+    public function estimate(array $order,?string $verifyId=null):string
+    {
+        if(($order['confirmed']??false)!==true||($order['live']??false)!==true||isset($order['action'])||isset($order['company']))
+            throw new CommerceFailure('Sipariş yetkisi doğrulanamadı.');
+        $r=$this->read(['action'=>$verifyId===null?'estimate':'verifyEstimate','id'=>$verifyId]+$order);
+        if(($r['kind']??'')!=='estimate'||($r['key']??null)!==$order['key']||($r['total']??null)!==$order['total']||
+            !is_string($r['id']??null)||!preg_match('/^[1-9][0-9]{0,23}$/D',$r['id'])||($verifyId!==null&&$verifyId!==$r['id']))
+            throw new CommerceFailure('Paraşüt teklifi doğrulanamadı.');
+        return $r['id'];
     }
 
     public function invoice(string $order,string $id,string $created,int $amount):array

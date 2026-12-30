@@ -103,7 +103,7 @@ export function openProfitEstimate({endpoint,current}){
    if(!active())return;
    items=data.items;
 
-   status.textContent=data.total+' ürün';
+   status.textContent=data.total+' ürün'+(data.source==='parasut'?' · Paraşüt Ana Depo · '+new Date(data.readAt*1000).toLocaleString('tr-TR')+(data.aged?' · Yenileme gecikti':'')+' · TL kart fiyatları kullanılır. KDV ayrıca eklenmez. Eksik ve dövizli fiyatlar boş bırakılır.':'');
    if(!items.length)target.innerHTML='<p>Ürün bulunamadı.</p>';
    else{
     if(!target.querySelector('tbody'))target.innerHTML=`<div class="inventory-table-wrap" tabindex="0" aria-label="Tahmini kâr tablosu"><table class="inventory-table">
