@@ -42,7 +42,8 @@ test('website figures are separate and cannot be double counted',()=>{
   assert.equal(view.match(/data-web-today/g)?.length,1);
   assert.equal(view.match(/data-web-month/g)?.length,1);
   const [daily,monthly]=view.split('data-web-month');
-  assert.equal(daily.match(logo)?.length,1);
+  assert.doesNotMatch(daily,logo);
+  assert.match(daily,/data-web-today[^>]*>Fiestaankastre Web <b>—<\/b>/);
   assert.equal(monthly.match(logo)?.length,1);
   assert.doesNotMatch(view,/Vizyona Web|120,00|230,00/);
   assert.doesNotMatch(homeSalesSection(state,false,limited),/data-web-today|data-web-month/);
@@ -56,6 +57,19 @@ test('only the selected Fiesta administrator can see the local connection card',
  const report={company,items:[],fiestaWeb:{sourceState:'ready',attemptedAt:1798634000}};
  const render=(r=report,opts={},query='')=>healthResult(r,query,{admin:true,...opts});
  assert.match(render(),/Sipariş kaynağı bağlı/);
+ assert.match(render(report,{},'Fiesta Web'),/Sipariş kaynağı bağlı/);
+ assert.match(render(report,{},'Fiestaankastre Web'),/Sipariş kaynağı bağlı/);
+ assert.match(render(),/data-health-transfer="orders"[\s\S]*Doğrudan okuma/);
+ assert.match(render(),/data-health-transfer="catalog"[\s\S]*Raporlanmıyor/);
+ assert.match(render(),/is-success[\s\S]*data-health-notice/);
+ assert.match(render(),/data-health-refresh/);
+ assert.equal(render().match(/<li data-service=/g)?.length,4);
+ assert.doesNotMatch(render(),/data-health-manual|value="100"|Tamamlandı|data-flow-active/);
+ const failed=render({...report,fiestaWeb:{sourceState:'ready',attemptedAt:null}});
+ assert.match(failed,/is-warning/);
+ assert.doesNotMatch(failed,/Sipariş kaynağı bağlı|is-success|Doğrudan okuma/);
+ const duplicate=render({...report,items:[{companyId:4,channel:'Fiesta Web',storeName:'Fiesta',active:false}]});
+ assert.equal(duplicate.match(/<article class="health-card">/g)?.length,1);
  assert.doesNotMatch(render(),/XML|Entegra|7 gün|vizyona-web|data-health-order-channel/);
  assert.match(render({...report,fiestaWeb:{sourceState:'unavailable'}}),/Kontrol gerekli/);
  for(const v of [render(report,{admin:false}),render(report,{shopify:true}),render({...report,company:other}),

@@ -1,7 +1,7 @@
 import {canReadWebOrders,openWebOrders} from './vizyona-web-orders.js';
 import {salesDistribution} from './balanced-overview.js';
 import {salesTurnoverVisible} from './sales-turnover.js';
-import {webChannel,isWebLabel,marketplaceLogo} from './marketplace-branding.js';
+import {webChannel,isWebLabel} from './marketplace-branding.js';
 import {api} from './api.js';
 import {calendarToday} from './calendar-date.js';
 import {currentLocale,t} from './i18n.js';
@@ -164,7 +164,7 @@ export function homeSalesSection(state,ordersLink,restricted){
  const channel=ordersLink&&canReadWebOrders(state)?webChannel(state.data.company):null;
  const web=channel?'<span role="button" tabindex="0" data-web-today data-amounts="'+
   (restricted&&state.data.homeDay?.showAmounts===true)+'" aria-haspopup="dialog" title="'+esc(t('Web siparişleri toplama dahil değildir.'))+'">'+
-  (channel.id==='website'?marketplaceLogo(channel.label):esc(channel.label))+' <b>—</b></span>':'';
+  esc(channel.id==='website'?'Fiestaankastre Web':channel.label)+' <b>—</b></span>':'';
  const daily=ordersLink&&!restricted?dailyOrdersSection(web):dashboardDaySection(state,ordersLink,web);
  const month=state.data?.homeMonth;
  if(!month&&!restricted)return '<section class="home-sales-summary">'+daily+'<p class="report-empty">'+esc(t('Aylık satış dağılımı bu hesap için kullanılamıyor.'))+'</p></section>';

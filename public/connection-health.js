@@ -395,7 +395,8 @@ function marketplaceNotifications(item){
 }
 function transferProgress(transfers={}){
  const names={orders:'Sipariş aktarımı',catalog:'Ürün ve stok aktarımı'};
- const states={unknown:'Durum bilgisi bekleniyor',waiting:'Sırada',running:'Okuma sürüyor',retry:'Yeniden deneme bekliyor',error:'Kontrol gerekli',ready:'Tamamlandı'};
+ const states={unknown:'Durum bilgisi bekleniyor',waiting:'Sırada',running:'Okuma sürüyor',retry:'Yeniden deneme bekliyor',error:'Kontrol gerekli',ready:'Tamamlandı',
+  direct_read:'Doğrudan okuma',not_reported:'Raporlanmıyor'};
  return Object.entries(names).map(([kind,title])=>{
   const stage=transfers?.[kind]??{status:'unknown'};
 
@@ -437,23 +438,34 @@ export function selectHealthSection(root,section){
 }
 
 export function healthShell(){return i18nHtml`<section class="reporting" data-reporting="connections"><div class="health-result" aria-live="polite">${loadingState('Bağlantılar kontrol ediliyor…')}</div></section>`;}
+function marketplaceCardHead(item){
+ return i18nHtml`<div class="health-card-head">
+  <h3 class="health-marketplace-heading">${platform(item.channel)}${marketplaceNotifications(item)}</h3>
+  ${item.active?i18nHtml`<div class="health-head-progress">${transferProgress(item.transfers)}</div>`:''}
+ </div>`;
+}
 function webHealthCard(report,q,shopify,admin){
  const channel=webChannel(report.company);
  if(!admin||report.readOnly||shopify||!channel)return '';
  if(channel.id==='website'){
   const status=report.fiestaWeb;
-  if(!status||!('fiesta ankastre fiestaankastre.com web sitesi omnigo siparişler'.includes(q))||
+  if(!status||!('fiesta web fiesta ankastre fiestaankastre web fiestaankastre.com web sitesi omnigo siparişler'.includes(q))||
      report.items.some(i=>Number(i.companyId)===Number(report.company.id)&&i.channel===channel.label))return '';
   const checked=Number.isSafeInteger(status.attemptedAt)&&status.attemptedAt>0?status.attemptedAt*1000:null;
-  const ready=status.sourceState==='ready'&&checked!==null;
+  const ready=status.sourceState==='ready'&&checked!==null&&Number.isFinite(new Date(checked).getTime());
+  const message=i18nT(ready?'Web siparişleri doğrudan mağazanın sipariş kayıtlarından okunuyor.':'Web siparişlerine erişim doğrulanamadı.');
+  // This check proves source access only. It does not measure a batch or a catalogue sync.
+  const item={channel:channel.label,active:true,status:ready?'ready':'error',lastSuccessAt:ready?checked:null,message,
+   transfers:{orders:{status:ready?'direct_read':'error'},catalog:{status:'not_reported'}}};
   return i18nHtml`<article class="health-card"><div class="health-card-body">
-   <div class="health-card-head"><h3 class="health-marketplace-heading">${platform(channel.label)}</h3></div>
-   <span class="health-badge ${ready?'ready':'error'}">${esc(i18nT(ready?'Sipariş kaynağı bağlı':'Kontrol gerekli'))}</span>
-   <div class="health-order-summary"><p>${esc(i18nT(ready?'Web siparişleri doğrudan mağazanın sipariş kayıtlarından okunuyor.':'Web siparişlerine erişim doğrulanamadı.'))}</p></div>
+   ${marketplaceCardHead(item)}
+   <span class="health-badge ${item.status}">${esc(i18nT(ready?'Sipariş kaynağı bağlı':'Kontrol gerekli'))}</span>
+   <div class="health-order-summary"><p>${esc(message)}</p></div>
    <dl><div><dt>Mağaza</dt><dd>${esc(report.company.name)}</dd></div>
-   <div><dt>Bağlantı</dt><dd>Omnigo · Web sitesi</dd></div>
-   <div><dt>Son kontrol</dt><dd>${timestamp(checked)}</dd></div></dl>
-  </div></article>`;
+   <div><dt>Son kontrol</dt><dd>${timestamp(checked)}</dd></div>
+   <div><dt>Bağlantı</dt><dd>Omnigo · Web sitesi</dd></div></dl>
+   ${serviceList()}
+  </div>${healthActionButtons(item)}</article>`;
  }
  const health=report.vizyonaWeb;
  if(!health||!isVizyonaStore(report.company)||report.items.some(i=>Number(i.companyId)===1&&i.channel===vizyonaWeb)||
@@ -484,10 +496,7 @@ export function healthResult(report,search='',options={}){
  const showStockUpdates=!/^v[iİı]zyona$/iu.test(report.company.name?.trim()??'');
  const summary=items.length?healthChart(items,report.checkedAt,showStockUpdates,admin):web?'':i18nHtml('<p class="report-empty">Bu sayfada eşleşen bağlantı bulunmuyor.</p>');
  const cards=items.map(i=>i18nHtml`<article class="health-card"><div class="health-card-body">
-   <div class="health-card-head">
-    <h3 class="health-marketplace-heading">${platform(i.channel)}${marketplaceNotifications(i)}</h3>
-    ${i.active?i18nHtml`<div class="health-head-progress">${transferProgress(i.transfers)}</div>`:''}
-   </div>
+   ${marketplaceCardHead(i)}
    <span class="health-badge ${i.active?esc(i.status):'inactive'}" data-health-order-channel="${esc(i.channel)}" data-health-order-status="${i.active?esc(i.status):'inactive'}">${esc(labels[i.active?i.status:'inactive'])}</span>
    ${i.active?i18nHtml`<div class="health-order-summary"><p data-health-order-message ${warningStates.has(i.status)?'hidden':''}>${esc(i.message)}</p></div>`:''}
    <dl><div><dt>Mağaza</dt><dd>${esc(i.storeName)||i18nT('Ad eklenmemiş')}</dd></div>
