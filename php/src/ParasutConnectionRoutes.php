@@ -16,6 +16,8 @@ final class ParasutConnectionRoutes
         $input=Http::body(8192);
         $mode=Validation::choice($input['mode']??null,['live','test']);
         $action=Validation::choice($input['action']??null,['start','complete','bills','verifySales']);
+        if(FiestaParasutBridge::installed($company)&&$action!=='verifySales')
+            Http::fail(409,'Fiesta için yalnızca mağazanın kendi Paraşüt bağlantı sayfasını kullanın.');
         $this->security->consumeAttempt(hash('sha256','parasut-check:'.$user['id'].':'.$company.':'.$action));
         $check=new ParasutConnectionCheck($this->db,new DeliveryCipher($this->config['commerce']['key_path']??dirname(__DIR__).'/storage/backup.key'),new CommerceTransport());
         if($action==='verifySales'){

@@ -13,7 +13,7 @@ final class CommerceTransport
         $path=$p['path']??'';
         $parasutCheck=($host==='id.parasut.com'&&$method==='POST'&&$path==='/realms/parasut/protocol/openid-connect/token')||
             ($host==='api.parasut.com'&&$method==='GET'&&preg_match('~^/v4/[1-9][0-9]{0,19}/(?:purchase_bills|sales_invoices(?:/[1-9][0-9]{0,23})?)$~D',$path));
-        if(!$p||($p['scheme']??'')!=='https'||(!in_array($host,self::HOSTS,true)&&!$parasutCheck)||isset($p['user'])||isset($p['pass'])||isset($p['port'])||isset($p['fragment']))throw new CommerceFailure('Sağlayıcı adresi geçersiz.');
+        if(!$p||($p['scheme']??'')!=='https'||(!in_array($host,self::HOSTS,true)&&!$parasutCheck&&!($method==='POST'&&$url===FiestaParasutBridge::ENDPOINT))||isset($p['user'])||isset($p['pass'])||isset($p['port'])||isset($p['fragment']))throw new CommerceFailure('Sağlayıcı adresi geçersiz.');
         if(!in_array($method,['GET','POST'],true))throw new CommerceFailure('Sağlayıcı işlemi geçersiz.');
         foreach($headers as $header)if(!is_string($header)||strpbrk($header,"\r\n")!==false)throw new CommerceFailure('Sağlayıcı başlığı geçersiz.');
         if($this->transport)return ($this->transport)($method,$url,$headers,$body);

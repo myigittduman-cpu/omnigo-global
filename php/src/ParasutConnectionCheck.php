@@ -135,17 +135,39 @@ final class ParasutConnectionCheck
             };
         }
     }
+    private function fiestaRead(int $company,\Closure $action):array
+    {
+        $this->requireFiesta($company,'live');
+        try{return $action(FiestaParasutBridge::connect($this->db,$company,$this->http));}
+        catch(CommerceFailure $error){
+            $status=in_array($error->status,[403,404,409,429],true)?$error->status:(in_array($error->status,[401,422],true)?409:502);
+            Http::fail($status,$error->getMessage());
+        }
+    }
+
     public function verifySales(int $company):array
     {
+        if(FiestaParasutBridge::installed($company)){
+            return $this->fiestaRead($company,static function(FiestaParasutBridge $bridge):array{
+                $bridge->status();
+                $warehouses=$bridge->page('warehouses',1);
+                $products=$bridge->page('products',1);
+                return ['verified'=>true,'message'=>'Fiesta bağlantısı etkin. Ürün ve depo erişimi doğrulandı. Resmî fatura ve stok gönderimi kapalı.',
+                    'warehouseCount'=>$warehouses['total']??null,'productCount'=>$products['total']??null];
+            });
+        }
         $gateway=new ParasutGateway($this->http);
         $this->liveRead($company,static function(array $config)use($gateway):void{$gateway->salesAccess($config);});
         return ['verified'=>true,'message'=>'Fiesta Ankastre satış faturası erişimi doğrulandı.'];
     }
-    public function webInvoice(int $company,string $project,string $order,string $id,int $amount):array
+    public function webInvoice(int $company,string $project,string $order,string $id,int $amount,string $created=''):array
     {
         if(!FiestaWebOrders::matches($company,$project)||!preg_match('/^[a-f0-9]{24}$/D',$order))
             Http::fail(403,'Mağaza veya sipariş doğrulanamadı.');
         if(!preg_match('/^[1-9][0-9]{0,23}$/D',$id))Http::fail(400,'Paraşüt kayıt numarasını kontrol edin.');
+        if(FiestaParasutBridge::installed($company)){
+            return $this->fiestaRead($company,static fn(FiestaParasutBridge $bridge):array=>$bridge->invoice($order,$id,$created,$amount));
+        }
         $gateway=new ParasutGateway($this->http);
         $attrs=$this->liveRead($company,static fn(array $config)=>$gateway->salesInvoice($config,$id));
         if(($attrs['item_type']??null)!=='invoice'||($attrs['archived']??null)!==false||!empty($attrs['cancelled'])

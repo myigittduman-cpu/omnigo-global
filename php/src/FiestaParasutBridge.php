@@ -1,0 +1,95 @@
+<?php
+declare(strict_types=1);
+namespace Omnigo;
+
+/** Restricted first-party reads. Only the request signer is available to the portal. */
+final class FiestaParasutBridge
+{
+    public const ENDPOINT='https://www.fiestaankastre.com/admin/parasut/kopru';
+    private const KEY='fiesta-parasut-bridge-v1.enc';
+
+    private function __construct(private CommerceTransport $http, private string $signer){}
+
+    public static function installed(int $company):bool
+    {
+        return $company===4&&is_file(dirname(__DIR__).'/storage/'.self::KEY);
+    }
+
+    public static function connect(Database $db,int $company,CommerceTransport $http):self
+    {
+        if(!self::installed($company)||!FiestaPaytrPayouts::matches($db,$company))throw new CommerceFailure('Fiesta mağazası doğrulanamadı.',false,0,403);
+        try{
+            $dir=dirname(__DIR__).'/storage';
+            $sealed=file_get_contents($dir.'/'.self::KEY);
+            if(!is_string($sealed)||$sealed==='')throw new \RuntimeException();
+            $entry=(new DeliveryCipher($dir.'/backup.key'))->open($company,'fiesta-parasut-bridge:v1',$sealed);
+            if(!is_string($entry['privateKey']??null))throw new \RuntimeException();
+            return new self($http,$entry['privateKey']);
+        }catch(\Throwable){throw new CommerceFailure('Fiesta bağlantısı için sunucu ayarlarını kontrol edin.');}
+    }
+
+    private function read(array $input):array
+    {
+        try{
+            $time=time();
+            $nonce=bin2hex(random_bytes(24));
+            $body=CommerceTransport::json(['company'=>4]+$input);
+            if(!openssl_sign("fiesta-parasut-v1\n$time\n$nonce\n$body",$sig,$this->signer,OPENSSL_ALGO_SHA256))
+                throw new \RuntimeException();
+            $reply=$this->http->send('POST',self::ENDPOINT,[
+                'Content-Type: application/json','X-Fiesta-Time: '.$time,'X-Fiesta-Nonce: '.$nonce,'X-Fiesta-Signature: '.base64_encode($sig)
+            ],$body);
+            $status=(int)$reply['status'];
+            if($status!==200)throw new CommerceFailure(match($status){
+                401=>'Fiesta sayfasından Paraşüt yetkisini yenileyin.',
+                403=>'Fiesta bağlantı imzası veya firma erişimi doğrulanamadı.',
+                404=>'Belge bağlı firmada bulunamadı.',
+                409=>'Fiesta bağlantısı henüz hazır değil veya başka bir okuma sürüyor.',
+                422=>'Sipariş, belge durumu, tarih veya tutar eşleşmedi.',
+                429=>'Paraşüt istek sınırına ulaşıldı. Biraz sonra tekrar deneyin.',
+                default=>'Fiesta bağlantısı doğrulanamadı.'
+            },$status>=500||in_array($status,[429,409],true),30,$status);
+            $data=$reply['body']['data']??null;
+            if(!is_array($data))throw new \RuntimeException();
+            return $data;
+        }catch(CommerceFailure $e){throw $e;}
+        catch(\Throwable){throw new CommerceFailure('Fiesta yanıtı okunamadı.');}
+    }
+
+    public function status():array
+    {
+        $s=$this->read(['action'=>'status']);
+        if(($s['ok']??false)!==true||($s['mode']??null)!=='read'||!is_int($s['checked']??null))
+            throw new CommerceFailure('Fiesta yetkisi doğrulanamadı.');
+        return ['checked'=>$s['checked'],'mode'=>'read'];
+    }
+
+    public function page(string $action,int $page,?string $id=null):array
+    {
+        if(!in_array($action,['products','warehouses','levels'],true)||$page<1||$page>10000||
+           ($action==='levels'?!preg_match('/^[1-9][0-9]{0,23}$/D',(string)$id):$id!==null))
+            throw new CommerceFailure('Geçersiz ürün veya depo sorgusu.');
+        $input=['action'=>$action,'page'=>$page];
+        if($id!==null)$input['id']=$id;
+        $r=$this->read($input);
+        if(($r['page']??null)!==$page||!is_int($r['pages']??null)||$r['pages']<0||$r['pages']>10000||$page>max(1,$r['pages'])||
+          !is_array($r['rows']??null)||!array_is_list($r['rows'])||count($r['rows'])>25||(!$r['pages']&&$r['rows']))
+            throw new CommerceFailure('Paraşüt sayfa bütünlüğü doğrulanamadı.');
+        return $r;
+    }
+
+    public function invoice(string $order,string $id,string $created,int $amount):array
+    {
+        if(!preg_match('/^[a-f0-9]{24}$/D',$order)||!preg_match('/^[1-9][0-9]{0,23}$/D',$id)||$amount<1||$created==='')
+            throw new CommerceFailure('Sipariş doğrulanamadı.');
+        try{$issued=(new \DateTimeImmutable($created))->setTimezone(new \DateTimeZone('Europe/Istanbul'))->format('Y-m-d');}
+        catch(\Throwable){throw new CommerceFailure('Sipariş tarihi doğrulanamadı.');}
+        $r=$this->read(['action'=>'match','id'=>$id,'reference'=>'OG-'.strtoupper($order),'issued'=>$issued,
+          'approved'=>true,'state'=>'paid','total'=>$amount]);
+        if(($r['id']??null)!==$id||($r['total']??null)!==$amount||!is_string($r['number']??null)||
+           !preg_match('~^[a-zA-Z0-9][a-zA-Z0-9._/-]{1,63}$~D',$r['number'])||!is_string($r['date']??null)||
+           $r['date']<$issued||!preg_match('/^\d{4}-\d\d-\d\d$/D',$r['date']))
+            throw new CommerceFailure('Fiesta faturası doğrulanamadı.');
+        return ['document'=>'invoice','reference'=>$r['number'],'issued'=>$r['date'],'amountCents'=>$amount,'parasutId'=>$id];
+    }
+}
