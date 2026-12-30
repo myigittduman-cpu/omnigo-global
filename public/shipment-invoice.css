@@ -7,13 +7,13 @@
 [data-shipments] .shipment-scroll.shipment-layout-invoice :is(th,tr[data-shipment-row]>td):not(:last-child){
  border-right:1px solid #c7aa728c;
 }
-[data-shipments] .shipment-scroll.shipment-layout-invoice .shipment-head-orderIdentity{width:13.25%}
-[data-shipments] .shipment-scroll.shipment-layout-invoice .shipment-head-billingName{width:15.25%}
-[data-shipments] .shipment-scroll.shipment-layout-invoice .shipment-head-billingContact{width:14.5%}
-[data-shipments] .shipment-scroll.shipment-layout-invoice .shipment-head-productCode{width:15%}
-[data-shipments] .shipment-scroll.shipment-layout-invoice .shipment-head-billingAddress{width:17.25%}
-[data-shipments] .shipment-scroll.shipment-layout-invoice .shipment-head-billingTax{width:14%}
-[data-shipments] .shipment-scroll.shipment-layout-invoice .shipment-head-billingAmount{width:10.75%}
+[data-shipments] .shipment-scroll.shipment-layout-invoice .shipment-head-orderIdentity{width:11.5%}
+[data-shipments] .shipment-scroll.shipment-layout-invoice .shipment-head-billingName{width:12.5%}
+[data-shipments] .shipment-scroll.shipment-layout-invoice .shipment-head-billingContact{width:13.5%}
+[data-shipments] .shipment-scroll.shipment-layout-invoice .shipment-head-productCode{width:14.5%}
+[data-shipments] .shipment-scroll.shipment-layout-invoice .shipment-head-billingAddress{width:18%}
+[data-shipments] .shipment-scroll.shipment-layout-invoice .shipment-head-billingTax{width:11.5%}
+[data-shipments] .shipment-scroll.shipment-layout-invoice .shipment-head-billingAmount{width:18.5%}
 [data-shipments] .shipment-scroll.shipment-layout-invoice tr[data-shipment-row]>td.shipment-cell-billingAmount:has(.shipment-invoice-mark){vertical-align:bottom}
 .shipment-cargo-invoice-state{text-align:end;font-size:12px}
 .shipment-cargo-actions{display:flex;justify-content:flex-end;align-items:center;gap:6px;min-inline-size:0}
@@ -78,4 +78,46 @@
 }
 [data-reduced-motion=true] .shipment-product-name>summary svg{transition:none}
 
-.shipment-cargo-actions:has([data-cargo-label]),.shipment-cargo-slip:has([data-cargo-label]){flex-wrap:wrap;gap:5px;max-inline-size:100%}
+/* Keep the breakdown, invoice total and controls compact without truncating amounts. */
+@media screen{
+ #app .shipment-layout-invoice .shipment-product-code-line{
+  grid-template-columns:minmax(0,1fr) max-content var(--shipment-product-arrow-size);
+ }
+ #app .shipment-layout-invoice .shipment-product-code-line>.shipment-product-quantity{max-inline-size:5.5em}
+ #app .shipment-layout-invoice .shipment-product-code .shipment-grouped-value{
+  white-space:normal;overflow-wrap:anywhere;overflow:visible;
+ }
+ [data-shipments] .shipment-layout-invoice .shipment-cell-billingAmount .shipment-payment-details{
+  margin:0;padding-block-end:5px;gap:3px;
+ }
+ [data-shipments] .shipment-layout-invoice .shipment-payment-details>div,
+ [data-shipments] .shipment-layout-invoice .shipment-cell-billingAmount .shipment-grouped-value:has(.shipment-grouped-secondary){
+  display:flex;align-items:baseline;justify-content:space-between;gap:8px;min-width:0;
+ }
+ [data-shipments] .shipment-layout-invoice .shipment-cell-billingAmount .shipment-grouped-value{
+  white-space:nowrap;font-variant-numeric:tabular-nums;
+ }
+ [data-shipments] .shipment-layout-invoice .shipment-cell-billingAmount .shipment-grouped-value:has(.shipment-grouped-secondary){flex:1}
+ [data-shipments] .shipment-layout-invoice .shipment-cell-billingAmount .shipment-grouped-secondary{
+  white-space:normal;font-weight:400;
+ }
+ [data-shipments] .shipment-layout-invoice .shipment-cargo-actions{
+  flex-wrap:wrap;gap:6px;
+ }
+ [data-shipments] .shipment-layout-invoice .shipment-cargo-slip{display:contents}
+ [data-shipments] .shipment-layout-invoice .shipment-cargo-actions .shipment-invoice-mark{margin-inline-end:auto}
+ [data-shipments] .shipment-layout-invoice .shipment-tax-invoice-action{
+  max-width:calc(100% - 20px);padding-inline:8px;
+ }
+}
+@media screen and (min-width:1024.01px) and (max-width:1279px) and (hover:hover){
+ [data-shipments] .shipment-scroll.shipment-layout-invoice .shipment-head-orderIdentity{width:11%}
+ [data-shipments] .shipment-scroll.shipment-layout-invoice .shipment-head-billingName{width:11%}
+ [data-shipments] .shipment-scroll.shipment-layout-invoice .shipment-head-billingContact{width:12%}
+ [data-shipments] .shipment-scroll.shipment-layout-invoice .shipment-head-productCode{width:15%}
+ [data-shipments] .shipment-scroll.shipment-layout-invoice .shipment-head-billingAddress{width:16.5%}
+ [data-shipments] .shipment-scroll.shipment-layout-invoice .shipment-head-billingTax{width:13%}
+ [data-shipments] .shipment-scroll.shipment-layout-invoice .shipment-head-billingAmount{width:21.5%}
+ [data-shipments] .shipment-layout-invoice .shipment-cargo-actions{gap:4px}
+ [data-shipments] .shipment-layout-invoice :is(.shipment-tax-invoice-action,.shipment-cargo-actions .btn){padding-inline:5px}
+}
