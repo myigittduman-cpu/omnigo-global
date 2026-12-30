@@ -27,7 +27,7 @@ foreach(['sku','name_asc','name_desc','category'] as $sort){
  verify(count($returned)===1&&$returned[0]['sku']==='SKU003'&&$returned[0]['purchasePriceCents']===3061122,'Geri gelen ürün seçili sırada tek satır ve kendi fiyatıyla görünür: '.$sort);
 }
 $db->run("INSERT INTO records(company_id,kind,payload,updated) VALUES(1,'channels',?,?),(1,'integration_hepsiburada','{}',?)",[
- json_encode(['name'=>'Hepsiburada','status'=>'active','selected'=>true],JSON_THROW_ON_ERROR),gmdate('c'),gmdate('c'),
+ json_encode(['name'=>'Hepsiburada','status'=>'active','selected'=>true],JSON_THROW_ON_ERROR),gmdate('c'),gmdate('c',time()-3600),
 ]);
 $db->run("UPDATE inventory_listings SET evidence=JSON_SET(evidence,'$.saleActive',0) WHERE company_id=1 AND provider='Hepsiburada'");
 $db->run("UPDATE inventory_listings SET evidence=JSON_SET(evidence,'$.saleActive',1),source_quantity=2
@@ -48,7 +48,34 @@ foreach(['stable','name_asc'] as $sort){
 $db->run("UPDATE inventory_listings SET evidence=JSON_SET(evidence,'$.saleActive',1),source_quantity=0 WHERE company_id=1 AND remote_id='ID3'");
 $db->run("UPDATE inventory_listings SET source_quantity=3 WHERE company_id=1 AND remote_id='ID3-secondary'");
 verify($center->listing(1,0,'SKU003',availability:'stocked')['total']===0,'Satışa açık stok sıfırken kapalı ilanın adedi kullanılamaz.');
+verify($center->listing(1,0,'SKU003')['items'][0]['markets']['Hepsiburada']['status']==='out_of_stock','Açık görünen sıfır stoklu teklif satışta sayılmaz.');
 $db->run("UPDATE inventory_listings SET evidence=JSON_SET(evidence,'$.saleActive',1),source_quantity=2 WHERE company_id=1 AND sku='SKU003'");
 verify($center->listing(1,0,'SKU003',availability:'stocked')['total']===1,'Birden çok uygun ilan aynı kartı çoğaltmaz.');
 verify($center->listing(2,0,availability:'stocked')['total']===0,'Bağlı güncel pazaryeri bulunmayan mağaza başka mağazanın stoğunu göstermez.');
+$readOffer=static fn()=>$center->listing(1,0,'SKU029')['items'][0]['markets']['Hepsiburada'];
+$stockedCount=static fn()=>$center->listing(1,0,'SKU029',availability:'stocked')['total'];
+foreach([
+ [['saleActive'=>true],3,'active'],
+ [['saleActive'=>false],3,'closed'],
+ [['saleActive'=>1],0,'out_of_stock'],
+ [[],0,'out_of_stock'],
+ [[],null,'unknown'],
+ [['saleActive'=>1],null,'unknown_stock'],
+ [['saleActive'=>1,'saleState'=>'depleted'],3,'depleted'],
+] as [$flags,$quantity,$expected]){
+ $db->run("UPDATE inventory_listings SET evidence=?,source_quantity=? WHERE company_id=1 AND sku='SKU029'",[json_encode(['identityVerified'=>true]+$flags,JSON_THROW_ON_ERROR),$quantity]);
+ verify($readOffer()['status']===$expected&&$stockedCount()===(int)($expected==='active'),'Teklif ile stok filtresi aynı sonucu vermeli. '.$expected);
+}
+foreach([['deleted'=>true],['catalogRemoved'=>true],['identityVerified'=>false]] as $flags){
+ $db->run("UPDATE inventory_listings SET evidence=?,source_quantity=3 WHERE company_id=1 AND sku='SKU029'",[json_encode($flags+['saleActive'=>1],JSON_THROW_ON_ERROR)]);
+ verify($readOffer()['status']!=='active'&&$stockedCount()===0,'Geçersiz teklif satışta sayılamaz. '.array_key_first($flags));
+}
+$db->run("UPDATE inventory_listings SET evidence=?,observed_at=? WHERE company_id=1 AND sku='SKU029'",['{"identityVerified":true,"saleActive":1}',gmdate('c',time()+600)]);
+verify($readOffer()['status']!=='active'&&$stockedCount()===0,'Gelecek tarihli gözlem kullanılamaz.');
+$db->run("UPDATE inventory_listings SET observed_at=? WHERE company_id=1 AND sku='SKU029'",[gmdate('c')]);
+$db->run("INSERT INTO records(company_id,kind,payload,updated) VALUES(1,'catalog_fault_hepsiburada','{}',?)",[gmdate('c')]);
+verify($readOffer()['status']==='awaiting'&&$stockedCount()===0,'Katalog hatası sırasında doğrulanmış gibi gösterilmez.');
+$db->run("DELETE FROM records WHERE company_id=1 AND kind='catalog_fault_hepsiburada'");
+$db->run("UPDATE records SET updated=? WHERE company_id=1 AND kind='integration_hepsiburada'",[gmdate('c',time()+1)]);
+verify($readOffer()['status']==='awaiting'&&$stockedCount()===0,'Bağlantı değiştiğinde eski mağaza gözlemi kullanılmaz.');
 echo "Stok sıralaması: güncellenen başlık, tam sonuçta A-Z/Z-A, grup ve güvenli izin listesi geçti.\n";

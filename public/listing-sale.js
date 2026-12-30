@@ -61,14 +61,16 @@ function offerCell(provider,groups,row){
  const listings=groups.map(({key,sku,targets,known,mixed,checked,writable,repeated})=>{
   const multiple=targets.length>1;
   const code=groups.length>1||multiple||repeated?sku:'';
-  const state=mixed?'Kısmen satışa açık':saleLabel(known?checked:null);
+  // The switch edits the listing flag. Stock depletion must not change the user's selection.
+  const empty=checked&&targets.every(offer=>offer.outOfStock===true);
+  const state=empty?'İlan etkin · Stok yok':mixed?'Kısmen satışa açık':saleLabel(known?checked:null);
   const label=[provider,code,multiple?targets.length+' ilan':'',state].filter(Boolean).join(' · ');
   const notes=targets.flatMap(offer=>[offer.reason,row.statuses.get(offer.key)?.message]);
   const title=[label,...new Set(notes.filter(Boolean))].join(' · ');
   return `<label class="listing-sale-option" title="${esc(title)}">
    ${known?'<input type="checkbox" data-sale-offer="'+esc(key)+'" aria-label="'+esc(label)+'" '+(checked?'checked':'')+
     (mixed?' data-sale-mixed':'')+(writable&&!row.saving&&!row.pending&&!row.requests.size?'':' disabled')+'>':'<span role="img" aria-label="'+esc(label)+'">?</span>'}
-   ${code?'<small>'+esc(code)+'</small>':''}
+   ${code?'<small>'+esc(code)+'</small>':''}${empty?'<small>Stok yok</small>':''}
   </label>`;
  });
  return `<td><div class="listing-sale-market">${brand}${listings.join('')||

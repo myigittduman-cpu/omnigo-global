@@ -21,7 +21,7 @@ final class FileCenterProducts
         $rows = $stock['rows'];
         $keys = array_column($rows, 'product_key');
         $snapshots = (new InventorySourceStock($this->db))->forKeys($company, $keys, includeOfferPrice: true,
-            includeVerifiedPazaramaSale: true, includeIdentifiers: $showIdentifiers);
+            includeVerifiedPazaramaSale: true, includeIdentifiers: $showIdentifiers, fileCenter: true);
         $byMarketplace = array_column($coverage, null, 'name');
         $verified = [];
         foreach ($snapshots as $key => $sources) {
@@ -72,6 +72,8 @@ final class FileCenterProducts
         $cutoff = $now - self::MAX_AGE;
         $jobs = $this->db->all('SELECT provider,last_success,error FROM inventory_catalog_jobs WHERE company_id=?', [$company]);
         $jobs = array_column($jobs, null, 'provider');
+        $channelRecords = array_column($this->db->all("SELECT kind,updated FROM records WHERE company_id=?
+            AND (kind LIKE 'integration_%' OR kind LIKE 'catalog_fault_%')", [$company]), 'updated', 'kind');
         $coverage = [];
         foreach ((new CustomerMarketplaces($this->db))->listing($company) as $store) {
             if (!$store['selected'] || !$store['configured'] || !in_array($store['provider'], InventoryCatalogPage::SUPPORTED, true)) continue;
@@ -79,15 +81,17 @@ final class FileCenterProducts
             $checked = $job['last_success'] ?? null;
             $started = $cutoffs[InventoryCatalogPage::LABELS[$store['provider']]] ?? null;
             $completed = strtotime($checked ?? '');
+            $connected = strtotime($channelRecords['integration_'.$store['provider']] ?? '') ?: 0;
             if($store['provider']==='pazarama'&&$started===null&&$completed!==false){
                 $started=(new InventoryProgress($this->db))->verifiedPazaramaEmptyPass($company,$completed);
             }
             // Keep the last completed scan while the next batch is in progress.
             $complete = $started !== null && $started >= $now - 7200
                 && $completed >= $now - 3600 && $completed <= $now && $started <= $completed;
-            $ready = empty($job['error']) && ($complete || $completed >= $cutoff);
+            $ready = empty($job['error']) && !isset($channelRecords['catalog_fault_'.$store['provider']])
+                && $completed >= $connected && $completed <= $now+300 && ($complete || $completed >= $cutoff);
             $coverage[] = ['name'=>$store['name'], 'ready'=>$ready, 'checkedAt'=>$checked,
-                'since'=>gmdate('c', $complete ? $started : $cutoff), 'complete'=>$complete];
+                'since'=>gmdate('c', max($connected, $complete ? $started : $cutoff)), 'complete'=>$complete && $started >= $connected];
         }
         $connections=new DirectMarketplaceConnections($this->db,$this->directStore);
         foreach($connections->listing($company) as $store){
@@ -150,6 +154,10 @@ final class FileCenterProducts
     private static function marketStatus(bool $ready, string $status, array $sources): string
     {
         if (!$ready) return 'awaiting';
+        // A verified zero quantity still rules out a sale when the channel omits the sale flag.
+        if ($status === 'unknown' && $sources && !array_filter($sources, static fn(array $s): bool => $s['quantity'] !== 0)) {
+            return 'out_of_stock';
+        }
         if ($status !== 'active') return $status;
         foreach ($sources as $source) {
             if ($source['saleActive'] === true && $source['quantity'] > 0) return 'active';

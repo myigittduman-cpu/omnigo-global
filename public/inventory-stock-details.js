@@ -1,4 +1,6 @@
 import {esc,openDialog} from './ui.js';
+import {stockSaleLabel as marketplaceStockSaleLabel} from './product-marketplaces.js';
+export {marketplaceStockSaleLabel};
 
 function panelCheck(stock){
  const proof=stock.idefixStockCheck;
@@ -13,11 +15,6 @@ const quantity=value=>value==null?'—':Number(value).toLocaleString('tr-TR');
 
 export function marketplaceStockQuantity(stock){
  return stock.health==='current'&&Number.isSafeInteger(stock.quantity)&&stock.quantity>=0?quantity(stock.quantity):'—';
-}
-
-export function marketplaceStockSaleLabel(stock){
- if(stock.saleState==='depleted')return 'Stoğu Tükenen';
- return stock.saleActive===true?'Satışa açık':stock.saleActive===false?'Satışa kapalı':'Doğrulama bekliyor';
 }
 
 function stockQuantity(stock){

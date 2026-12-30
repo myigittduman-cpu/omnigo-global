@@ -58,6 +58,12 @@ final class InventoryCommonStockDispatch
             }
             $changes=[];
             $base=$wanted-(int)$stock['movement'];
+            // Only a previously confirmed shared count exhausted by verified orders can
+            // override a different peer quantity. A single channel closing is not evidence.
+            $soldOut=!$aged&&$wanted===0&&$base>0&&isset($stock['reference_at'])
+                &&($stock['verified_base']??null)===$base
+                &&(new UpcomingPayoutStore($this->db))->fiesta()===$company;
+            $sources=$soldOut?$common->movements($stock):[];
             foreach($transfers->editor($company,$key,automaticStock:true)['lines'] as $line){
                 $provider=$line['provider'];
                 if($line['closed']||$provider==='Shopify'||isset($excluded[$provider]))continue;
@@ -67,7 +73,8 @@ final class InventoryCommonStockDispatch
                 }
                 // A discrepancy in one listing must not stop the other verified peers.
                 if($line['quantity']===$wanted)continue;
-                if(!$common->matchesSource($stock,$provider,$line['quantity'],$base)){
+                $stopPeer=$soldOut&&!isset($sources[$provider]);
+                if(!$stopPeer&&!$common->matchesSource($stock,$provider,$line['quantity'],$base)){
                     if(isset($stock['reference_at'])){
                         $this->review($company,$stock);
                         return true;

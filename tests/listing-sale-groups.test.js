@@ -6,6 +6,17 @@ const offer=(key,overrides={})=>({key,provider:'Hepsiburada',sku:'TEST-01',activ
 const card=offers=>({item:{title:'Test',sku:'STOCK-1'},offers,draft:new Map(),statuses:new Map(),requests:new Set()});
 const render=row=>listingSaleRow(row,['Hepsiburada','n11']);
 
+test('Sıfır stok satış anahtarını değiştirmeden açıklanır',()=>{
+ const row=card([offer('a',{outOfStock:true})]);
+ assert.match(render(row),/İlan etkin · Stok yok[^>]*checked/);
+ assert.match(render(row),/<small>Stok yok<\/small>/);
+ assert.equal(row.draft.size,0);
+ setSaleChoice(row,'a',false);
+ assert.deepEqual([...row.draft],[['a',false]]);
+ assert.doesNotMatch(render(row),/İlan etkin/);
+ assert.doesNotMatch(render(card([offer('a',{outOfStock:true}),offer('b',{outOfStock:false})])),/Stok yok/);
+});
+
 test('Aynı kart, pazaryeri ve kod için bir seçim görünür, her ilan anahtarı en fazla bir kez değişir',()=>{
  const row=card([offer('a'),offer('a'),offer('b')]);
  const html=render(row);

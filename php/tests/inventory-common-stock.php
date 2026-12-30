@@ -17,6 +17,7 @@ $db->run("UPDATE companies SET name='FIESTA ANKASTRE' WHERE id=2");
 MarketplaceStockSchema::installAccess($db);
 $db->run('INSERT INTO marketplace_model_access VALUES(2,1)');
 MarketplaceListingTransfers::install($db);
+Omnigo\OrderNotificationSchema::install($db);
 RecentOrderSchema::install($db);
 $card=$fixture->inputs['hepsiburada']['productKey'];
 $db->run('UPDATE inventory_listings SET product_key=? WHERE company_id=2',[$card]);

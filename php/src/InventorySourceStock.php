@@ -16,12 +16,37 @@ final class InventorySourceStock
         return "NOT (l.provider='Koçtaş' AND l.source_quantity IS NULL AND $placeholder)";
     }
 
-    public function forKeys(int $company,array $keys,bool $includeOfferPrice=false,?array $onlyListings=null,bool $includeCataloguePresence=false,bool $includeContent=false,bool $includeVerifiedPazaramaSale=false,bool $includeIdentifiers=false,bool $preserveListingKeys=false):array
+    /** Apply the same evidence rules to the File Center page count and its displayed offers. */
+    public static function fileCenterOfferSql(Database $db):string
+    {
+        $flag=static function(string $field)use($db):string{
+            $value="JSON_EXTRACT(l.evidence,'$.$field')";
+            return $db->mysql()?"JSON_UNQUOTE($value)":"CAST($value AS TEXT)";
+        };
+        $identity=$flag('identityVerified');
+        $deleted=$flag('deleted');
+        $removed=$flag('catalogRemoved');
+        // Older imports have no identity flag. An explicit rejection always takes precedence.
+        return "TRIM(l.remote_id)<>'' AND TRIM(l.sku)<>'' AND l.observed_at<?
+            AND (l.source_quantity IS NULL OR l.source_quantity BETWEEN 0 AND 100000000)
+            AND (CASE WHEN JSON_VALID(l.evidence) THEN
+                COALESCE($identity,'true') IN ('true','1')
+                AND COALESCE($deleted,'false') IN ('false','0')
+                AND COALESCE($removed,'false') IN ('false','0')
+            ELSE 0 END)";
+    }
+
+    public function forKeys(int $company,array $keys,bool $includeOfferPrice=false,?array $onlyListings=null,bool $includeCataloguePresence=false,bool $includeContent=false,bool $includeVerifiedPazaramaSale=false,bool $includeIdentifiers=false,bool $preserveListingKeys=false,bool $fileCenter=false):array
     {
         if(!$keys)return [];
-        $in=implode(',',array_fill(0,count($keys),'?'));$params=[$company,...$keys];$result=[];
+        $in=implode(',',array_fill(0,count($keys),'?'));$params=[$company];$result=[];
         $jobs=[];foreach($this->db->all('SELECT provider,last_success,error FROM inventory_catalog_jobs WHERE company_id=?',[$company]) as $job)$jobs[InventoryCatalogPage::LABELS[$job['provider']]??$job['provider']]=$job;
         $offers=self::excludeCatalogOnlySql($this->db);
+        if($fileCenter){
+            $offers.=' AND '.self::fileCenterOfferSql($this->db);
+            $params[]=gmdate('Y-m-d\TH:i:s',time()+301);
+        }
+        array_push($params,...$keys);
         $rows=$this->db->all("SELECT l.product_key,l.provider,l.listing_key,l.remote_id,l.sku,l.source_quantity,l.observed_at,l.evidence,p.title FROM inventory_listings l LEFT JOIN inventory_products p ON p.company_id=l.company_id AND p.product_key=l.product_key WHERE l.company_id=? AND l.provider<>'Shopify' AND l.remote_id NOT LIKE 'order-sku:%' AND $offers AND l.product_key IN (".$in.')',$params);
         $cutoffs=$includeCataloguePresence?InventoryMarketplaceFilter::cutoffs($this->db,$company,array_column($rows,'provider')):[];
         $includeTeknosa=$includeIdentifiers&&in_array('Teknosa',array_column($rows,'provider'),true)
@@ -43,6 +68,10 @@ final class InventorySourceStock
             // Retain the pool record for catalogue history, never as a shared stock source.
             if($row['provider']==='idefix'&&$row['source_quantity']===null&&isset($evidence['idefixPoolStatus']))continue;
             $sale=$evidence['saleActive']??null;
+            if($fileCenter){
+                if(is_bool($sale))$sale=(int)$sale;
+                if(($evidence['saleState']??null)==='depleted')$sale=0;
+            }
             // A general scan updates the offer without repeating its approved-sale observation.
             if($sale===null&&$fresh&&$pazaramaSaleStart!==null&&$row['provider']==='Pazarama'
                 &&($evidence['identityVerified']??false)===true&&$row['remote_id']!==''&&trim($row['sku'])!==''){

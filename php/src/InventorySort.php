@@ -36,6 +36,7 @@ final class InventorySort
         $type=$db->mysql()?"JSON_TYPE(JSON_EXTRACT(l.evidence,'$.saleActive'))":"JSON_TYPE(l.evidence,'$.saleActive')";
         $integer=$db->mysql()?'INTEGER':'integer';
         $sale="($type='$integer' AND JSON_EXTRACT(l.evidence,'$.saleActive')=1)";
+        $sale.=$db->mysql()?" OR ($type='BOOLEAN' AND JSON_UNQUOTE(JSON_EXTRACT(l.evidence,'$.saleActive'))='true')":" OR $type='true'";
         // Mirror the verified Pazarama fallback in InventorySourceStock. Explicit closure wins.
         if($pazarama){
             $now=time();
@@ -51,10 +52,13 @@ final class InventorySort
             }
         }
         // Both conditions must hold on one current seller offer, before counting and paging.
-        $active="CASE WHEN JSON_VALID(l.evidence) AND l.source_quantity>0 THEN ($sale) ELSE 0 END";
+        $saleState="JSON_EXTRACT(l.evidence,'$.saleState')";
+        if($db->mysql())$saleState="JSON_UNQUOTE($saleState)";
+        $active="CASE WHEN JSON_VALID(l.evidence) AND l.source_quantity>0 THEN COALESCE($saleState,'')<>'depleted' AND ($sale) ELSE 0 END";
         // Build the tenant's set once instead of rescanning listings for each candidate card.
         $exists="p.product_key IN (SELECT l.product_key FROM inventory_listings l WHERE l.company_id=?
-            AND l.remote_id<>'' AND l.remote_id NOT LIKE 'order-sku:%' AND TRIM(l.sku)<>'' AND (".implode(' OR ',$checks).") AND ($active))";
-        return [$exists,[$company,...$params]];
+            AND l.remote_id NOT LIKE 'order-sku:%' AND ".InventorySourceStock::fileCenterOfferSql($db)."
+            AND (".implode(' OR ',$checks).") AND ($active))";
+        return [$exists,[$company,gmdate('Y-m-d\TH:i:s',time()+301),...$params]];
     }
 }

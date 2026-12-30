@@ -73,6 +73,7 @@ final class MarketplaceListingSale
         $idefixStart=in_array('idefix',array_column($listings,'provider'),true)
             ?InventoryMarketplaceFilter::verifiedPassStart($this->db,$company,'idefix'):null;
         $connections=[];
+        $now=time();
         foreach($listings as $listing){
             $provider=$labelToProvider[$listing['provider']]??'';
             $evidence=json_decode($listing['evidence'],true)?:[];
@@ -87,8 +88,11 @@ final class MarketplaceListingSale
             $sale=$evidence['saleActive']??null;
             if($provider==='pazarama'&&$sale===null)
                 $sale=$sources[$listing['product_key']]['Pazarama:'.$listing['listing_key']]['saleActive']??null;
+            $observed=strtotime($listing['observed_at']);
             $result[$listing['card_key']]['offers'][]=['key'=>self::offerKey($provider,$listing['listing_key']),'provider'=>$listing['provider'],'sku'=>$listing['sku'],
                 'active'=>$sale===1||$sale===true?true:($sale===0||$sale===false?false:null),
+                'outOfStock'=>$observed>=$now-1800&&$observed<=$now+300&&
+                    (ActiveMarketplaceListings::quantity($listing)===0||($evidence['saleState']??null)==='depleted'),
                 'writable'=>$connected&&!$variant&&!$pending,
                 'reason'=>$pending?'Bu ürünün önceki aktarımı sürüyor.':(!$supported?'Satıcı panelinden yönetilir.':
                     ($variant?'PttAVM varyantlı ilanı veya barkodu doğrulanamadı.':(!$connected?'Bağlantı etkin değil.':'')))];

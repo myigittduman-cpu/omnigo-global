@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {fileCenterProducts} from '../public/file-center-view.js';
+import {fileCenterProducts,statusLabel} from '../public/file-center-view.js';
 import {fileCenterListPath,fileCenterPageReads} from '../public/file-center.js';
 import {capturePagePosition,clearPageSnapshots,pageSnapshot,stagePagePosition} from '../public/workspace-page-cache.js';
 
@@ -91,7 +91,7 @@ test('Arşiv okuması yalnız bağlı mağazada ve seçili kapsamda kalır, ayn�
 });
 
 test('Dosya Merkezi katalogda var, kapalı, yok ve teyit bekleyen ilanları ayırır',()=>{
- const providers=['n11','Hepsiburada','idefix','Pazarama','Koçtaş','Trendyol'];
+ const providers=['n11','Hepsiburada','idefix','Pazarama','Koçtaş','Trendyol','PTT AVM','Amazon Türkiye','Çiçeksepeti'];
  const states=[
   {listed:true,status:'active'},
   {listed:true,status:'closed'},
@@ -99,6 +99,9 @@ test('Dosya Merkezi katalogda var, kapalı, yok ve teyit bekleyen ilanları ayı
   {listed:false,status:'awaiting'},
   {listed:true,status:'out_of_stock'},
   {listed:false,status:'unmatched'},
+  {listed:true,status:'depleted'},
+  {listed:true,status:'unknown_stock'},
+  {listed:true,status:'unknown'},
  ];
  const result=fileCenterProducts({
   providers:providers.map(name=>({name,ready:true})),
@@ -107,14 +110,18 @@ test('Dosya Merkezi katalogda var, kapalı, yok ve teyit bekleyen ilanları ayı
  });
  assert.match(result,/<img [^>]*loading="lazy"[^>]*fetchpriority="low"/);
  const cells=[...result.matchAll(/<td class="file-market-cell">.*?<\/td>/g)].map(entry=>entry[0]);
- assert.equal(cells.length,6);
+ assert.equal(cells.length,providers.length);
+ assert.match(result,/file-market-legend[\s\S]*Satışa kapalı veya stok yok/);
  const marks=cell=>[...cell.matchAll(/data-market-icon="([^"]+)"/g)].map(entry=>entry[1]);
- assert.deepEqual(cells.map(marks),[['present'],['present','closed'],['missing'],['unverified'],['present'],['unverified']]);
+ assert.deepEqual(cells.map(marks),[['present'],['present','closed'],['missing'],['unverified'],['present','closed'],['unverified'],['present','closed'],['unverified'],['unverified']]);
  const titles=cell=>[...cell.matchAll(/data-market-icon="[^"]+" aria-hidden="true" title="([^"]+)"/g)].map(entry=>entry[1]);
  assert.deepEqual(cells.map(titles),[
-  ['Satışa Açık'],['Katalogda var','Satışa Kapalı'],['Pazaryerinde tanımlı değil'],['Katalog kaydı doğrulanmadı'],['Ürün mevcut, stok yok.'],['Ürün eşleşmesi bekliyor'],
+  ['Satışa açık'],['Katalogda var','Satışa kapalı'],['Pazaryerinde tanımlı değil'],['Katalog aktarımı bekleniyor'],['Katalogda var','Stok yok'],['Ürün eşleşmesi bekliyor'],
+  ['Katalogda var','Stok tükendi'],['Stok doğrulanamadı'],['Satış durumu doğrulanamadı'],
  ]);
- assert.match(cells[1],/aria-label="Satışa Kapalı"/);
+ assert.match(cells[1],/aria-label="Satışa kapalı"/);
+ assert.match(cells[4],/aria-label="Stok yok"/);
+ assert.equal(statusLabel('depleted'),'Stok tükendi');
  assert.match(cells[2],/aria-label="Pazaryerinde tanımlı değil"/);
  assert.match(cells[5],/data-listed="false"[^>]*aria-label="Ürün eşleşmesi bekliyor"/);
 });

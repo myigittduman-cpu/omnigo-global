@@ -4,6 +4,7 @@ import {inventoryRowActions} from '../public/inventory-row-actions.js';
 import {inventorySalesDetails} from '../public/inventory-sales-details.js';
 import {persistentInventoryErrors,inventoryErrorSources} from '../public/inventory-retry-state.js';
 import {productMarketplaces} from '../public/product-marketplaces.js';
+import {marketplaceStockSaleLabel} from '../public/inventory-stock-details.js';
 
 test('Silme satırda tekrarlanmaz; mağaza satışı yalnız sayımdan sonra açılır',()=>{
  const item={key:'one',storeQuantity:null,marketplaceStocks:[{}]};
@@ -35,11 +36,15 @@ test('Stok kartı logoları güncel ilanların satış durumunu kullanır',()=>{
  const html=productMarketplaces(providers,listings);
  assert.match(html,/class="listing-sale-closed" title="Amazon Türkiye · Satışa kapalı"/);
  assert.match(html,/alt="Amazon Türkiye · Satışa kapalı"[\s\S]*?<span class="marketplace-sale-closed-mark" aria-hidden="true">×<\/span>/);
- assert.equal((html.match(/marketplace-sale-closed-mark/g)||[]).length,1);
- assert.match(html,/role="listitem" title="n11 · Satışa açık"/);
+ assert.equal((html.match(/marketplace-sale-closed-mark/g)||[]).length,2);
+ assert.match(html,/class="listing-sale-closed" title="n11 · Stok yok"/);
  assert.match(html,/role="listitem" title="idefix · Doğrulama bekliyor"/);
  assert.doesNotMatch(html,/Koçtaş|PTT AVM/);
- const updated=productMarketplaces(providers,[{...amazon,saleActive:true,quantity:9},...listings.slice(1)]);
+ const updated=productMarketplaces(providers,[{...amazon,saleActive:true,quantity:9},...listings.slice(1),{provider:'n11',saleActive:true,quantity:2}]);
+ assert.match(updated,/role="listitem" title="n11 · Satışa açık"/);
+ assert.equal(marketplaceStockSaleLabel({health:'current',saleActive:true,quantity:0}),'Stok yok');
+ assert.equal(marketplaceStockSaleLabel({health:'stale',saleActive:true,quantity:1}),'Doğrulama bekliyor');
+ assert.equal(marketplaceStockSaleLabel({health:'current',saleActive:true,quantity:null}),'Doğrulama bekliyor');
  assert.match(updated,/role="listitem" title="Amazon Türkiye · Satışa açık"/);
  assert.doesNotMatch(updated,/listing-sale-closed|marketplace-sale-closed-mark/);
 });

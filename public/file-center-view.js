@@ -9,7 +9,7 @@ import {tableCopyButton,tableCopyLine} from './table-copy-button.js';
 const statuses={
  active:'Satışa açık',closed:'Satışa kapalı',not_found:'Pazaryerinde tanımlı değil',
  unmatched:'Ürün eşleşmesi bekliyor',unknown:'Satış durumu doğrulanamadı',
- awaiting:'Katalog aktarımı bekleniyor',out_of_stock:'Stok yok',unknown_stock:'Stok doğrulanamadı',
+ awaiting:'Katalog aktarımı bekleniyor',out_of_stock:'Stok yok',depleted:'Stok tükendi',unknown_stock:'Stok doğrulanamadı',
 };
 const categories={shopify:'Shopify',orders:'Sipariş listesi',stock:'Stok çıktısı',finance:'Finans raporu'};
 export const statusLabel=value=>t(statuses[value]||statuses.unknown);
@@ -41,12 +41,21 @@ const statusMark=(kind,label)=>`<span class="file-market-icon" data-market-icon=
 function marketCell(value){
  const status=value?.status;
  const listed=value?.listed===true;
- const closed=listed&&(status==='closed'||status==='depleted');
- const marker=listed?'present':status==='not_found'?'missing':'unverified';
- const label=closed?t('Satışa Kapalı'):listed
-  ?status==='active'?t('Satışa Açık'):status==='out_of_stock'?t('Ürün mevcut, stok yok.'):t('Katalogda var')
-  :status==='not_found'||status==='unmatched'?statusLabel(status):t('Katalog kaydı doğrulanmadı');
- return html`<td class="file-market-cell"><span class="file-market-state" data-listed="${listed}" role="img" aria-label="${esc(label)}" title="${esc(label)}">${statusMark(marker,closed?t('Katalogda var'):label)}${closed?statusMark('closed',label):''}</span></td>`;
+ const unavailable=listed&&['closed','depleted','out_of_stock'].includes(status);
+ const marker=listed&&status==='active'?'present':!listed&&status==='not_found'?'missing':'unverified';
+ const label=listed||['not_found','unmatched','awaiting'].includes(status)?statusLabel(status):t('Katalog kaydı doğrulanmadı');
+ const marks=unavailable?statusMark('present',t('Katalogda var'))+statusMark('closed',label):statusMark(marker,label);
+ return html`<td class="file-market-cell"><span class="file-market-state" data-listed="${listed}" role="img" aria-label="${esc(label)}" title="${esc(label)}">${marks}</span></td>`;
+}
+
+function marketLegend(){
+ const entry=(marks,text)=>html`<span>${marks.map(mark=>statusMark(mark,t(text))).join('')}${esc(t(text))}</span>`;
+ return html`<div class="file-market-legend">
+  ${entry(['present'],'Stoklu ve satışa açık')}
+  ${entry(['present','closed'],'Satışa kapalı veya stok yok')}
+  ${entry(['missing'],'İlan yok')}
+  ${entry(['unverified'],'Kontrol bekliyor')}
+ </div>`;
 }
 
 function productCode(item){
@@ -70,7 +79,7 @@ export function fileCenterProducts(data,{allowIdentifiers=false}={}){
  const waiting=providers.filter(provider=>!provider.ready);
  const notes=waiting.length?html`<p class="file-center-coverage">Katalog kontrolü bekleniyor · ${esc(waiting.map(x=>x.name).join(', '))}</p>`:'';
  const fallback=t('Seçili filtrelere uygun ürün bulunamadı.');
- return html`${notes}<div class="corporate-table-viewport file-center-table" tabindex="0" aria-label="Pazaryeri ürünleri">
+ return html`${notes}${providers.length&&data.items.length?marketLegend():''}<div class="corporate-table-viewport file-center-table" tabindex="0" aria-label="Pazaryeri ürünleri">
   <table class="corporate-table" data-copyable-table><thead><tr>${selectionHeader()}<th scope="col" class="file-center-product-column">Ürün</th>
    ${showPurchasePrice?html`<th scope="col" class="file-center-purchase-price">Alış fiyatı (KDV dahil)</th>`:''}
    ${providers.map(provider=>html`<th scope="col" class="file-market-cell"><span class="file-market-title">${platform(provider.name)}</span></th>`).join('')}

@@ -41,6 +41,8 @@ try{
             $case==='pool'?'{"idefixPoolStatus":"ready_for_sale"}':'{}',$case==='current'?0:null,gmdate('c',time()-($case==='old'?3600:90))]);
     }
     $visible=array_column($sale->offers(2,$card)['offers'],'sku');
+    $currentOffer=array_column($sale->offers(2,$card)['offers'],null,'sku')['test-current'];
+    verifySale($currentOffer['outOfStock']&&$currentOffer['active']===null,'A zero quantity must not fabricate a disabled listing switch.');
     verifySale(in_array('test-current',$visible,true)&&!array_intersect($visible,['test-old','test-pool','test-reference']),
         'Only current seller offers, including zero stock, should appear in the sale picker.');
     $db->run("DELETE FROM inventory_listings WHERE company_id=2 AND product_key=? AND sku LIKE 'test-%'",[$card]);
