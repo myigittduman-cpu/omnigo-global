@@ -1,13 +1,13 @@
 import {t} from './i18n.js';
 
 // Only the draft typed in this form can be revealed.
-export function bindAccountPassword(input){
+export function bindAccountPassword(input,actions=input.closest('label')){
   const toggle=document.createElement('button');
   toggle.type='button';
   toggle.className='text-btn';
   toggle.textContent=t('Şifreyi göster');
   toggle.setAttribute('aria-pressed','false');
-  input.closest('label').append(toggle);
+  actions.append(toggle);
   toggle.addEventListener('click',()=>{
     const reveal=input.type==='password';
     input.type=reveal?'text':'password';

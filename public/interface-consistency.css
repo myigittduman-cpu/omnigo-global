@@ -230,3 +230,43 @@ body .stock-operation[data-marketplace-status] > [data-feature-badge] {top:5px;r
 #app #workspace-directory .home-group:is([data-menu-group=finance],[data-menu-group=system]) .home-card > [data-feature-badge] {
  top:3px;right:6px;font-size:10px;line-height:12px;padding:1px 6px;
 }
+
+/* The shared three-row label subgrid cannot fit a hint plus two actions. */
+#dialog form.account-create-form > label:has(input[name=websiteOnly]) {
+ display:flex;flex-direction:column;align-items:stretch;gap:6px;grid-column:1/-1;grid-row:auto;
+}
+#dialog form.account-create-form > label > span:has(> input[name=websiteOnly]) {
+ display:flex;align-items:center;gap:9px;line-height:1.45;
+}
+#dialog form.account-create-form input[type=checkbox][name=websiteOnly] {
+ flex:0 0 18px;width:18px;height:18px;min-height:18px;margin:0;accent-color:var(--gold,#d7b873);
+}
+#dialog form.account-create-form > label:has(input[name=websiteOnly]) > small {
+ margin:0;padding-inline-start:27px;line-height:1.5;
+}
+#dialog form.account-create-form > .account-new-password {
+ display:flex;flex-direction:column;align-items:stretch;gap:8px;min-width:0;
+ grid-column:1/-1;grid-row:auto;
+}
+#dialog .account-new-password > label {display:grid;gap:8px;margin:0;min-width:0}
+#dialog .account-new-password input {width:100%;min-width:0;box-sizing:border-box}
+#dialog .account-new-password > small {
+ margin:0;font-size:12px;line-height:1.5;color:var(--muted);overflow-wrap:anywhere;
+}
+#dialog .account-password-actions {display:flex;flex-wrap:wrap;gap:8px 12px}
+#dialog .account-password-actions > .text-btn {
+ position:static;display:inline-flex;align-items:center;justify-content:center;
+ width:auto;max-width:100%;min-height:36px;padding:6px 12px;margin:0;
+ color:var(--gold,#d7b873);border:1px solid #c7aa725c;border-radius:7px;
+ background:#c7aa7209;line-height:1.4;white-space:normal;overflow-wrap:anywhere;
+}
+#dialog .account-password-actions > .text-btn:hover:not(:disabled) {background:#c7aa721c;border-color:#c7aa72}
+#dialog .account-password-actions > .text-btn:focus-visible {outline:2px solid var(--gold,#d7b873);outline-offset:2px}
+#dialog form.account-create-form > .form-error {
+ margin:0;grid-column:1/-1;grid-row:auto;min-height:0;line-height:1.5;overflow-wrap:anywhere;
+}
+#dialog form.account-create-form > .form-error:empty {display:none}
+@media(max-width:1024px),(hover:none) and (pointer:coarse) {
+ #dialog .account-password-actions > .text-btn {min-height:44px}
+ #dialog .account-new-password input {font-size:16px}
+}
