@@ -14,6 +14,7 @@ import {marketplaceStockRows,productMarketplaces} from './product-marketplaces.j
 const count=value=>Number(value||0).toLocaleString('tr-TR');
 const quantity=value=>value==null?'—':count(value);
 export function inventoryView(model,{actionMenu=false,showManualAdd=true,showHistory=true}={}){
+ if(model.data?.parasut)return parasutInventory(model);
  const capabilities=inventoryModelCapabilities(model),showPrice=capabilities.viewPurchasePrice,showActions=model.admin||['viewMovements','viewSales','viewMarketplaceStocks','recordStoreSale'].some(action=>capabilities[action]),data=model.data,items=data?.items||[],settings=data?.settings??model.layout?.settings,mode=settings?.mode||'marketplace',layout=inventoryModel(mode,settings),{store,online,horoz,showStore,showTotal}=layout;
  const provider=capabilities.viewMarketplaceStocks?model.provider:'';
  const progress=inventoryProgressView(data??(mode==='store'?{settings}:null),model.admin);
@@ -85,4 +86,39 @@ function marketplaceFilter(model){
 function categoryFilter(model){
  const options=(model.data?.categories||[]).map(category=>'<option value="'+esc(category.value)+'" '+(model.category===category.value?'selected':'')+'>'+esc(category.label)+'</option>').join('');
  return '<label class="inventory-filter inventory-category-filter">Ürün filtreleme<select name="category" '+(model.busy?'disabled':'')+'><option value="">Tüm Ürünler</option>'+options+'</select></label>';
+}
+
+function parasutInventory(model) {
+ const {data}=model,{parasut,items,sync}=data,{stats,aged}=parasut;
+ const options=(pairs,current)=>pairs.map(([key,label])=>`<option value="${key}"${current===key?' selected':''}>${esc(label)}</option>`).join('');
+ const filters=[['all','Tüm ürünler'],['positive','Pozitif stok'],['depleted','Sıfır stok'],['review','Kontrol gerekenler']];
+ const sorts=[['name_asc','Ürün adı A–Z'],['name_desc','Ürün adı Z–A'],['sku','Stok kodu']];
+ const updated=new Date(sync.lastSuccess).toLocaleString('tr-TR',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Istanbul'});
+ const rows=items.map(item=>{
+  const details=[item.unit,item.vat==null?'':'KDV %'+item.vat].filter(Boolean).join(' · ');
+  const note=item.reasons.length?item.reasons.join(' · '):item.quantity===0?'Stok yok':'Pozitif stok';
+  return `<tr role="row"><td class="inventory-product-column"><strong>${esc(item.title)}</strong>${inventorySku(item.sku)}</td>
+   <td>${esc(item.parasutId)}<div class="muted">${esc(details)}</div></td>
+   <td>${esc(item.barcode||'—')}</td><td class="inventory-stock-column"><strong class="inventory-quantity">${quantity(item.quantity)}</strong></td>
+   <td>${esc(note)}</td></tr>`;
+ }).join('');
+ return `<section aria-label="Paraşüt ana depo" data-parasut-stock>
+  <div class="inventory-footer"><strong>Paraşüt · ${esc(parasut.warehouse)}</strong>
+   <span class="muted">${count(stats.total)} ürün · ${count(stats.positive)} pozitif · ${count(stats.zero)} sıfır · ${count(stats.negative)} negatif · ${count(stats.missing)} miktarı bilinmiyor</span></div>
+  <p class="muted">Son okuma ${esc(updated)} (TSİ) · İki saatte bir yenilenir. Bu listeden satış kanallarına stok gönderilmiyor.</p>
+  ${aged?'<p role="alert" class="inventory-warning">Güncelleme gecikti. Son doğrulanan miktarlar gösteriliyor.</p>':''}
+  ${model.error?`<p role="alert" class="inventory-warning">${esc(model.error)}</p>`:''}
+  <div class="inventory-toolbar"><form data-inventory-search>
+   <label>Ürün ara<input name="query" value="${esc(model.query||'')}" placeholder="Ürün, kod, barkod veya kayıt no" autocomplete="off"></label>
+   <input type="hidden" name="category" value=""><input type="hidden" name="provider" value="">
+   <label class="inventory-filter">Stok durumu<select name="filter">${options(filters,data.filter==='stocked'?'positive':data.filter)}</select></label>
+   <label class="inventory-filter">Sıralama<select name="sort">${options(sorts,model.sort)}</select></label>
+   <button type="submit" class="btn secondary" ${model.busy?'disabled':''}>Ara</button></form>
+   <div class="inventory-total"><span class="inventory-total-count"><strong>${count(data.total)}</strong> ürün</span><small>${count(stats.issues)} kart kontrol bekliyor</small></div>
+  </div>
+  <div class="inventory-table-wrap" tabindex="0" aria-label="Paraşüt stok kartları" aria-busy="${Boolean(model.loading)}">
+   <table class="inventory-table" role="table" data-export-locale="tr-TR"><thead><tr>
+    <th scope="col">Ürün / stok kodu</th><th scope="col">Paraşüt kayıt no</th><th scope="col">Barkod</th><th scope="col">Ana depo</th><th scope="col">Durum</th>
+   </tr></thead><tbody>${rows||'<tr class="inventory-empty-row"><td colspan="5">Aramanıza uygun ürün bulunamadı.</td></tr>'}</tbody></table></div>
+  <div class="inventory-footer"><span class="muted">Miktarı bilinmeyen ürünler “—” ile gösterilir.</span>${inventoryPagination(model)}</div></section>`;
 }

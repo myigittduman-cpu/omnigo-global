@@ -14,6 +14,7 @@ final class WebsiteOrderStock
 
     public function reserve(int $company,string $order,array $lines,string $project=''):array
     {
+        if($project===FiestaWebOrders::PROJECT&&FiestaParasutCards::trial($company))Http::fail(409,'Geçici olarak satışa kapalı.');
         $this->lockCompany($company);
         $bundles=$this->bundles($project);
         $quantities=[];

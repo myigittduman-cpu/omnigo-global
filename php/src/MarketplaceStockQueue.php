@@ -25,6 +25,7 @@ final class MarketplaceStockQueue
     }
     public function submit(int $company,array $input,array $actor):array
     {
+        FiestaParasutCards::requireLegacyWrites($company);
         $this->requireAccess($company,$actor);
         $request=$input['requestId']??null;$key=$input['productKey']??null;$listing=$input['listingKey']??null;$quantity=$input['quantity']??null;$source=$input['sourceQuantity']??null;
         if(!is_string($request)||!preg_match('/^[a-zA-Z0-9-]{16,80}$/D',$request)||!is_string($key)||!preg_match('/^[a-f0-9]{64}$/D',$key)||!is_string($listing)||!preg_match('/^[a-f0-9]{64}$/D',$listing)||!is_int($quantity)||$quantity<0||$quantity>100000000||!is_int($source)||$source<0||($input['confirmed']??false)!==true)throw new \InvalidArgumentException('Ürün, pazaryeri, stok adedi ve gönderim onayını kontrol edin.');
@@ -94,6 +95,7 @@ final class MarketplaceStockQueue
     /** One deterministic child per failed attempt: duplicate clicks cannot create duplicate writes. */
     public function retry(int $company,string $request,array $actor):array
     {
+        FiestaParasutCards::requireLegacyWrites($company);
         if($this->pilot){
             $this->requireAccess($company,$actor);
             if(MarketplaceStockJob::origin($request)===null)throw new \DomainException('Bu işlem pilot menüsünden oluşturulmamış.');

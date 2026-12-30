@@ -472,6 +472,11 @@ final class InventoryCatalog
         $product=$this->db->one('SELECT * FROM inventory_products WHERE company_id=? AND product_key=?',[$company,$key]);
         if(!$product){
             $this->db->run('INSERT INTO inventory_products(company_id,product_key,title,sku,barcode,image_url,updated) VALUES(?,?,?,?,?,?,?)',[$company,$key,$title,$sku,$barcode,'',$now]);
+            if(FiestaParasutCards::trial($company)){
+                // Preserve references for historical channel records without adding a second visible catalog.
+                $this->db->run('INSERT INTO inventory_removed_products(company_id,product_key,removed_at,actor_id) VALUES(?,?,?,0)',[$company,$key,$now]);
+                return;
+            }
             InventoryProductPosition::remember($this->db,$company,$key);
             (new InventoryImageQueue($this->db))->enqueue($company,$key);
             return;

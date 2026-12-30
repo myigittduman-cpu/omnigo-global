@@ -14,6 +14,8 @@ final class InventoryRoutes
         $company=$this->security->company($user,$_GET['company']??null);
         $policy=new CustomerPermissions($this->db,$company);$policy->require($user,'inventory');
         if($method!=='GET'&&$policy->inventoryViewOnly($user))Http::fail(403,'Bu mağazada Stok Kartları yalnızca görüntülenebilir.');
+        if($method!=='GET'&&in_array($match[1]??'',['products','commands','product-stock','visibility','matching','start'],true)
+            &&FiestaParasutCards::trial($company))Http::fail(409,'Fiesta stok kartları Paraşüt ana deposundan yönetiliyor.');
         $operator=($user['role']??'')==='admin'||CustomerPermissions::storeOperator($this->db,$user,$company);
         try{
             if(($match[1]??'')==='marketplace-products'){
@@ -107,6 +109,24 @@ final class InventoryRoutes
                 $filter=(string)($_GET['filter']??'stocked');
                 if(!$operator&&$filter==='removed')Security::admin($user);
                 $flags=CustomerSensitiveVisibility::flags($this->db,$user,$company,'inventory');
+                if($company===4&&FiestaParasutBridge::installed($company)&&FiestaPaytrPayouts::matches($this->db,$company)){
+                    $source=FiestaParasutInventory::local();
+                    $request=$_GET;
+                    // The common controller starts with "stocked". Open the entire ERP catalog first.
+                    $request['filter']=match($filter){'positive'=>'stocked','review','depleted'=>$filter,default=>'all'};
+                    if(!$source->enabled($company))Http::fail(503,'Paraşüt ana depo okuması henüz hazır değil.');
+                    try{$data=$source->listing($company,$request);}
+                    catch(CommerceFailure $e){Http::fail(503,$e->getMessage());}
+                    $caps=InventoryPermissionPolicy::capabilities($policy,$user);
+                    foreach(['editPurchasePrice','recordStoreSale','editStock'] as $action)$caps[$action]=false;
+                    $data=CustomerSensitiveVisibility::redact(InventoryPermissionPolicy::listing($data,$caps),$flags);
+                    $data['sensitiveVisibility']=$flags;
+                    $data['newProductWorkflow']=$data['marketplaceManagement']=$data['channelPricePreview']=false;
+                    $data['connectionImports']=[];
+                    Http::json($data);
+                }
+
+
                 $categoryIds=[];
                 if(isset($_GET['stockCategory'])){
                     if(!$operator&&!$policy->protectsLifecycle($user))Security::admin($user);

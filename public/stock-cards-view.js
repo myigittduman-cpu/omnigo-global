@@ -92,7 +92,7 @@ function categories(options){
 }
 
 function settings(data,workspace){
- const model=data.settings?.marketplaceStockReadOnly
+ const model=data.parasut?{label:'Paraşüt · ANA DEPO',description:'Fiesta ürünleri ve miktarları iki saatte bir alınır. Bu bağlantı satış kanallarına stok göndermez.'}:data.settings?.marketplaceStockReadOnly
   ?{label:'Pazaryeri kaynaklı ortak stok',description:inventoryModel(data.settings.mode,data.settings).explanation}
   :inventoryModelDefinition(data.settings?.mode);
  const state=enabled=>`<span class="stock-setting-state${enabled?' is-enabled':''}">${enabled?'Etkin':'Kapalı'}</span>`;
@@ -100,10 +100,10 @@ function settings(data,workspace){
   <div class="stock-settings-head"><h2 id="stock-card-settings-heading">${icon('store')}Mağazanın stok ayarları</h2><div class="stock-output" data-stock-cards-output></div></div>
   <div class="inventory-table-wrap" tabindex="0" aria-label="Mağazanın stok ayarları tablosu"><table class="inventory-table stock-model-table"><tbody>
    <tr><th scope="row">Stok modeli</th><td><strong>${esc(model.label)}</strong><p>${esc(model.description)}</p></td></tr>
-   <tr><th scope="row">Stok aktarımı</th><td>${state(data.sync?.enabled)}</td></tr>
+   <tr><th scope="row">${data.parasut?'Paraşüt okuması':'Stok aktarımı'}</th><td>${state(data.sync?.enabled)}</td></tr>
    <tr><th scope="row">Pazaryeri stok ve fiyat yönetimi</th><td>${state(data.marketplaceManagement)}</td></tr>
   </tbody></table></div>
-  ${workspace.desktopCategories&&workspace.admin&&!workspace.storeOperator?warehouseReference(workspace):''}
+  ${!data.parasut&&workspace.desktopCategories&&workspace.admin&&!workspace.storeOperator?warehouseReference(workspace):''}
  </section>`;
 }
 

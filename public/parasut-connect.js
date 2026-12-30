@@ -62,8 +62,79 @@ verify.onclick=async()=>{
  }catch(error){if(current===revision&&dedicated())info.innerHTML=contentError(error.message);}
  finally{verify.disabled=false;}
 };
+const trialButton=document.createElement('button');
+trialButton.className='btn secondary';trialButton.type='button';trialButton.textContent='Sipariş ve stok denemesi';
+const trialBox=document.createElement('div');
+trialBox.hidden=true;
+trialBox.dataset.fiestaTrial='';
+panel.append(trialButton,trialBox);
+let demoVersion=0,demoSources={},demoProducts=[],trialPending=false;
+function node(tag,text){
+ const el=document.createElement(tag);el.textContent=text;return el;
+}
+function trialSelect(title,options){
+ const label=node('label',title),select=document.createElement('select');
+ for(const [id,label] of options)select.add(new Option(label,id));
+ label.append(select);trialBox.append(label);return select;
+}
+function trialAction(text,fn){
+ const button=node('button',text);button.type='button';button.className='btn secondary';
+ button.onclick=fn;trialBox.append(button);return button;
+}
+function renderTrial({item,version,sources,products,expired}){
+ demoVersion=version;
+ if(sources){demoSources=sources;demoProducts=products;}
+ trialBox.replaceChildren(node('strong','Deneme · Fiesta Ankastre'),node('small','Gerçek fatura kesilmez, stok değişmez ve kanallara veri gönderilmez. Örnek birim fiyat KDV hariç 100 TL. Depo yenilendiğinde deneme sıfırlanır.'));
+ if(expired)trialBox.append(node('p','Ana depo yenilendi. Yeni bir deneme başlatabilirsiniz.'));
+ if(item){
+  const states={draft:'Taslak hazır · Onay bekliyor',approved:'Deneme onaylandı · Depo hareketi bekleniyor',cancelled:'İptal edildi · Rezervasyon bırakıldı',finalized:'Deneme tamamlandı'};
+  trialBox.append(node('strong',states[item.state]),node('span',`${item.reference} · ${demoSources[item.source]} · ${item.sku} × ${item.quantity} · ${(item.total/100).toLocaleString('tr-TR')} TL`),
+    node('span',`Başlangıç ${item.before} · Ana depo ${item.balance} · Rezerve ${item.held} · Kullanılabilir ${item.available}`));
+  if(item.state==='draft'){
+   const type=trialSelect('Deneme belgesi',[['e_archive','e-Arşiv'],['e_invoice','e-Fatura']]);
+   trialAction('Deneme taslağını onayla',()=>trialRequest('approve',{type:type.value}));
+   trialAction('Deneme siparişini iptal et',()=>trialRequest('cancel'));
+  }
+  if(item.state==='approved')trialAction('Faturayı ve depo hareketini simüle et',()=>trialRequest('settle'));
+  if(item.state==='finalized'){
+   const details=document.createElement('details'),list=document.createElement('ul');
+   details.append(node('summary',`${item.type==='e_archive'?'e-Arşiv':'e-Fatura'} denemesi · ${Object.keys(item.targets).length} örnek stok hedefi`),list);
+   for(const [id,qty] of Object.entries(item.targets))list.append(node('li',`${demoSources[id]} · ${qty} adet`));
+   trialBox.append(details);
+  }
+ }
+ if(!item||['finalized','cancelled'].includes(item.state)){
+  if(!demoProducts.length){trialBox.append(node('p','Denemeye uygun ürün bulunamadı.'));return;}
+  const source=trialSelect('Sipariş kanalı',Object.entries(demoSources));
+  const product=trialSelect('Ana depo ürünü',demoProducts.map(p=>[p.id,`${p.sku} · ${p.quantity} adet · ${p.name}`]));
+  const label=node('label','Adet'),qty=document.createElement('input');
+  qty.type='number';qty.min='1';qty.value='1';qty.step='1';label.append(qty);trialBox.append(label);
+  const setMax=()=>{qty.max=String(Math.min(1000,demoProducts[product.selectedIndex].quantity));qty.value='1';};
+  product.onchange=setMax;setMax();
+  trialAction('Deneme siparişi oluştur',()=>{if(qty.reportValidity()&&qty.value)void trialRequest('create',{product:product.value,quantity:Number(qty.value),source:source.value});});
+ }
+}
+async function trialRequest(step,fields={}){
+ if(!dedicated()||trialPending)return;
+ const current=revision;trialPending=true;
+ trialBox.hidden=false;trialButton.disabled=true;
+ trialBox.querySelectorAll('button').forEach(button=>button.disabled=true);
+ const message=node('p','Deneme kontrol ediliyor…');message.setAttribute('role','status');
+ trialBox.querySelector('[role=status]')?.remove();trialBox.append(message);
+ try{
+  const response=await api('/commerce/parasut/connection-check?company=4','POST',{action:'trial',mode:'test',step,version:demoVersion,...fields});
+  if(current!==revision||!dedicated())return;
+  if(!response.test)throw Error('Deneme yanıtı doğrulanamadı.');
+  renderTrial(response);trialButton.textContent='Deneme durumunu yenile';
+ }catch(error){if(current===revision)message.textContent=error.message;}
+ finally{trialPending=false;trialButton.disabled=false;trialBox.querySelectorAll('button').forEach(button=>button.disabled=false);}
+}
+trialButton.onclick=()=>trialRequest('status');
+
+
 const updateRedirect=()=>{
  revision++;
+ trialBox.hidden=true;trialBox.replaceChildren();demoProducts=[];demoSources={};trialButton.textContent='Sipariş ve stok denemesi';
  const special=dedicated();
  panel.hidden=!special;submit.hidden=special;info.replaceChildren();if(!form.hidden)status.replaceChildren();
  for(const field of [...fields,redirect]){

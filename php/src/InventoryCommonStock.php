@@ -24,6 +24,7 @@ final class InventoryCommonStock
 
     public function enabled(int $company): bool
     {
+        if(FiestaParasutCards::trial($company))return false;
         if(!IntegrationImportSchema::tableAvailable($this->db,self::TABLE,'revision'))return false;
         $store=$this->db->one('SELECT name FROM companies WHERE id=?',[$company]);
         if(!$store||CustomerPermissions::usesEntegra($this->db,$company,$store['name']))return false;

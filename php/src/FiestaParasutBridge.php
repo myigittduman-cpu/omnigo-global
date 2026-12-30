@@ -61,12 +61,12 @@ final class FiestaParasutBridge
         $s=$this->read(['action'=>'status']);
         if(($s['ok']??false)!==true||($s['mode']??null)!=='read'||!is_int($s['checked']??null))
             throw new CommerceFailure('Fiesta yetkisi doğrulanamadı.');
-        return ['checked'=>$s['checked'],'mode'=>'read'];
+        return ['checked'=>$s['checked'],'mode'=>'read','offline'=>($s['offline']??false)===true];
     }
 
     public function page(string $action,int $page,?string $id=null):array
     {
-        if(!in_array($action,['products','warehouses','levels'],true)||$page<1||$page>10000||
+        if(!in_array($action,['products','warehouses','levels','mainLevels'],true)||$page<1||$page>10000||
            ($action==='levels'?!preg_match('/^[1-9][0-9]{0,23}$/D',(string)$id):$id!==null))
             throw new CommerceFailure('Geçersiz ürün veya depo sorgusu.');
         $input=['action'=>$action,'page'=>$page];

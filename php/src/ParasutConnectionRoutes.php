@@ -15,7 +15,18 @@ final class ParasutConnectionRoutes
         $company=$this->security->company($user,$_GET['company']??null);
         $input=Http::body(8192);
         $mode=Validation::choice($input['mode']??null,['live','test']);
-        $action=Validation::choice($input['action']??null,['start','complete','bills','verifySales']);
+        $action=Validation::choice($input['action']??null,['start','complete','bills','verifySales','trial']);
+        if($action==='trial'){
+            if($mode!=='test'||!FiestaParasutCards::trial($company)||!FiestaPaytrPayouts::matches($this->db,$company))
+                Http::fail(403,'Bu işlem yalnız Fiesta denemesi için açık.');
+            try{
+                $stock=FiestaParasutInventory::local()->snapshot();
+                $trial=new FiestaParasutTrial($this->db,new DeliveryCipher(dirname(__DIR__).'/storage/backup.key'),$stock);
+                Http::json($trial->handle((int)$user['id'],$input));
+            }catch(CommerceFailure $error){Http::fail(409,$error->getMessage());}
+        }
+
+
         if(FiestaParasutBridge::installed($company)&&$action!=='verifySales')
             Http::fail(409,'Fiesta için yalnızca mağazanın kendi Paraşüt bağlantı sayfasını kullanın.');
         $this->security->consumeAttempt(hash('sha256','parasut-check:'.$user['id'].':'.$company.':'.$action));

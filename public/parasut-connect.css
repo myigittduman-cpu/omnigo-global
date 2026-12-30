@@ -24,3 +24,12 @@ body:has([data-parasut-connect]) .parasut-return {
 [data-parasut-connect] .btn { white-space: normal; height: auto; min-height: 44px; }
 [data-parasut-connect] > div { display: grid; gap: .75rem; }
 [data-parasut-connect] [role="status"]:empty, [data-parasut-connect] [hidden] { display: none; }
+
+[data-fiesta-trial]:not([hidden]) {
+ display:grid;grid-template-columns:minmax(0,1fr);gap:.85rem;
+ border:1px solid #b99857;border-radius:14px;padding:1rem;
+ min-width:0;overflow-wrap:anywhere;line-height:1.5;
+}
+[data-fiesta-trial] :is(select,input) { min-height:44px;max-width:100%;text-overflow:ellipsis; }
+[data-fiesta-trial] summary { cursor:pointer; }
+[data-fiesta-trial] [role=status] { margin:0; }

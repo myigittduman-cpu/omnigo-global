@@ -5,12 +5,18 @@ namespace Omnigo;
 /** Plan a reversible cutover without modifying the catalog or queuing marketplace writes. */
 final class FiestaParasutCatalogPlan
 {
+    public static function id(mixed $value):string
+    {
+        if(!is_string($value)||!preg_match('/^[1-9][0-9]{0,23}$/D',$value))throw new CommerceFailure('Paraşüt kayıt numarası doğrulanamadı.');
+        return $value;
+    }
+
     public static function mainWarehouse(array $warehouses):string
     {
         $named=$primary=[];
         foreach($warehouses as $warehouse){
             if(($warehouse['archived']??null)!==false)continue;
-            $id=ParasutInventory::id($warehouse['id']??null);
+            $id=self::id($warehouse['id']??null);
             if(mb_strtoupper(trim($warehouse['name']??''))==='ANA DEPO')$named[]=$id;
             if(($warehouse['primary']??null)===true)$primary[]=$id;
         }
@@ -32,7 +38,7 @@ final class FiestaParasutCatalogPlan
                empty($page['rows'])||!is_array($page['rows'])||!array_is_list($page['rows'])||count($page['rows'])>25)
                 throw new CommerceFailure('Sayfa sırası veya kayıt sayısı değişti.');
             foreach($page['rows'] as $row){
-                $id=ParasutInventory::id($row['id']??null);
+                $id=self::id($row['id']??null);
                 if(isset($ids[$id]))throw new CommerceFailure('Yinelenen Paraşüt kartı.');
                 $ids[$id]=true;
                 $result[]=$row;
@@ -40,59 +46,6 @@ final class FiestaParasutCatalogPlan
         }
         if(count($result)!==$total)throw new CommerceFailure('Ürün sayısı doğrulanamadı.');
         return $result;
-    }
-
-    private static function index(array $rows,string $skuField):array
-    {
-        $codes=$bars=[];
-        foreach($rows as $i=>$row){
-            $key=mb_strtoupper(trim((string)($row[$skuField]??'')));
-            $bar=trim((string)($row['barcode']??''));
-            if($key!=='')$codes[$key][]=$i;
-            if(InventoryCatalog::validGtin($bar))$bars[$bar][]=$i;
-        }
-        return [$codes,$bars];
-    }
-
-    public static function plan(array $old,array $productPages,array $warehouses,array $levels):array
-    {
-        $main=self::mainWarehouse($warehouses);
-        $items=array_filter(self::complete($productPages),static fn(array $p)=>($p['archived']??null)===false);
-        if(!$items)throw new CommerceFailure('Etkin Paraşüt ürünü yok.');
-        [$oldCodes,$oldBars]=self::index($old,'sku');
-        [$codes,$bars]=self::index($items,'code');
-        $cards=$retained=$issues=$claimed=[];
-        foreach($items as $p){
-            $id=ParasutInventory::id($p['id']);
-            $sku=trim((string)($p['code']??''));$code=mb_strtoupper($sku);
-            $barcode=trim((string)($p['barcode']??''));
-            $keys=array_unique(array_merge($oldCodes[$code]??[],$oldBars[$barcode]??[]));
-            $local=count($keys)===1?$old[reset($keys)]:null;
-            $reason=null;
-            if($sku===''||empty($p['name']))$reason='missing_identity';
-            elseif(count($codes[$code])>1||count($bars[$barcode]??[])>1||count($keys)>1)$reason='ambiguous_identity';
-            elseif($local&&$barcode!==''&&($local['barcode']??'')!==''&&$local['barcode']!==$barcode)$reason='barcode_conflict';
-            elseif($local&&$local['sku']!==$sku&&(!InventoryCatalog::validGtin($barcode)||$local['barcode']!==$barcode))$reason='code_conflict';
-            if($reason!==null){$issues[$id]=$reason;continue;}
-            $key=$local['product_key']??hash('sha256','fiesta:parasut:'.$id);
-            if(isset($claimed[$key]))throw new CommerceFailure('Bir Omnigo kartına birden fazla ürün eşleşti.');
-            $claimed[$key]=true;
-            if($local)$retained[$key]=true;
-            $stocks=[];
-            foreach($levels[$id]??[] as $r){
-                if(($r['product']??null)!==$id)throw new CommerceFailure('Stok başka ürüne ait.');
-                if(($r['warehouse']??null)===$main)$stocks[]=$r['quantity']??null;
-            }
-            $q=count($stocks)===1?$stocks[0]:null;
-            if(($p['tracked']??null)!==true)$reason='not_tracked';
-            elseif(!is_int($q)||$q<0)$reason='unverified_level';
-            elseif(in_array($code,['FA113430046','FA40109235'],true)||in_array(strtoupper($local['sku']??''),['FA113430046','FA40109235'],true))$reason='held';
-            $cards[$id]=['id'=>$id,'key'=>$key,'sku'=>$sku,'title'=>$p['name'],'warehouse'=>$main,'reported'=>$q,
-                'quantity'=>$reason===null?$q:0,'hold'=>$reason,'vat'=>$p['vat']??null];
-        }
-        $archive=array_values(array_diff(array_column($old,'product_key'),array_keys($retained)));
-        return ['warehouse'=>$main,'cards'=>$cards,'issues'=>$issues,'archiveCandidates'=>$archive,
-            'canReview'=>!$issues&&count($cards)>0&&!array_filter($cards,static fn($r)=>$r['hold']==='unverified_level')];
     }
 
     /** Return absolute targets only after an approved, finalized document and matching warehouse read. */
