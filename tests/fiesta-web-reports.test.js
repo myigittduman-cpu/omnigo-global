@@ -1,0 +1,107 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {overviewSections,overviewTopContent,webTopProducts} from '../public/overview-sections.js';
+import {analysisShell} from '../public/report-view.js';
+import {paymentCalendar,paymentCalendarView,paymentFilterChannels} from '../public/payment-calendar.js';
+import {currentPaymentForecast,upcomingPaymentDocumentModel} from '../public/upcoming-payment-model.js';
+import {upcomingPayments} from '../public/upcoming-payments.js';
+import {marketplaceLogo} from '../public/marketplace-branding.js';
+
+const company={id:4,name:'FIESTA ANKASTRE'};
+const web='Fiesta Web';
+function workspace(role){
+ return {company:4,month:'2026-12',user:{role,companyId:4},
+  data:{company,channels:[{name:'n11',status:'active'}],workspaceAccess:{
+   pages:{orders:'shown'},grants:{orders:{view:true}}
+  }}};
+}
+function screens(state){
+ return [
+  overviewSections({...state,view:'overview'},{summary:'Özet',sales:'Satışlar'}),
+  analysisShell({...state,view:'analytics'}),
+  overviewTopContent({...state,view:'overviewTop'}),
+ ];
+}
+test('Fiesta Web stays separate from report channels for both roles',()=>{
+ for(const role of ['admin','client']){
+  const state=workspace(role);
+  const [summary,analysis,top]=screens(state);
+  for(const page of [summary,analysis]){
+   assert.equal(page.match(/data-fiesta-web-orders/g)?.length,1);
+   assert.match(page,/pazaryeri toplamlarına dahil değildir/);
+   assert.doesNotMatch(page,/Vizyona Web|data-vizyona-web-orders/);
+  }
+  for(const page of [analysis,top])assert.equal(page.match(/<option value="website">Fiesta Web<\/option>/g)?.length,1);
+  assert.deepEqual(state.data.channels,[{name:'n11',status:'active'}]);
+  assert.doesNotMatch(analysisShell({...state,view:'shopify'}),/Fiesta Web|data-fiesta-web-orders/);
+ }
+});
+
+test('Fiesta Web report entry and top product option require the selected company and order access',()=>{
+ for(const change of [
+  state=>{state.company=1;},
+  state=>{state.user.companyId=2;},
+  state=>{state.data.workspaceAccess.grants.orders.view=false;},
+  state=>{state.data.publicDemo=true;},
+  state=>{state.user.websiteOnly=true;},
+  state=>{state.data.company={id:4,name:'Başka'};},
+ ]){
+  const state=workspace('client');
+  change(state);
+  for(const page of screens(state))assert.doesNotMatch(page,/Fiesta Web|data-fiesta-web-orders|value="website"/);
+ }
+});
+
+test('Web rankings count only accepted orders in the requested period',()=>{
+ const status=['pending','approved','completed','returned','cancelled','unknown'];
+ const rows=status.map((status,index)=>({date:'2026-12-10',status,items:[{sku:'SKU',name:'Ürün',quantity:index+1}]}));
+ rows.push({...rows[1],date:'2026-11-30'});
+ assert.deepEqual(webTopProducts(rows,'2026-12-01','2026-12-31'),[{sku:'SKU',name:'Ürün',quantity:5}]);
+});
+
+const day='2026-12-10';
+const report={
+ from:day,to:'2026-12-15',channel:'all',marketplaces:['n11'],items:[],
+ summary:{receivedCents:90000,sentCents:100000},
+ marketplaceFinancials:[{channel:'n11',date:day,status:'Test',amountCents:67800}],
+ upcoming:{today:day,items:[{date:day,channel:'n11',amountCents:12000,verification:'confirmed'}],manualChannels:['n11']},
+};
+
+test('Fiesta Web placeholder does not create a forecast, receipt, or export row',()=>{
+ const before=structuredClone(report);
+ assert.ok(marketplaceLogo(web));
+ for(const admin of [true,false]){
+  const markup=paymentCalendar(report,'',admin,company);
+  assert.ok(markup.includes(marketplaceLogo(web)));
+  assert.match(markup,/Veri yok/);
+  assert.match(markup,/₺120,00/);
+  assert.doesNotMatch(markup,/Vizyona Web|data-upcoming-market-selection value="Fiesta Web"/);
+ }
+ assert.deepEqual(paymentFilterChannels(report,company),['n11',web]);
+ assert.deepEqual(paymentFilterChannels({...report,marketplaces:['n11',web]},company),['n11',web]);
+ assert.deepEqual(paymentFilterChannels({...report,channel:'Shopify'},company),['n11']);
+ assert.deepEqual(paymentFilterChannels(report,{id:2,name:'TERZİOĞLU SHOP'}),['n11']);
+ assert.deepEqual(paymentFilterChannels(report,{id:1,name:'VİZYONA'}),['n11','Vizyona Web']);
+ assert.deepEqual(upcomingPaymentDocumentModel(currentPaymentForecast(report)).rows.map(row=>row.name),['n11']);
+ assert.deepEqual(report,before);
+});
+
+test('Fiesta Web calendar preserves dates, isolates totals and stays read-only after re-render',()=>{
+ const view=paymentCalendarView(report,company,web);
+ assert.equal(view.from,report.from);
+ assert.equal(view.to,report.to);
+ assert.deepEqual(view.items,[]);
+ assert.deepEqual(currentPaymentForecast(view).rows,[]);
+ assert.equal(paymentCalendarView(report,company,'n11'),report);
+ assert.equal(paymentCalendarView(report,{id:1,name:'VİZYONA'},web),report);
+ for(const admin of [false,true]){
+  const actions={canManage:admin,canExport:true,editing:true};
+  const markup=paymentCalendar(view,'',admin,company,'',actions);
+  assert.match(markup,/option value="Fiesta Web" selected/);
+  assert.match(markup,/Fiesta Web için hakediş bilgisi sağlanmıyor/);
+  for(const content of [markup,upcomingPayments(view.upcoming,web,view.marketplaces,company,'',actions)]){
+   assert.match(content,/Veri yok/);
+   assert.doesNotMatch(content,/₺120,00|₺678,00|₺900,00|data-upcoming-(?:manual|edit|share|download|excel|print)|data-calendar-payment-selection|Hakediş ekle|data-payment-notice|data-paid-payments|data-pending-payments/);
+  }
+ }
+});

@@ -1,7 +1,7 @@
-import {canReadVizyonaWeb,openVizyonaWebOrders} from './vizyona-web-orders.js';
+import {canReadWebOrders,openWebOrders} from './vizyona-web-orders.js';
 import {salesDistribution} from './balanced-overview.js';
 import {salesTurnoverVisible} from './sales-turnover.js';
-import {vizyonaWeb} from './marketplace-branding.js';
+import {webChannel,isWebLabel} from './marketplace-branding.js';
 import {api} from './api.js';
 import {calendarToday} from './calendar-date.js';
 import {currentLocale,t} from './i18n.js';
@@ -27,10 +27,10 @@ function channelStart(row){
 export function dailyOrderFigures(data,connected=[]){
  const amount=cents=>data.showAmounts?' · '+(cents===null?'—':esc(money(cents))):'';
  const number=n=>esc(n.toLocaleString(currentLocale()));
- const channels=data.channels.filter(row=>row.channel!==vizyonaWeb);
+ const channels=data.channels.filter(row=>!isWebLabel(row.channel));
  const present=new Set(channels.map(row=>row.channel));
  for(const name of new Set(connected)){
-  if(name!==vizyonaWeb&&!present.has(name)&&name.toLowerCase()!=='shopify')channels.push({channel:name,orders:0,grossCents:0});
+  if(!isWebLabel(name)&&!present.has(name)&&name.toLowerCase()!=='shopify')channels.push({channel:name,orders:0,grossCents:0});
  }
  const count=channels.reduce((sum,row)=>sum+row.orders,0);
  const total=channels.every(row=>Number.isSafeInteger(row.grossCents))?channels.reduce((sum,row)=>sum+row.grossCents,0):null;
@@ -63,14 +63,14 @@ function bindDailyWeb(holder,state,signal,navigate){
  signal.addEventListener('abort',()=>controller?.abort(),{once:true});
  return async function update(token,day,key){
   const entry=holder.querySelector('[data-web-today]');
-  if(!entry||!canReadVizyonaWeb(state)||signal.aborted)return;
+  if(!entry||!canReadWebOrders(state)||signal.aborted)return;
   if(scope!==key){controller?.abort();scope=key;value=null;next=0;controller=null;}
-  const active=()=>!signal.aborted&&scope===key&&sameWorkspace(state,token)&&calendarToday()===day&&canReadVizyonaWeb(state);
-  const open=()=>{if(active())void openVizyonaWebOrders(state,{from:day,to:day},navigate);};
+  const active=()=>!signal.aborted&&scope===key&&sameWorkspace(state,token)&&calendarToday()===day&&canReadWebOrders(state);
+  const open=()=>{if(active())void openWebOrders(state,{from:day,to:day},navigate);};
   entry.onclick=open;
   entry.onkeydown=event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();open();}};
   const monthly=holder.querySelector('[data-web-month]');
-  if(monthly)monthly.onclick=()=>{if(active())void openVizyonaWebOrders(state,{from:day.slice(0,7)+'-01',to:day},navigate);};
+  if(monthly)monthly.onclick=()=>{if(active())void openWebOrders(state,{from:day.slice(0,7)+'-01',to:day},navigate);};
   const paint=()=>{
    if(!active())return;
    const currentEntry=holder.querySelector('[data-web-today]');
@@ -92,7 +92,7 @@ function bindDailyWeb(holder,state,signal,navigate){
   if(controller||Date.now()<next||document.hidden||!holder.isConnected||holder.closest('.workspace')?.querySelector('[data-full-page-back]'))return;
   const current=new AbortController();controller=current;
   try{
-   const result=await api('/vizyona-web/orders?company='+token.company+'&view=summary','GET',undefined,{signal:current.signal});
+   const result=await api(webChannel(state.data.company).ordersPath+'?company='+token.company+'&view=summary','GET',undefined,{signal:current.signal});
    if(active()){value=result;next=Date.now()+5*minute;}
   }catch{if(active()){value={};next=Date.now()+minute;}}
   finally{if(controller===current){controller=null;paint();}}
@@ -147,7 +147,7 @@ export function bindDailyOrders(holder,state,signal,navigate){
 
 function dashboardDaySection(state,ordersLink,web){
  const day=state.data?.homeDay;
- const rows=day?.date===calendarToday()&&Array.isArray(day.channels)?day.channels.filter(row=>row.channel!==vizyonaWeb):[];
+ const rows=day?.date===calendarToday()&&Array.isArray(day.channels)?day.channels.filter(row=>!isWebLabel(row.channel)):[];
  const moneyAllowed=day?.showAmounts===true&&salesTurnoverVisible(state.data);
  const count=value=>Number.isSafeInteger(value)?esc(value.toLocaleString(currentLocale())):'—';
  const price=value=>Number.isSafeInteger(value)?esc(money(value)):'—';
@@ -161,17 +161,17 @@ function dashboardDaySection(state,ordersLink,web){
 }
 
 export function homeSalesSection(state,ordersLink,restricted){
- const web=ordersLink&&canReadVizyonaWeb(state)?'<span role="button" tabindex="0" data-web-today data-amounts="'+
+ const web=ordersLink&&canReadWebOrders(state)?'<span role="button" tabindex="0" data-web-today data-amounts="'+
   (restricted&&state.data.homeDay?.showAmounts===true)+'" aria-haspopup="dialog" title="'+esc(t('Web siparişleri toplama dahil değildir.'))+'">'+
-  esc(vizyonaWeb)+' <b>—</b></span>':'';
+  esc(webChannel(state.data.company).label)+' <b>—</b></span>':'';
  const daily=ordersLink&&!restricted?dailyOrdersSection(web):dashboardDaySection(state,ordersLink,web);
  const month=state.data?.homeMonth;
  if(!month&&!restricted)return '<section class="home-sales-summary">'+daily+'<p class="report-empty">'+esc(t('Aylık satış dağılımı bu hesap için kullanılamıyor.'))+'</p></section>';
  const amounts=month?.showAmounts===true&&salesTurnoverVisible(state.data);
  const metric=amounts?'turnoverCents':'orders';
- const series=month?.month===calendarToday().slice(0,7)&&Array.isArray(month.channels)?month.channels.filter(row=>row.channel!==vizyonaWeb).map(row=>({
+ const series=month?.month===calendarToday().slice(0,7)&&Array.isArray(month.channels)?month.channels.filter(row=>!isWebLabel(row.channel)).map(row=>({
   name:row.channel,value:Number.isSafeInteger(row[metric])?row[metric]:null
  })):[];
  return '<section class="home-sales-summary">'+daily+'<h2>'+esc(t('Bu Ay'))+' · '+esc(t(amounts?'Satış dağılımı':'Sipariş dağılımı'))+'</h2>'+
-  salesDistribution(series,amounts,true,web?vizyonaWeb:'')+'</section>';
+  salesDistribution(series,amounts,true,web?webChannel(state.data.company).label:'')+'</section>';
 }

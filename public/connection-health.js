@@ -1,4 +1,4 @@
-import {isVizyonaStore,vizyonaWeb} from './marketplace-branding.js';
+import {isVizyonaStore,vizyonaWeb,webChannel} from './marketplace-branding.js';
 import {catalogNoticeButton} from './catalog-notices.js';
 import {loadingState} from './content-state.js';
 import {labelMap as localizedLabels} from './i18n.js';
@@ -438,8 +438,25 @@ export function selectHealthSection(root,section){
 
 export function healthShell(){return i18nHtml`<section class="reporting" data-reporting="connections"><div class="health-result" aria-live="polite">${loadingState('Bağlantılar kontrol ediliyor…')}</div></section>`;}
 function webHealthCard(report,q,shopify,admin){
+ const channel=webChannel(report.company);
+ if(!admin||report.readOnly||shopify||!channel)return '';
+ if(channel.id==='website'){
+  const status=report.fiestaWeb;
+  if(!status||!('fiesta ankastre fiestaankastre.com web sitesi omnigo siparişler'.includes(q))||
+     report.items.some(i=>Number(i.companyId)===Number(report.company.id)&&i.channel===channel.label))return '';
+  const checked=Number.isSafeInteger(status.attemptedAt)&&status.attemptedAt>0?status.attemptedAt*1000:null;
+  const ready=status.sourceState==='ready'&&checked!==null;
+  return i18nHtml`<article class="health-card"><div class="health-card-body">
+   <div class="health-card-head"><h3 class="health-marketplace-heading">${platform(channel.label)}</h3></div>
+   <span class="health-badge ${ready?'ready':'error'}">${esc(i18nT(ready?'Sipariş kaynağı bağlı':'Kontrol gerekli'))}</span>
+   <div class="health-order-summary"><p>${esc(i18nT(ready?'Web siparişleri doğrudan mağazanın sipariş kayıtlarından okunuyor.':'Web siparişlerine erişim doğrulanamadı.'))}</p></div>
+   <dl><div><dt>Mağaza</dt><dd>${esc(report.company.name)}</dd></div>
+   <div><dt>Bağlantı</dt><dd>Omnigo · Web sitesi</dd></div>
+   <div><dt>Son kontrol</dt><dd>${timestamp(checked)}</dd></div></dl>
+  </div></article>`;
+ }
  const health=report.vizyonaWeb;
- if(!admin||report.readOnly||!health||shopify||!isVizyonaStore(report.company)||report.items.some(i=>Number(i.companyId)===1&&i.channel===vizyonaWeb)||
+ if(!health||!isVizyonaStore(report.company)||report.items.some(i=>Number(i.companyId)===1&&i.channel===vizyonaWeb)||
     !'vizyona web vizyonagrup.com entegra xml'.includes(q))return '';
  const checked=Number.isSafeInteger(health.attemptedAt)&&health.attemptedAt>0?health.attemptedAt*1000:null;
  const status=health.configured!==true?'inactive':health.sourceState==='waiting'?'waiting':

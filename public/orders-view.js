@@ -1,5 +1,5 @@
-import {vizyonaOrderOption} from './website-order-links.js';
-import {orderStatusFilter,deadlineView,orderProviderEntries} from './order-operations.js';
+import {webOrderOption,isReadOnlyWebOrder} from './website-order-links.js';
+import {orderStatusFilter,deadlineView,orderProviderEntries,directOrderEntries} from './order-operations.js';
 import {tableSizeControl} from './table-size.js';
 import {paginationButtons} from './pagination-controls.js';
 import {labelMap as localizedLabels} from './i18n.js';
@@ -19,10 +19,10 @@ export function ordersContent(){return i18nHtml`<section class="orders-workspace
 export function ordersView(model){
  const data=model.data,disabled=model.busy?'disabled':'',fullNames=model.productMode!=='skuQuantity',productLabel=fullNames?'Ürün':'SKU/Adet';
  const pageCount=Math.max(1,Math.ceil((data?.total||0)/(data?.pageSize||15)));
- const providers=orderProviderEntries(model.provider==='shopify'?[['shopify','Shopify']]:[['all',i18nT('Tüm pazaryerleri')],['koctas','Koçtaş'],['n11','n11'],['pazarama','Pazarama'],['idefix','idefix'],['hepsiburada','Hepsiburada'],['pttavm','PTT AVM'],['trendyol','Trendyol'],...Object.entries(data?.directProviders||{}).filter(([id])=>id.toLowerCase()!=='shopify'&&id!=='vizyona-web')],model.marketplaces);
- const filters=i18nHtml`<form class="orders-filters" data-order-filters role="search"><label>Başlangıç tarihi<input type="date" name="from" value="${esc(model.from)}" required></label><label>Bitiş tarihi<input type="date" name="to" value="${esc(model.to)}" required></label><label class="orders-search">Kayıtlarda ara<input type="search" name="query" maxlength="120" value="${esc(model.query||'')}" placeholder="Sipariş, alıcı, telefon veya ürün…"></label><label>Pazaryeri<select name="provider">${providers.map(([value,label])=>i18nHtml`<option value="${esc(value)}" ${model.provider===value?'selected':''}>${esc(label)}</option>`).join('')}${vizyonaOrderOption(model.vizyonaWeb&&model.provider!=='shopify',model.provider)}</select></label>${orderStatusFilter(model)}<button type="submit" class="btn primary" ${disabled}>Filtrele</button><button type="button" class="btn" data-orders-history ${disabled}>Tüm geçmiş</button></form>`;
+ const providers=orderProviderEntries(model.provider==='shopify'?[['shopify','Shopify']]:[['all',i18nT('Tüm pazaryerleri')],['koctas','Koçtaş'],['n11','n11'],['pazarama','Pazarama'],['idefix','idefix'],['hepsiburada','Hepsiburada'],['pttavm','PTT AVM'],['trendyol','Trendyol'],...directOrderEntries(data,model.webChannel)],model.marketplaces);
+ const filters=i18nHtml`<form class="orders-filters" data-order-filters role="search"><label>Başlangıç tarihi<input type="date" name="from" value="${esc(model.from)}" required></label><label>Bitiş tarihi<input type="date" name="to" value="${esc(model.to)}" required></label><label class="orders-search">Kayıtlarda ara<input type="search" name="query" maxlength="120" value="${esc(model.query||'')}" placeholder="Sipariş, alıcı, telefon veya ürün…"></label><label>Pazaryeri<select name="provider">${providers.map(([value,label])=>i18nHtml`<option value="${esc(value)}" ${model.provider===value?'selected':''}>${esc(label)}</option>`).join('')}${webOrderOption(model.webChannel,model.provider)}</select></label>${orderStatusFilter(model)}<button type="submit" class="btn primary" ${disabled}>Filtrele</button><button type="button" class="btn" data-orders-history ${disabled}>Tüm geçmiş</button></form>`;
  const rows=(data?.items||[]).map(row=>{
-  const web=row.provider==='Vizyona Web';
+  const web=isReadOnlyWebOrder(row);
   const statusOnly=row.cancellationStatusOnly;
   const canOpen=statusOnly!=='cancelled';
   const products=row.products||[];

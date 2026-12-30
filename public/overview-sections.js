@@ -14,8 +14,8 @@ import {customerPageVisible} from './customer-access.js';
 import {customerOverviewMenu} from './customer-overview-menu.js';
 import {usesCustomerOverviewTabs} from './customer-overview-layout.js';
 import {bindOverviewSalesDistribution} from './balanced-overview.js';
-import {marketplaceLogo,vizyonaWeb} from './marketplace-branding.js';
-import {webOrdersEntry,bindWebOrdersEntry,canReadVizyonaWeb,filterWebOrders} from './vizyona-web-orders.js';
+import {marketplaceLogo,webChannel} from './marketplace-branding.js';
+import {webOrdersEntry,bindWebOrdersEntry,canReadWebOrders,filterWebOrders} from './vizyona-web-orders.js';
 
 const overviewMeasureVisits=new WeakMap();
 
@@ -51,14 +51,15 @@ export function webTopProducts(rows,from,to){
  return [...products.values()].sort((a,b)=>b.quantity-a.quantity).slice(0,10);
 }
 
-function webTopTable(rows){
+function webTopTable(rows,label){
  if(!rows.length)return html`<p class="sales-blank">Seçili aralıkta satış adedi doğrulanmış ürün bulunmuyor.</p>`;
  return html`<div class="table-scroll"><table class="overview-top-table"><thead><tr><th>Sıra</th><th>Ürün / stok kodu</th><th>Pazaryeri</th><th>Satış adedi</th></tr></thead>
- <tbody>${rows.map((row,index)=>html`<tr><td>${index+1}</td><td><strong>${esc(row.name)}</strong><br>${esc(row.sku)}</td><td>${marketplaceLogo(vizyonaWeb)}</td><td>${row.quantity}</td></tr>`).join('')}</tbody></table></div>`;
+ <tbody>${rows.map((row,index)=>html`<tr><td>${index+1}</td><td><strong>${esc(row.name)}</strong><br>${esc(row.sku)}</td><td>${marketplaceLogo(label)}</td><td>${row.quantity}</td></tr>`).join('')}</tbody></table></div>`;
 }
 
 function topShell(state){
- return html`<section class="panel overview-top-products"><div class="panel-heading"><h2>En Çok Satan 10</h2><label class="overview-top-filter">Pazaryeri<select data-overview-top-channel><option value="all">Tüm pazaryerleri</option>${state.data.channels.filter(c=>c.status==='active').map(c=>html`<option value="${esc(c.name)}">${esc(c.name)}</option>`).join('')}${canReadVizyonaWeb(state)?'<option value="vizyona-web">Vizyona Web</option>':''}</select></label></div><p class="panel-note">${t(!isVizyonaReport(state.data)&&state.data.turnoverDisplayBasis==='after_cancellations'?'Üstte seçtiğiniz tarih aralığı · İptal sonrası satış adedine göre ilk 10 ürün':isVizyonaReport(state.data)||state.data.turnoverDisplayBasis==='before_cancellations'?'Üstte seçtiğiniz tarih aralığı · Satış adedine göre ilk 10 ürün':'Üstte seçtiğiniz tarih aralığı · Net satış adedine göre ilk 10 ürün')}</p><div data-overview-top-result></div></section>`;
+ const channel=canReadWebOrders(state)?webChannel(state.data.company):null;
+ return html`<section class="panel overview-top-products"><div class="panel-heading"><h2>En Çok Satan 10</h2><label class="overview-top-filter">Pazaryeri<select data-overview-top-channel><option value="all">Tüm pazaryerleri</option>${state.data.channels.filter(c=>c.status==='active').map(c=>html`<option value="${esc(c.name)}">${esc(c.name)}</option>`).join('')}${channel?html`<option value="${esc(channel.id)}">${esc(channel.label)}</option>`:''}</select></label></div><p class="panel-note">${t(!isVizyonaReport(state.data)&&state.data.turnoverDisplayBasis==='after_cancellations'?'Üstte seçtiğiniz tarih aralığı · İptal sonrası satış adedine göre ilk 10 ürün':isVizyonaReport(state.data)||state.data.turnoverDisplayBasis==='before_cancellations'?'Üstte seçtiğiniz tarih aralığı · Satış adedine göre ilk 10 ürün':'Üstte seçtiğiniz tarih aralığı · Net satış adedine göre ilk 10 ürün')}</p><div data-overview-top-result></div></section>`;
 }
 export function overviewTopContent(state){
  return html`<section class="overview-sections" data-overview-sections>${topShell(state)}</section>`;
@@ -92,10 +93,12 @@ export function bindOverviewSections(root,state,options={}){
  async function load(){
   if(!valid()||!result||!filter)return;const sequence=++request,{from,to}=workspaceRange(state),complete=beginContentLoad(result,'En çok satanlar hazırlanıyor…');
   try{
-   if(filter.value==='vizyona-web'&&canReadVizyonaWeb(state)){
-    const web=await api('/vizyona-web/orders?company='+token.company+'&view=history');
-    if(!valid()||sequence!==request||!canReadVizyonaWeb(state))return;
-    result.innerHTML=web.configured&&Array.isArray(web.rows)?webTopTable(webTopProducts(web.rows,from,to)):contentError('Web siparişleri doğrulanamadı.');
+   const channel=webChannel(state.data?.company);
+   if(channel&&filter.value===channel.id){
+    if(!canReadWebOrders(state))return;
+    const web=await api(channel.ordersPath+'?company='+token.company+'&view=history');
+    if(!valid()||sequence!==request||!canReadWebOrders(state))return;
+    result.innerHTML=web.configured&&web.sourceState!=='unavailable'&&Array.isArray(web.rows)?webTopTable(webTopProducts(web.rows,from,to),channel.label):contentError('Web siparişleri doğrulanamadı.');
     loaded=true;
     return;
    }

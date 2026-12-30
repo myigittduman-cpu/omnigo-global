@@ -1,4 +1,4 @@
-import {isVizyonaStore,vizyonaWeb} from './marketplace-branding.js';
+import {webChannel} from './marketplace-branding.js';
 import {loadingState} from './content-state.js';
 import {documentOutputActions} from './document-output-actions.js';
 import {html,t,text} from './i18n.js';
@@ -57,10 +57,18 @@ function periodNavigation(model,selectingMonths){
 }
 
 export function upcomingPayments(overview,channel='all',marketplaces=[],company=null,selectedStart='',{editing=false,excluded=new Set(),selectedMonths=[],canManage=true,canExport=canManage,model:visibleModel}={}){
+ const web=webChannel(company);
+ if(web&&channel===web.label){
+  canManage=false;
+  canExport=false;
+  editing=false;
+  excluded=new Set();
+  selectedMonths=[];
+ }
  const selectingMonths=selectedMonths.length>0;
  const model=visibleModel??upcomingPaymentModel(overview,channel,marketplaces,selectedStart,new Set(),selectedMonths);
  const tableRows=upcomingPaymentTableRows(model,channel);
- const emptyWeb=isVizyonaStore(company)&&(channel==='all'||channel===vizyonaWeb)&&!tableRows.some(row=>row.name===vizyonaWeb);
+ const emptyWeb=web&&(channel==='all'||channel===web.label)&&!tableRows.some(row=>row.name===web.label);
  const pendingChanges=canManage?(overview?.pendingChanges??[]).filter(change=>
   tableRows.some(market=>market.name===change.channel&&market.payments.has(change.date))):[];
  const exportOnly=Boolean(overview?.periods);
@@ -96,7 +104,7 @@ export function upcomingPayments(overview,channel='all',marketplaces=[],company=
     </tr></thead>
     ${tableRows.map(market=>paymentGroup(market,editing,!excluded.has(market.name),canManage,manualRecords,manualForecastChannels.has(market.name))).join('')}
     ${emptyWeb?html`<tbody class="upcoming-payments-group"><tr class="upcoming-payment-entry">
-     <th scope="row" class="upcoming-payments-market"><div class="upcoming-market-identity">${platform(vizyonaWeb)}</div></th>
+     <th scope="row" class="upcoming-payments-market"><div class="upcoming-market-identity">${platform(web.label)}</div></th>
      <td class="upcoming-payment-market-arrow" aria-hidden="true">${paymentArrow}</td>
      <td class="upcoming-payments-date">—</td>
      <td class="upcoming-payment-arrow" aria-hidden="true">${paymentArrow}</td>

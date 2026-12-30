@@ -17,7 +17,7 @@ import {pageSnapshot} from './workspace-page-cache.js';
 import {managementOrdersShell,managementOrderProviderOptions,managementOrderRows,managementOrdersPager} from './management-orders-view.js';
 import {t,text} from './i18n.js';
 import {toast,date} from './ui.js';
-import {bindVizyonaOrderSource} from './website-order-links.js';
+import {bindWebOrderSource} from './website-order-links.js';
 
 export function bindManagementOrders(root,state){
  const shopify=state.view==='shopify';
@@ -29,7 +29,7 @@ export function bindManagementOrders(root,state){
  snapshot.restore(model);
  const restored=model.provider;
  scopeOrderMarketplaces(state,model);
- bindVizyonaOrderSource(root,state,model,current,restored,()=>{
+ bindWebOrderSource(root,state,model,current,restored,()=>{
   for(const key of ['provider','status','query','province'])form.elements.namedItem(key).value=model[key];
   const clear=form.querySelector('[data-web-clear-range]');
   clear.hidden=!model.from||!model.to;
@@ -50,7 +50,7 @@ export function bindManagementOrders(root,state){
  function paint(data){
   if(data?.orderStatuses)paintContent(form.elements.namedItem('status'),orderStatusOptions({...model,data}));
   const requestFilter=providerSelect.value;
-  if(!shopify&&paintContent(providerSelect,managementOrderProviderOptions(data,undefined,model.marketplaces,model.vizyonaWeb))){
+  if(!shopify&&paintContent(providerSelect,managementOrderProviderOptions(data,undefined,model.marketplaces,model.webChannel))){
    providerSelect.value=requestFilter||model.provider;
    if(!providerSelect.value)providerSelect.value='all';
   }
@@ -65,7 +65,7 @@ export function bindManagementOrders(root,state){
   if(!background)frame.setAttribute('aria-busy','true');
   const query=new URLSearchParams({company:token.company,view:'management',query:model.query,provider:model.provider,...(model.status&&model.status!=='all'?{status:model.status}:{}),province:model.province,page,pageSize});
   try{
-   if(model.provider==='vizyona-web'&&model.from&&model.to){query.set('from',model.from);query.set('to',model.to);}
+   if(model.provider===model.webChannel?.id&&model.from&&model.to){query.set('from',model.from);query.set('to',model.to);}
    const url='/admin/orders?'+query;
    const preview=!shopify&&!model.data&&takeNavigationRead(state,'orders',url);
    const data=await (preview||api(url,'GET',undefined,{signal:request.signal}));

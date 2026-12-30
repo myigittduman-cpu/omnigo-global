@@ -8,6 +8,7 @@ const brands={
  'Pazarama':{file:'pazarama-wordmark-20261031.jpg',shape:'wide'},
  'Koçtaş':{file:'koctas-classic-20261031.svg',shape:'wide'},
  'Vizyona Web':{file:'vizyona-web.webp',shape:'wide'},
+ 'Fiesta Web':{file:'fiesta-web.png',shape:'wide',framing:'fiesta-web'},
  'Shopify':{file:'shopify-primary.svg',shape:'wide'},
  'Teknosa':{file:'teknosa-080.jpg',shape:'wide'},
  'Trendyol':{file:'trendyol-provided-09144.webp',shape:'square',framing:'trendyol-app'},
@@ -17,6 +18,14 @@ const brands={
 };
 export const vizyonaWeb='Vizyona Web';
 export const isVizyonaStore=company=>Number(company?.id)===1&&/^v[iİı]zyona$/iu.test(company.name?.trim()??'');
+const xmlWeb=Object.freeze({id:'vizyona-web',label:vizyonaWeb,ordersPath:'/vizyona-web/orders'});
+const fiestaWeb=Object.freeze({id:'website',label:'Fiesta Web',ordersPath:'/fiesta-web/orders'});
+export function webChannel(company){
+ if(isVizyonaStore(company))return xmlWeb;
+ if(Number(company?.id)===4&&/^f[iİı]esta\s+ankastre$/iu.test(company.name?.trim()??''))return fiestaWeb;
+ return null;
+}
+export const isWebLabel=name=>name===xmlWeb.label||name===fiestaWeb.label;
 export const marketplaceBrand=name=>Object.hasOwn(brands,name)?brands[name]:null;
 export function marketplaceLogo(name,label=name){
  const brand=marketplaceBrand(name);

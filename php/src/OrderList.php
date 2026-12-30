@@ -128,9 +128,12 @@ final class OrderList
         }
         if($daily)unset($providers['website']);
         $webProjects=$shopify||$daily?[]:WebsiteCommonOrders::projects($this->db,$company);
+        $fiestaWeb=in_array(FiestaWebOrders::PROJECT,$webProjects,true);
         $includeWebsite=$webProjects&&in_array($provider,['all','website'],true);
         if($includeWebsite){
-            $source=WebsiteCommonOrders::source($this->db,$source,$webProjects);
+            // A second stock-linked site remains generic in "all" and cannot enter the Fiesta filter.
+            $projects=$fiestaWeb&&$provider==='website'?[FiestaWebOrders::PROJECT]:$webProjects;
+            $source=WebsiteCommonOrders::source($this->db,$source,$projects);
         }
         $json=fn($field)=>$this->db->mysql()?"JSON_UNQUOTE(JSON_EXTRACT(payload,'$.$field'))":"JSON_EXTRACT(payload,'$.$field')";
         $date=$json('createdAt');
@@ -178,7 +181,8 @@ final class OrderList
         $ordering=$timestamp.' DESC,';
         if($includeWebsite)$ordering.="CASE WHEN kind<>'order_website' THEN CAST(id AS ".($this->db->mysql()?'SIGNED':'INTEGER').") END DESC,";
         $ordering.='id DESC';
-        return $this->db->transaction(function()use($user,$company,$page,$size,$where,$args,$ordering,$source,$query,$management,$province,$webProjects,$to,$providers,$history,$timestamp,$status,$statuses,$webEnabled,$web,$statusOnly){
+        $webAmounts=!$fiestaWeb||!$includeWebsite||$user['role']==='admin'||CustomerTurnoverDisplay::canView($permissions->access($user,$to));
+        return $this->db->transaction(function()use($user,$company,$page,$size,$where,$args,$ordering,$source,$query,$management,$province,$webProjects,$to,$providers,$history,$timestamp,$status,$statuses,$webEnabled,$web,$statusOnly,$fiestaWeb,$webAmounts){
             $historyRange=[];
             if($history&&($query!==''||$status!=='all'||$province!=='all')){
                 $oldest=$this->db->one('SELECT MIN('.$timestamp.') AS first_time FROM '.$source.' WHERE '.$where,$args)['first_time']??null;
@@ -210,7 +214,8 @@ final class OrderList
                 }
             }
             if($statusOnly)$items=array_map(self::cancellationRow(...),$items);
-            $sync=[];$directProviders=$webProjects?['website'=>WebsiteCommonOrders::LABEL]:[];
+            if($fiestaWeb)$items=array_map(static fn(array $item):array=>FiestaWebOrders::present($company,$item,$webAmounts),$items);
+            $sync=[];$directProviders=$webProjects?['website'=>$fiestaWeb?FiestaWebOrders::LABEL:WebsiteCommonOrders::LABEL]:[];
             if($webEnabled)$directProviders[self::WEB]='Vizyona Web';
             foreach($providers as $key=>$name){
                 if($key==='shopify'){

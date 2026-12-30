@@ -6,7 +6,7 @@ import {paymentRecords} from './payment-records.js';
 import {paymentCalendarEvents} from './payment-calendar-events.js';
 import {paymentSummaryCards} from './payment-summary-cards.js';
 import {awaitingPayments} from './received-payments-data.js';
-import {isVizyonaStore,vizyonaWeb} from './marketplace-branding.js';
+import {webChannel} from './marketplace-branding.js';
 import {paymentMarketplaceFilter} from './payment-marketplace-filter.js';
 import {upcomingPayments} from './upcoming-payments.js';
 import {currentPaymentForecast} from './upcoming-payment-model.js';
@@ -60,15 +60,16 @@ function marketplaceFinancials(rows){
 // Web orders have no settlement feed. Render an empty, read-only projection for
 // the selected period without modifying the provider list used by payment forms.
 export function paymentCalendarView(report,company,channel){
- if(!isVizyonaStore(company)||report.channel==='Shopify'||channel!==vizyonaWeb)return report;
+ const web=webChannel(company);
+ if(!web||report.channel==='Shopify'||channel!==web.label)return report;
  const {from,to,periodView,marketplaces,upcoming}=report;
  return {from,to,periodView,marketplaces,channel,items:[],summary:{estimatedCents:0,confirmedCents:0,sentCents:0,receivedCents:0},
   upcoming:upcoming?{today:upcoming.today,items:[],periodItems:[],periods:upcoming.periods?.map(({start,end})=>({start,end}))}:null};
 }
 
 export function paymentFilterChannels(report,company){
- const channels=report.marketplaces??[];
- return isVizyonaStore(company)&&report.channel!=='Shopify'?[...new Set([...channels,vizyonaWeb])]:channels;
+ const channels=report.marketplaces??[],web=webChannel(company);
+ return web&&report.channel!=='Shopify'?[...new Set([...channels,web.label])]:channels;
 }
 
 export function calendarShell(admin=false,marketplaces=[],company=null,showForecast=admin){
@@ -81,19 +82,22 @@ export function calendarShell(admin=false,marketplaces=[],company=null,showForec
   </section></section>`;
 }
 export function paymentCalendar(report,selected='',admin=false,company=null,upcomingPeriod='',exportSelection){
- const webOnly=isVizyonaStore(company)&&report.channel===vizyonaWeb;
- if(webOnly)admin=false;
+ const web=webChannel(company),webOnly=web&&report.channel===web.label;
+ if(webOnly){
+  admin=false;
+  report=paymentCalendarView(report,company,report.channel);
+ }
  const events=paymentCalendarEvents(report);
  const forecast=currentPaymentForecast(report,upcomingPeriod,exportSelection?.selectedMonths);
  return i18nHtml`${forecast?upcomingPayments(report.upcoming,report.channel,report.marketplaces,company,upcomingPeriod,{...exportSelection,canManage:admin,canExport:!webOnly&&(exportSelection?.canExport??admin),model:forecast}):''}
- ${paymentSummaryCards(report.summary,forecast)}
+ ${webOnly?'':paymentSummaryCards(report.summary,forecast)}
  ${confirmationNotice(report)}
  ${marketplacePaidOrders(report.marketplacePaidOrders)}
  ${orderEstimates(report)}
  ${marketplaceFinancials(report.marketplaceFinancials)}
  <section class="report-panel payment-calendar-panel">
   <div class="report-section-title"><h2>Hakediş takvimi</h2><div class="payment-calendar-actions">${paymentMarketplaceFilter({...report,marketplaces:paymentFilterChannels(report,company)})}${admin?i18nHtml('<button class="btn" type="button" data-calendar-payment-selection>Takvim kayıtlarını yönet</button>'):''}</div></div>
-  <p class="report-note">${webOnly?i18nHtml('Vizyona Web için hakediş bilgisi sağlanmıyor. Tutarlar yalnızca kayıtlı ödemeleri gösterir.'):i18nHtml('Ödeme kaydını görmek için takvimde bir gün seçin.')}</p>
+  <p class="report-note">${webOnly?i18nHtml`${esc(web.label)} için hakediş bilgisi sağlanmıyor. Tutarlar yalnızca kayıtlı ödemeleri gösterir.`:i18nHtml('Ödeme kaydını görmek için takvimde bir gün seçin.')}</p>
   ${admin?payoutSourceWarning(report.upcoming?.sourceWarnings):''}
   ${webOnly?'<div inert>':''}${paymentRangeGrid(report,selected,events,{canManage:admin})}${webOnly?'</div>':''}
  </section>

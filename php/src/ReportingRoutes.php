@@ -41,6 +41,15 @@ final class ReportingRoutes
             if(!is_string($month))Http::fail(400,'Geçerli bir ay seçin.');
             Http::json((new MonthlyClosingReport($this->db))->report($user,$company,$month));
         }
+        if($path==='/api/fiesta-web/orders'){
+            if($method!=='GET')Http::fail(405,'Web siparişleri yalnızca görüntülenebilir.');
+            $company=$this->security->company($user,$_GET['company']??null);
+            $view=$_GET['view']??'history';
+            if(!is_string($view))Http::fail(400,'Sipariş görünümünü kontrol edin.');
+            $orders=new FiestaWebOrders($this->db,new DeliveryCipher(dirname(__DIR__).'/storage/backup.key'));
+            header('Cache-Control: private, no-store');
+            Http::json($orders->report($user,$company,$view));
+        }
         if($method!=='GET')return;
         if($path==='/api/work/pending-counts')Http::fail(410,'Bu sayfa kullanımdan kaldırıldı.');
         if($path==='/api/vizyona-web/orders'){

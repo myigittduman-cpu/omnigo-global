@@ -1,4 +1,4 @@
-import {orderStatusFilter,deadlineView,orderChannels,orderProviderEntries} from './order-operations.js';
+import {orderStatusFilter,deadlineView,orderChannels,orderProviderEntries,directOrderEntries} from './order-operations.js';
 import {tableSizeControl} from './table-size.js';
 import {html,t,text,currentLocale} from './i18n.js';
 import {esc,money,platform,date} from './ui.js';
@@ -10,7 +10,7 @@ import {paginationButtons} from './pagination-controls.js';
 import {turkeyCities} from './turkey-cities.js';
 import {tableCopyButton,tableCopyLine} from './table-copy-button.js';
 import {amazonCancellationAmountView} from './table-amounts.js';
-import {vizyonaOrderOption} from './website-order-links.js';
+import {webOrderOption,isReadOnlyWebOrder} from './website-order-links.js';
 
 const columns=['Sipariş no / Tarih ve saat','Müşteri','E-posta / Telefon','SKU/Adet','Teslimat adresi','Fatura türü','Fatura tutarı'];
 const value=text=>esc(String(text||'—'));
@@ -29,10 +29,10 @@ function copyField(key,label,raw,content=value(raw)){
 export function managementOrdersShell(model){
  return html`<form class="orders-filters" data-order-filters role="search">
   <label class="orders-search">Sipariş ara<input type="search" maxlength="120" name="query" value="${esc(model.query)}" placeholder="Sipariş no, müşteri, telefon veya SKU"></label>
-  <label>Pazaryeri<select name="provider">${managementOrderProviderOptions(model.data,model.provider,model.marketplaces,model.vizyonaWeb)}</select></label>
+  <label>Pazaryeri<select name="provider">${managementOrderProviderOptions(model.data,model.provider,model.marketplaces,model.webChannel)}</select></label>
   <label>Teslimat ili<select name="province"><option value="all">Tüm iller</option>${[...turkeyCities].sort((a,b)=>a.localeCompare(b,'tr')).map(city=>html`<option ${city===model.province?'selected':''}>${esc(city)}</option>`).join('')}</select></label>
   ${orderStatusFilter(model)}<button type="submit" class="btn">Filtrele</button>
-  ${model.vizyonaWeb?html`<button type="button" class="btn" data-web-clear-range ${model.provider==='vizyona-web'&&model.from&&model.to?'':'hidden'}>${date(model.from)} – ${date(model.to)} · Tüm geçmiş</button>`:''}
+  ${model.webChannel?html`<button type="button" class="btn" data-web-clear-range ${model.provider===model.webChannel.id&&model.from&&model.to?'':'hidden'}>${date(model.from)} – ${date(model.to)} · Tüm geçmiş</button>`:''}
  </form>
  <div class="table-status-bar">${shipmentStatusLegend(true)}
   <p class="orders-feedback" role="status" data-management-orders-status></p>
@@ -41,10 +41,11 @@ export function managementOrdersShell(model){
   <table class="management-orders-table corporate-table" data-copyable-table><thead><tr>${columns.map(header=>html`<th scope="col">${esc(t(header==='SKU/Adet'&&model.productMode!=='skuQuantity'?'Ürün':header))}</th>`).join('')}</tr></thead><tbody></tbody></table>
  </div><nav class="orders-footer" data-orders-pagination aria-label="Sipariş sayfaları"></nav>`;
 }
-export function managementOrderProviderOptions(data,selected,marketplaces,vizyonaWeb=false){
+export function managementOrderProviderOptions(data,selected,marketplaces,web=null){
  if(selected==='shopify')return html`<option value="shopify">Shopify</option>`;
- return html`<option value="all">Tüm pazaryerleri</option>${orderProviderEntries(Object.entries({...orderChannels,...data?.directProviders}),marketplaces).filter(([id])=>id.toLowerCase()!=='shopify'&&id!=='vizyona-web').map(([id,label])=>
-  html`<option value="${esc(id)}" ${id===selected?'selected':''}>${esc(label)}</option>`).join('')}${vizyonaOrderOption(vizyonaWeb,selected)}`;
+ const entries=[...Object.entries(orderChannels),...directOrderEntries(data,web)];
+ return html`<option value="all">Tüm pazaryerleri</option>${orderProviderEntries(entries,marketplaces).map(([id,label])=>
+  html`<option value="${esc(id)}" ${id===selected?'selected':''}>${esc(label)}</option>`).join('')}${webOrderOption(web,selected)}`;
 }
 function skuCell(order,productMode){
  if(productMode==='fullName')return html`<div class="shipment-product-full-names">${shipmentNamedProducts(order.products||[]).map(product=>html`<div class="shipment-named-product">${copyField('productName','Ürün adı',product.name||t('Ürün bilgisi aktarılmamış'))}<span class="shipment-named-quantity">${product.quantity===null?t('Adet aktarılmamış'):esc(text`${product.quantity.toLocaleString(currentLocale())} adet`)}</span></div>`).join('')||t('Ürün bilgisi aktarılmamış')}</div>`;
@@ -55,7 +56,7 @@ function skuCell(order,productMode){
 }
 export function managementOrderRows(items,productMode='skuQuantity'){
  return items.map(order=>{
-  const web=order.provider==='Vizyona Web';
+  const web=isReadOnlyWebOrder(order);
   const destinations=order.destinations?.length?order.destinations:[{}];
   const number=(order.orderNumbers||[]).join(', ')||order.externalId;
   const tone=shipmentStatuses.find(status=>status.value===order.displayRowStatus);

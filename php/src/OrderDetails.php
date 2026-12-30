@@ -83,7 +83,12 @@ final class OrderDetails
                 Http::fail(403,'Bu sipariş durumunu görüntüleme yetkiniz yok.');
             }
             unset($order['destinations']);
-            return CustomerSensitiveVisibility::financial($this->db,$user,$company,$order,page:'orders',through:SalesCalendar::day($order['createdAt']));
+            $through=SalesCalendar::day($order['createdAt']);
+            if(str_starts_with($id,'web-'.FiestaWebOrders::PROJECT.'-')){
+                $amounts=$user['role']==='admin'||CustomerTurnoverDisplay::canView((new CustomerPermissions($this->db,$company))->access($user,$through));
+                $order=FiestaWebOrders::present($company,$order,$amounts);
+            }
+            return CustomerSensitiveVisibility::financial($this->db,$user,$company,$order,page:'orders',through:$through);
         }
         $row=$id<0&&RecentOrderSchema::available($this->db)?$this->db->one('SELECT * FROM recent_orders WHERE id=? AND company_id=?',[-$id,$company]):$this->db->one('SELECT * FROM records WHERE id=? AND company_id=?',[$id,$company]);
         if($row&&$id<0)$row['kind']='order_'.$row['provider'];

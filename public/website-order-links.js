@@ -1,16 +1,19 @@
-import {vizyonaWeb} from './marketplace-branding.js';
+import {isWebLabel,vizyonaWeb,webChannel} from './marketplace-branding.js';
 import {api} from './api.js';
 import {escapeWebsite as esc} from './website-format.js';
 import {html,t,currentLocale} from './i18n.js';
 import {sameWorkspace,workspaceToken} from './workspace-context.js';
-import {canReadVizyonaWeb} from './vizyona-web-orders.js';
+import {canReadWebOrders} from './vizyona-web-orders.js';
 import {platform,money,openDialog,now} from './ui.js';
 
 function consumeWebFilter(state,model){
- const filter=state.vizyonaWebFilter;
- if(!filter||Number(filter.company)!==Number(state.company))return false;
- delete state.vizyonaWebFilter;
- Object.assign(model,{provider:'vizyona-web',status:'all',query:'',page:0,data:null});
+ const provider=model.webChannel.id;
+ const legacy=!state.webOrderFilter&&provider==='vizyona-web';
+ const filter=legacy?state.vizyonaWebFilter:state.webOrderFilter;
+ if(!filter||Number(filter.company)!==Number(state.company)||(!legacy&&filter.provider!==provider))return false;
+ if(legacy)delete state.vizyonaWebFilter;
+ else delete state.webOrderFilter;
+ Object.assign(model,{provider,status:'all',query:'',page:0,data:null});
  if(state.user.role==='admin'){
   model.province='all';
   model.from=filter.from||'';
@@ -23,23 +26,37 @@ function consumeWebFilter(state,model){
  return true;
 }
 
-export function bindVizyonaOrderSource(root,state,model,current,restored=model.provider,refreshWeb=()=>{}){
- model.vizyonaWeb=state.view==='orders'&&canReadVizyonaWeb(state);
- if(!model.vizyonaWeb)return;
- if(restored==='vizyona-web')model.provider=restored;
+export function bindWebOrderSource(root,state,model,current,restored=model.provider,refreshWeb=()=>{}){
+ const web=state.view==='orders'&&canReadWebOrders(state)?webChannel(state.data.company):null;
+ model.webChannel=web;
+ const staleWeb=model.data?.items?.some(item=>isWebLabel(item.provider)&&item.provider!==web?.label);
+ if(staleWeb||(restored==='website'&&isWebLabel(model.data?.directProviders?.website)&&web?.id!=='website')){
+  Object.assign(model,{provider:'all',page:0,data:null});
+ }
+ if(!web)return;
+ if(restored===web.id)model.provider=restored;
  consumeWebFilter(state,model);
- root.applyVizyonaWebFilter=()=>{
-  if(!current()||!canReadVizyonaWeb(state)||!consumeWebFilter(state,model))return false;
+ const active=()=>current()&&canReadWebOrders(state)&&webChannel(state.data.company).id===web.id;
+ root.applyWebOrderFilter=()=>{
+  if(!active()||!consumeWebFilter(state,model))return false;
   refreshWeb();
   return true;
  };
+ if(web.id==='vizyona-web')root.applyVizyonaWebFilter=root.applyWebOrderFilter;
  root.addEventListener('click',event=>{
-  if(!current()||!canReadVizyonaWeb(state)||event.target.closest('a,input,select,.shipment-sku-cell,[data-shipment-copy]')||window.getSelection()?.toString())return;
+  if(!active()||event.target.closest('a,input,select,.shipment-sku-cell,[data-shipment-copy]')||window.getSelection()?.toString())return;
   const row=event.target.closest('[data-web-order]');
   if(!row)return;
-  const order=model.data?.items?.find(item=>item.provider===vizyonaWeb&&item.id===row.dataset.webOrder);
+  const order=model.data?.items?.find(item=>item.provider===web.label&&item.readOnly===true&&
+   item.cancellationStatusOnly!=='cancelled'&&String(item.id)===row.dataset.webOrder);
   if(order)openDialog(t('Sipariş ayrıntıları'),webOrderDetail(order),{className:'notification-detail-dialog order-detail-dialog'});
  });
+}
+
+export {bindWebOrderSource as bindVizyonaOrderSource};
+
+export function isReadOnlyWebOrder(order){
+ return isWebLabel(order.provider);
 }
 
 function webOrderContacts(order){
@@ -54,7 +71,7 @@ function webOrderContacts(order){
 export function webOrderDetail(order){
  const date=new Date(order.createdAt);
  const dateLabel=Number.isFinite(date.getTime())?date.toLocaleString(currentLocale(),{timeZone:'Europe/Istanbul'}):'—';
- return html`<section class="order-detail-package">${platform(vizyonaWeb)}
+ return html`<section class="order-detail-package">${platform(order.provider||vizyonaWeb)}
   <h3>${esc(order.orderNumbers?.join(', ')||order.externalId||'—')}</h3>
   <p>${esc(dateLabel)} · ${esc(order.statusLabel||'—')}</p>
   ${Number.isSafeInteger(order.grossCents)?html`<p>Sipariş tutarı · ${money(order.grossCents)}</p>`:''}
@@ -67,6 +84,12 @@ export function webOrderDetail(order){
 
 export function vizyonaOrderOption(enabled,selected){
  return enabled?html`<option value="vizyona-web"${selected==='vizyona-web'?' selected':''}>Vizyona Web</option>`:'';
+}
+
+export function webOrderOption(web,selected){
+ if(!web||selected==='shopify')return '';
+ if(web===true)return vizyonaOrderOption(true,selected);
+ return html`<option value="${esc(web.id)}"${selected===web.id?' selected':''}>${esc(web.label)}</option>`;
 }
 
 export async function bindWebsiteOrderLinks(root,state){

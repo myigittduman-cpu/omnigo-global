@@ -1,8 +1,15 @@
 import {storeMarketplaces} from './marketplace-visibility.js';
+import {isWebLabel} from './marketplace-branding.js';
 import {html,t,text,currentLocale} from './i18n.js';
 import {esc} from './ui.js';
 
 export const orderChannels={hepsiburada:'Hepsiburada',n11:'n11',idefix:'idefix',pttavm:'PTT AVM',pazarama:'Pazarama',koctas:'Koçtaş',trendyol:'Trendyol'};
+
+// Store-specific web filters are supplied by the authorized workspace, not by cached API labels.
+export function directOrderEntries(data,web){
+ return Object.entries(data?.directProviders??{}).filter(([key,label])=>
+  !Object.hasOwn(orderChannels,key)&&key.toLowerCase()!=='shopify'&&key!=='vizyona-web'&&key!==web?.id&&!isWebLabel(label));
+}
 
 // Recheck restored filters before the first request. The website source is scoped by the orders API.
 export function scopeOrderMarketplaces(state,model,providers=orderChannels){

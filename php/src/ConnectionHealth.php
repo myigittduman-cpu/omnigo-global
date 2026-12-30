@@ -158,6 +158,21 @@ final class ConnectionHealth
             $health=(new VizyonaWebSync($this->db,dirname(__DIR__).'/storage'))->health();
             $report['vizyonaWeb']=array_intersect_key($health,array_flip(['configured','sourceState','attemptedAt']));
         }
+        if($selectedCompany!==null&&FiestaWebOrders::matches($selectedCompany,FiestaWebOrders::PROJECT)){
+            try{
+                $linked=WebsiteSchema::ordersReady($this->db)&&$this->db->one(
+                    'SELECT project_key FROM website_projects WHERE company_id=? AND project_key=?',
+                    [$selectedCompany,FiestaWebOrders::PROJECT]
+                );
+                if($linked){
+                    $this->db->one('SELECT 1 FROM website_orders WHERE project_key=? LIMIT 1',[FiestaWebOrders::PROJECT]);
+                    $report['fiestaWeb']=['sourceState'=>'ready','attemptedAt'=>time()];
+                }
+            }catch(\Throwable $failure){
+                error_log('Website order health unavailable: '.get_class($failure));
+                $report['fiestaWeb']=['sourceState'=>'unavailable','attemptedAt'=>time()];
+            }
+        }
         return $report;
     }
 

@@ -15,6 +15,7 @@ import {insightSection} from './report-stock-insights.js';
 import {calendarToday,shiftCalendarDay} from './calendar-date.js';
 import {customerCan} from './customer-access.js';
 import {webOrdersEntry} from './vizyona-web-orders.js';
+import {webChannel} from './marketplace-branding.js';
 export function analysisShell(state){
  const key=state.company+':'+state.month,today=now(),publicDemo=state.data.publicDemo===true;
  if(state.reportFilters?.key!==key){
@@ -27,10 +28,11 @@ export function analysisShell(state){
  Object.assign(f,analysisPeriodRange(f.period,today,state.data?.marketplaceSales?.historyStart));
  const shopify=state.view==='shopify';
  const web=state.view==='analytics'?webOrdersEntry(state):'';
+ const channel=web?webChannel(state.data.company):null;
  if(shopify)f.channel='Shopify';
  const showMap=f.viewMode==='map'||(!f.viewMode&&!publicDemo&&!shopify);
  if(!marketplaceVisible(f.channel)||(!shopify&&!state.data.channels.some(c=>c.name===f.channel)))f.channel='all';
- return i18nHtml`<section class="reporting" data-reporting="analytics"><form class="report-filter"><label>Başlangıç tarihi<input type="date" max="${today}" name="from" value="${f.from}" required></label><label>Bitiş tarihi<input type="date" max="${today}" name="to" value="${f.to}" required></label><label>Pazaryeri<select name="channel">${shopify?'':i18nHtml('<option value="all">Tüm pazaryerleri</option>')}${state.data.channels.map(c=>i18nHtml`<option ${f.channel===c.name?'selected':''} value="${esc(c.name)}">${esc(c.name)}</option>`).join('')}${web?'<option value="vizyona-web">Vizyona Web</option>':''}</select></label><button class="btn primary" type="submit">Filtrele</button></form>
+ return i18nHtml`<section class="reporting" data-reporting="analytics"><form class="report-filter"><label>Başlangıç tarihi<input type="date" max="${today}" name="from" value="${f.from}" required></label><label>Bitiş tarihi<input type="date" max="${today}" name="to" value="${f.to}" required></label><label>Pazaryeri<select name="channel">${shopify?'':i18nHtml('<option value="all">Tüm pazaryerleri</option>')}${state.data.channels.map(c=>i18nHtml`<option ${f.channel===c.name?'selected':''} value="${esc(c.name)}">${esc(c.name)}</option>`).join('')}${channel?i18nHtml`<option value="${esc(channel.id)}">${esc(channel.label)}</option>`:''}</select></label><button class="btn primary" type="submit">Filtrele</button></form>
  <div class="analysis-view-controls">
  <nav class="analysis-period" aria-label="Rapor dönemleri">${analysisPeriodButtons(f.period,today)}</nav>
  <div class="analysis-view-picker" role="group" aria-label="Satış raporu görünümü">

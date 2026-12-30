@@ -30,7 +30,7 @@ test('Vizyona website orders stay separate from report channels and sales totals
 
 test('Other stores, mismatched accounts, demos and missing order grants have no website action',()=>{
  for(const change of [
-  state=>{state.company=4;state.data.company={id:4,name:'Fiesta Ankastre'};state.user.companyId=4;},
+  state=>{state.company=2;state.data.company={id:2,name:'Terzioğlu Shop'};state.user.companyId=2;},
   state=>{state.user.companyId=2;},
   state=>{state.company=2;},
   state=>{state.demo=true;},

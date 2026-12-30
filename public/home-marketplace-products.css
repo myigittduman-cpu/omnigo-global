@@ -65,6 +65,6 @@
 .home-marketplace-products [data-web-filters] label{display:grid;gap:4px;flex:1 1 155px;min-width:0}
 .home-marketplace-products [data-web-filters] input[type=date]{width:100%;box-sizing:border-box}
 .home-marketplace-products [data-web-filters]{align-items:flex-end}
-.btn[data-vizyona-web-orders],.btn[data-vizyona-orders]{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;max-inline-size:100%;white-space:normal;min-height:44px;height:auto}
-.btn:is([data-vizyona-web-orders],[data-vizyona-orders]) .marketplace-mark{width:84px;height:36px;flex:none}
-.btn[data-vizyona-web-orders] [data-web-period]{min-width:0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.btn:is([data-vizyona-web-orders],[data-fiesta-web-orders],[data-vizyona-orders]){display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;max-inline-size:100%;white-space:normal;min-height:44px;height:auto}
+.btn:is([data-vizyona-web-orders],[data-fiesta-web-orders],[data-vizyona-orders]) .marketplace-mark{width:84px;height:36px;flex:none}
+.btn:is([data-vizyona-web-orders],[data-fiesta-web-orders]) [data-web-period]{min-width:0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}

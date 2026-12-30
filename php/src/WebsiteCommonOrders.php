@@ -2,17 +2,23 @@
 declare(strict_types=1);
 namespace Omnigo;
 
-/** Reads orders from sites that share the application's Stok Kartı inventory. */
+/** Read access to Fiesta's checkout is independent of stock reservation settings. */
 final class WebsiteCommonOrders
 {
     public const LABEL='Web sitesi';
+
+    private static function readable(int $company,string $project):bool
+    {
+        if($project===FiestaWebOrders::PROJECT)return FiestaWebOrders::matches($company,$project);
+        return WebsiteOrderStock::enabled($project);
+    }
 
     public static function projects(Database $db,int $company):array
     {
         if(!WebsiteSchema::ordersReady($db))return [];
         $projects=$db->all('SELECT project_key FROM website_projects WHERE company_id=?',[$company]);
         return array_values(array_filter(array_column($projects,'project_key'),static fn($key)=>
-            preg_match('/^[a-f0-9]{32}$/D',$key)&&WebsiteOrderStock::enabled($key)));
+            preg_match('/^[a-f0-9]{32}$/D',$key)&&self::readable($company,$key)));
     }
 
     public static function source(Database $db,string $source,array $projects):string
@@ -35,7 +41,7 @@ final class WebsiteCommonOrders
     public function detail(int $company,string $id):array
     {
         [, $project,$key]=explode('-',$id);
-        if(!WebsiteOrderStock::enabled($project)||!WebsiteSchema::ordersReady($this->db))Http::fail(404,'Sipariş bulunamadı.');
+        if(!self::readable($company,$project)||!WebsiteSchema::ordersReady($this->db))Http::fail(404,'Sipariş bulunamadı.');
         $order=(new WebsiteOrders($this->db,$this->cipher))->detail($company,$project,$key);
         $buyer=$order['buyer'];
         $products=array_map(static fn($line)=>[...$line,'productCode'=>$line['sku'],
@@ -46,8 +52,10 @@ final class WebsiteCommonOrders
             'awaiting_transfer'=>'Havale bekleniyor','due_on_delivery'=>'Kapıda ödeme',
             'paid'=>'Ödendi','cancelled'=>'İptal edildi','returned'=>'İade edildi',
         };
+        $state=strtoupper($order['status']);
+        if(FiestaWebOrders::matches($company,$project)&&in_array($state,['AWAITING_TRANSFER','DUE_ON_DELIVERY'],true))$state='PENDING';
         return ['id'=>$id,'provider'=>self::LABEL,'externalId'=>$order['reference'],'createdAt'=>$order['created'],
-            'state'=>strtoupper($order['status']),'statusLabel'=>$status,'grossCents'=>$order['totalCents'],
+            'state'=>$state,'statusLabel'=>$status,'grossCents'=>$order['totalCents'],
             'cancelCents'=>$order['status']==='cancelled'?$order['totalCents']:0,
             'returnCents'=>$order['status']==='returned'?$order['totalCents']:0,
             'products'=>$products,'customerNames'=>[$buyer['name']],'phones'=>[$buyer['phone']],

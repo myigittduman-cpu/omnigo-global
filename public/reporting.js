@@ -21,7 +21,7 @@ import {analysisPeriodButtons,analysisPeriodRange,emptyMonthlyTotals,futureMonth
 import {productPageData,reportProducts} from './report-products.js';
 import {salesChart} from './report-chart.js';
 import {calendarShell,paymentCalendar,paymentCalendarView,paymentFilterChannels} from './payment-calendar.js';
-import {vizyonaWeb} from './marketplace-branding.js';
+import {webChannel} from './marketplace-branding.js';
 import {currentPaymentForecast,upcomingPaymentFilename,upcomingPaymentModel} from './upcoming-payment-model.js';
 import {openPreparedPdfShare,openUpcomingPaymentShare} from './upcoming-payment-share.js';
 import {openUpcomingPaymentEntry} from './upcoming-payment-entry.js';
@@ -110,7 +110,8 @@ export function bindReporting(app,state,{navigate}={}){
  let upcomingPeriod='';
  const exportSelection={editing:false,excluded:new Set(),selectedMonths:[]};
  const valid=()=>root.isConnected&&sameWorkspace(state,token)&&state.view===(shopify?'shopify':view);
- const canExportUpcoming=()=>customerCan(state,'payments');
+ const webPaymentsSelected=()=>paymentChannel===webChannel(state.data?.company)?.label;
+ const canExportUpcoming=()=>!webPaymentsSelected()&&customerCan(state,'payments');
  const exportUpcomingCurrent=()=>valid()&&canExportUpcoming();
  const reportWithVisibility=()=>({...report,sensitiveVisibility:view==='analytics'&&report.sensitiveVisibility
   ?report.sensitiveVisibility:customerSensitiveVisibility(state,report.sensitiveVisibility)});
@@ -215,7 +216,7 @@ export function bindReporting(app,state,{navigate}={}){
    if(view==='analytics')data=await readAnalysis();
    else if(view==='payments'){
     const {from,to}=workspaceRange(state);
-    data=await api('/payments/calendar?'+new URLSearchParams({company:token.company,from,to,channel:paymentChannel===vizyonaWeb?'all':paymentChannel,period:selectedPeriod}));
+    data=await api('/payments/calendar?'+new URLSearchParams({company:token.company,from,to,channel:webPaymentsSelected()?'all':paymentChannel,period:selectedPeriod}));
     data=paymentCalendarView(data,state.data?.company,paymentChannel);
    }
    else {
@@ -360,6 +361,7 @@ export function bindReporting(app,state,{navigate}={}){
   const healthSection=event.target.closest('[data-health-section-button]');
   if(healthSection&&valid()){selectHealthSection(root,healthSection.dataset.healthSectionButton);return;}
   if(changingPaymentChannel||changingPaymentPeriod)return;
+  if(view==='payments'&&webPaymentsSelected()&&!event.target.closest('[data-upcoming-page],[data-report-retry]'))return;
   if(event.target.closest('[data-awaiting-payments]')&&view==='payments'&&report&&!busy&&valid()){
    received.openNotice('awaiting');return;
   }
