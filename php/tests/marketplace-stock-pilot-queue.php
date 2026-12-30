@@ -242,6 +242,37 @@ $delay=$f->worker->pazaramaWait($now+30);
 pilotCheck($delay!==null&&$delay>0&&$delay<=6,'İşleyici boş kaldığında gönderim aralığının açılmasını süresi içinde bekler.');
 pilotCheck($f->worker->pazaramaWait($now+7)===null,'Pazaryeri isteğine yeterli süre kalmayınca işleyici beklemez.');
 
+// Check both write and receipt phases without spending a retry during local throttling.
+foreach(['koctas','pttavm','idefix','teknosa','mediamarkt','amazontr','ciceksepeti','pazarama'] as $provider){
+    $f=new MarketplaceStockPilotFixture();
+    Omnigo\ProviderRequestGate::install($f->db);
+    $id=$f->submit('n11')['requestId'];
+    $blockedId='pilot:'.$provider.':fixture';
+    $f->db->run('UPDATE marketplace_stock_requests SET request_id=?,next_run=0 WHERE request_id=?',[$blockedId,$id]);
+    $f->db->run('INSERT INTO provider_request_gates(company_id,provider,retry_until) VALUES(2,?,?)',[$provider,time()+120]);
+    pilotCheck(!$f->worker->tick(time()+30),'A busy channel must not claim a stock write: '.$provider);
+    $other=$f->submit('trendyol')['requestId'];
+    pilotCheck($f->worker->tick(time()+30)&&$f->status($other)==='accepted','Other channels continue: '.$provider);
+    $f->db->run('UPDATE marketplace_stock_requests SET next_run=? WHERE request_id=?',[time()+300,$other]);
+    $f->db->run('UPDATE provider_request_gates SET retry_until=0,lease_until=? WHERE company_id=2',[time()+45]);
+    if($provider!=='pazarama')$f->db->run("UPDATE marketplace_stock_requests SET state='accepted' WHERE request_id=?",[$blockedId]);
+    pilotCheck(!$f->worker->tick(time()+30),'An active provider lease must defer the job: '.$provider);
+    $row=$f->db->one('SELECT attempts,lease_until,lease_token FROM marketplace_stock_requests WHERE request_id=?',[$blockedId]);
+    pilotCheck((int)$row['attempts']===0&&(int)$row['lease_until']===0&&$row['lease_token']===null,'No retry or lease consumed: '.$provider);
+    $f->db->run('UPDATE provider_request_gates SET company_id=1 WHERE company_id=2');
+    pilotCheck($f->worker->tick(time()+30),'A different store must not be blocked: '.$provider);
+}
+
+$f=new MarketplaceStockPilotFixture();
+Omnigo\ProviderRequestGate::install($f->db);
+$receipt=$f->submit('n11')['requestId'];
+$f->tick();
+$f->gateways['n11']->receiptStatus='done';
+$f->db->run('UPDATE marketplace_stock_requests SET next_run=? WHERE request_id=?',[time()-1,$receipt]);
+$later=$f->submit('trendyol')['requestId'];
+$f->db->run("UPDATE marketplace_stock_requests SET request_id='pilot:koctas:fixture',next_run=0 WHERE request_id=?",[$later]);
+pilotCheck($f->worker->tick(time()+30)&&$f->status($receipt)==='succeeded','Due receipts precede a fresh write cooldown.');
+
 // An older queue can still submit and reconcile across an additive migration.
 $f=new MarketplaceStockPilotFixture();
 $f->db->run('DROP INDEX marketplace_stock_lease');

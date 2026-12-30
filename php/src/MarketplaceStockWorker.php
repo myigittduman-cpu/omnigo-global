@@ -49,15 +49,20 @@ final class MarketplaceStockWorker
                 $submitted='sent.updated';
             }
             $recent="($submitted>=$cutoff OR ($submitted IS NULL AND q.created>=?))";
-            $pazaramaReady='';
+            $channel=self::providerSql('q');
+            $providerReady='';
             if(IntegrationImportSchema::tableAvailable($this->db,'provider_request_gates','company_id')){
-                $pazaramaReady="AND NOT (q.state='queued' AND q.request_id LIKE 'pilot:pazarama:%' AND EXISTS (
-                    SELECT 1 FROM provider_request_gates g WHERE g.company_id=q.company_id AND g.provider='pazarama'
-                    AND (g.lease_until>$now OR g.retry_until>$now)))";
+                // A local cooldown is not a failed API attempt. Pazarama gates writes only.
+                $providerReady="AND NOT EXISTS (SELECT 1 FROM provider_request_gates g
+                    WHERE g.company_id=q.company_id AND g.provider=($channel)
+                    AND (g.provider IN ('koctas','pttavm','idefix','teknosa','mediamarkt','amazontr','ciceksepeti')
+                         OR (g.provider='pazarama' AND q.state='queued'))
+                    AND (g.lease_until>$now OR g.retry_until>$now))";
             }
             // The listing key hashes only the remote ID, which may be shared across marketplaces.
             $sameProvider=self::providerSql('newer').'='.self::providerSql('q');
-            $job=$this->db->one("SELECT q.*$extra FROM marketplace_stock_requests q $join WHERE q.next_run<=? AND q.lease_until<=? $pazaramaReady
+            // Reconcile due receipts before opening the next cooldown on a throttled channel.
+            $job=$this->db->one("SELECT q.*$extra FROM marketplace_stock_requests q $join WHERE q.next_run<=? AND q.lease_until<=? $providerReady
                 AND NOT EXISTS (SELECT 1 FROM marketplace_stock_requests busy
                     WHERE busy.company_id=q.company_id AND busy.lease_until>$now)
                 AND (q.state IN ('queued','sending','accepted') OR
@@ -65,7 +70,9 @@ final class MarketplaceStockWorker
                     AND NOT EXISTS (SELECT 1 FROM marketplace_stock_requests newer
                         WHERE newer.company_id=q.company_id AND newer.listing_key=q.listing_key
                         AND newer.request_id<>q.request_id AND newer.created>=q.created AND $sameProvider)))
-                ORDER BY CASE WHEN q.state='uncertain' THEN 1 ELSE 0 END,q.next_run,q.created,q.request_id LIMIT 1",
+                ORDER BY CASE WHEN q.state='uncertain' THEN 2
+                    WHEN q.state='queued' AND ($channel) IN ('koctas','teknosa','mediamarkt','amazontr','ciceksepeti') THEN 1
+                    ELSE 0 END,q.next_run,q.created,q.request_id LIMIT 1",
                 [$now,$now,gmdate('c',$cutoff)]);
             if(!$job)return null;
             $company=(int)$job['company_id'];$this->db->one('SELECT id FROM companies WHERE id=?'.$this->db->lock(),[$company]);
