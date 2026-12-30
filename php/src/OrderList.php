@@ -33,7 +33,7 @@ final class OrderList
     }
 
     /** Project authorized rows only. Never register this read-only channel for fulfillment or inventory. */
-    private function webItems(array $dates,array $visibility,bool $amounts,bool $management):array
+    private function webItems(array $dates,array $visibility,bool $amounts,bool $management,bool $statusOnly):array
     {
         $data=($this->website??new VizyonaWebSync($this->db,dirname(__DIR__).'/storage'))->history(1,true);
         $items=[];
@@ -42,7 +42,7 @@ final class OrderList
             if($time===false||($dates&&($time<$dates[0]||$time>$dates[1])))continue;
             $cancel=$row['status']==='cancelled';
             $returned=$row['status']==='returned';
-            if(($cancel&&!$visibility['cancellations'])||($returned&&!$visibility['returns']))continue;
+            if(($cancel&&!$visibility['cancellations']&&!$statusOnly)||($returned&&!$visibility['returns']))continue;
             $number=$row['orderNo']!==''?$row['orderNo']:$row['externalId'];
             $updated=$row['archived']?(($data['archivedAt']??0)?:$data['checkedAt']):$data['checkedAt'];
             $items[]=[
@@ -64,6 +64,28 @@ final class OrderList
         usort($items,static fn($a,$b)=>strtotime($b['createdAt'])<=>strtotime($a['createdAt'])?:strcmp($b['id'],$a['id']));
         return $items;
     }
+    /** Show the order identity without exposing cancellation quantities, amounts or reasons. */
+    private static function cancellationRow(array $item):array
+    {
+        if(!OrderSearch::matchesStatus($item,'cancelled'))return $item;
+        $summary=$item['cancellation']??[];
+        $gross=$item['grossCents']??0;
+        $full=OrderSearch::matchesStatus(['provider'=>$item['provider'],'state'=>$item['state']??''],'cancelled')
+            ||($gross>0&&($item['cancelCents']??0)>=$gross)
+            ||(($summary['quantity']??0)>0&&($summary['cancelledQuantity']??0)>=$summary['quantity']);
+        $item['cancellationStatusOnly']=$full?'cancelled':'partial';
+        unset($item['grossCents'],$item['amazonRemainingCents'],$item['shipBy']);
+        $allowed=array_flip(['title','sku','productCode']);
+        $products=$item['products']??[];
+        if(!$full){
+            // Apply the existing line filter before dropping the price fields it uses.
+            $products=CustomerSensitiveVisibility::redact(['products'=>$products],CustomerTableVisibility::NONE,true)['products'];
+            $allowed['quantity']=true;
+        }
+        $item['products']=array_map(static fn(array $product)=>array_intersect_key($product,$allowed),$products);
+        return $item;
+    }
+
     public function listing(array $user,int $company,array $input,bool $management=false): array
     {
         return $this->read($user,$company,$input,$management,false);
@@ -120,13 +142,15 @@ final class OrderList
         if($dates)$where.=' AND '.$timestamp.' BETWEEN ? AND ?';
         $args=[$company,...$kinds,...$dates];
         $visibility=CustomerSensitiveVisibility::flags($this->db,$user,$company,'orders',$to??null);
+        // Daily aggregates must retain their original SQL exclusions.
+        $statusOnly=!$daily&&!$visibility['cancellations']&&$permissions->protectsLifecycle($user);
         $amount=fn($field)=>'CAST(COALESCE('.$json($field).',0) AS '.($this->db->mysql()?'SIGNED':'INTEGER').')';
         $status=$input['status']??'all';
         $statuses=['all','pending','shipped','delivered'];
         if($visibility['cancellations'])$statuses[]='cancelled';
         if($visibility['returns'])$statuses[]='returned';
         if(!in_array($status,$statuses,true)||($daily&&$status!=='all'))Http::fail(400,'Geçersiz sipariş durumu.');
-        if(!$visibility['cancellations'])$where.=" AND UPPER(COALESCE(".$json('state').",'')) NOT IN ('CANCELED','CANCELLED','REFUSED') AND (".$amount('grossCents')."<=0 OR ".$amount('cancelCents')."<".$amount('grossCents').")";
+        if(!$visibility['cancellations']&&!$statusOnly)$where.=" AND UPPER(COALESCE(".$json('state').",'')) NOT IN ('CANCELED','CANCELLED','REFUSED') AND (".$amount('grossCents')."<=0 OR ".$amount('cancelCents')."<".$amount('grossCents').")";
         if(!$visibility['returns'])$where.=" AND UPPER(COALESCE(".$json('state').",'')) NOT IN ('RETURNED','REFUNDED') AND (".$amount('grossCents')."<=0 OR ".$amount('returnCents')."<".$amount('grossCents').")";
         if($daily){
             $showAmounts=$user['role']==='admin'||CustomerTurnoverDisplay::canView($permissions->access($user,$to));
@@ -145,7 +169,7 @@ final class OrderList
         $web=[];
         if($webEnabled&&in_array($provider,['all',self::WEB],true)){
             $amounts=$user['role']==='admin'||CustomerTurnoverDisplay::canView($permissions->access($user,$to));
-            try{$web=$this->webItems($dates,$visibility,$amounts,$management);}
+            try{$web=$this->webItems($dates,$visibility,$amounts,$management,$statusOnly);}
             catch(\Throwable $error){
                 if($provider===self::WEB)throw $error;
                 error_log('Vizyona Web order history unavailable');
@@ -154,7 +178,7 @@ final class OrderList
         $ordering=$timestamp.' DESC,';
         if($includeWebsite)$ordering.="CASE WHEN kind<>'order_website' THEN CAST(id AS ".($this->db->mysql()?'SIGNED':'INTEGER').") END DESC,";
         $ordering.='id DESC';
-        return $this->db->transaction(function()use($user,$company,$page,$size,$where,$args,$ordering,$source,$query,$management,$province,$webProjects,$to,$providers,$history,$timestamp,$status,$statuses,$webEnabled,$web){
+        return $this->db->transaction(function()use($user,$company,$page,$size,$where,$args,$ordering,$source,$query,$management,$province,$webProjects,$to,$providers,$history,$timestamp,$status,$statuses,$webEnabled,$web,$statusOnly){
             $historyRange=[];
             if($history&&($query!==''||$status!=='all'||$province!=='all')){
                 $oldest=$this->db->one('SELECT MIN('.$timestamp.') AS first_time FROM '.$source.' WHERE '.$where,$args)['first_time']??null;
@@ -185,6 +209,7 @@ final class OrderList
                     $items=array_replace($items,array_combine(array_keys($regular),$resolved));
                 }
             }
+            if($statusOnly)$items=array_map(self::cancellationRow(...),$items);
             $sync=[];$directProviders=$webProjects?['website'=>WebsiteCommonOrders::LABEL]:[];
             if($webEnabled)$directProviders[self::WEB]='Vizyona Web';
             foreach($providers as $key=>$name){

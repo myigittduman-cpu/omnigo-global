@@ -2,7 +2,7 @@ import {cancellationState} from './order-cancellation.js';
 const normalize=value=>String(value||'').toLocaleLowerCase('tr').replaceAll('ı','i').replace(/[\s_-]+/g,' ').trim();
 /** Badge colors only: source statuses and operational records are never changed. */
 export function orderStatusClass(order){
- if(cancellationState(order))return 'cancelled';
+ if(order.cancellationStatusOnly||cancellationState(order))return 'cancelled';
  if(order.dispatchStatus)return ({pending:'waiting',shipped:'shipped',mixed:'waiting'})[order.dispatchStatus]||'';
  const values=[order.statusLabel,order.state,order.displayRowStatus,order.rowStatus].map(normalize);
  const has=(...states)=>values.some(value=>states.includes(value));

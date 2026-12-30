@@ -3,7 +3,7 @@ import {t as i18nT,text as i18nText,html as i18nHtml,labelRows} from './i18n.js'
 import {currentLocale} from './i18n.js';
 import {workspaceIcon} from './workspace-icons.js';
 import {shipmentDraftRows} from './shipment-edit-session.js';
-import {shipmentOperations} from './shipment-operations.js';
+import {shipmentCancellationStyle,shipmentOperations} from './shipment-operations.js';
 import {cancellationState} from './order-cancellation.js';
 import {availableShipmentMonths,shipmentMonthGroups,shipmentMonthLabel} from './shipment-calendar.js';
 import {shipmentRowStatus,shipmentStatusLegend} from './shipment-status.js';
@@ -52,7 +52,7 @@ export function shipmentMonthFilter(model){
 }
 export function shipmentRow(row,selected=false,canConfirm=false,operationsOpen=false,editMode=false,readOnly=false,layout=shipmentTableLayout,invoiceItems=[row],showCancellations=true,canInvoice=false,canShare=false,invoiceRights,productMode='skuQuantity',canPrintLabel=true,labelKey=null){
  const rowReadOnly=readOnly||(!showCancellations&&row.customerReadOnly);
- const status=row.marketplaceReturn?.returnedQuantity>0?'cancelled':shipmentRowStatus(row);
+ const status=shipmentCancellationStyle(row,showCancellations)?'cancelled':shipmentRowStatus(row);
  const invoiced=invoiceItems.every(item=>item.invoiceWorkDone===true);
  const canMarkInvoice=canInvoice&&!rowReadOnly&&!editMode&&!row.draft;
  const invoiceStatus=invoiced?i18nHtml`<span>✓ Fatura düzenlendi</span>`:'';

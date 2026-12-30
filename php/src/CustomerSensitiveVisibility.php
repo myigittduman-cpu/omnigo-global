@@ -67,6 +67,7 @@ final class CustomerSensitiveVisibility
         $protected=$policy?->protectsLifecycle($user,$through)??false;
         $flags=$user['role']==='admin'?CustomerTableVisibility::ALL
             :($page===null?CustomerTableVisibility::NONE:CustomerTableVisibility::fromAccess($access,$page));
+        $showMarks=$protected&&$page!==null&&CustomerTableVisibility::canSeeCancelledStatus($access,$page);
         if($salesAmounts&&$user['role']==='admin'&&$policy->isVizyona()&&($through??SalesCalendar::day('now'))>='2026-12-01')$value['detailedTurnover']=true;
         if(!$salesAmounts||$user['role']!=='client')$access=null;
         if($salesAmounts&&!$flags['cancellations']&&in_array($page,['analytics','overviewSales'],true)){
@@ -83,6 +84,14 @@ final class CustomerSensitiveVisibility
             if($payments!==null)$value['payments']=$payments;
             $flags['turnover']=false;
         }
-        return [...self::redact($value,$flags,$protected),'sensitiveVisibility'=>$flags];
+        $result=self::redact($value,$flags,$protected);
+        // Preserve only the visual marker on authorized operational list rows, never in reports.
+        if($showMarks)foreach($value['items']??[] as $index=>$row){
+            $mark=$row['cancellationMark']??null;
+            if($mark==='partial'||($mark==='cancelled'&&!empty($row['customerReadOnly'])&&!empty($row['documentRestricted']))){
+                $result['items'][$index]['cancellationMark']=$mark;
+            }
+        }
+        return [...$result,'sensitiveVisibility'=>$flags];
     }
 }

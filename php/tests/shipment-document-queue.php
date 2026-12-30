@@ -200,3 +200,22 @@ foreach([$queue,$customerQueue] as $reader){
     $item=$orderFrom($reader,'invoice',$pazarama);
     check($item['invoiceCents']===943406,'Bekleyen Pazarama faturasında iki indirimden sonraki 9.434,06 TL görünmeli.');
 }
+
+// Check the final response after the store-wide financial restrictions have been applied.
+$db->run("UPDATE companies SET name='VİZYONA' WHERE id=1");
+$customer=['role'=>'client','company_id'=>1,'id'=>25];
+$rights=['view'=>true,'viewCancelledStatus'=>true,'viewCancelledRecords'=>true,'viewReturnedRecords'=>true];
+$permissions=array_fill_keys(['shipments','shipmentInvoices','deliveries'],$rights);
+$profile=['workspacePolicy'=>['pages'=>array_fill_keys(array_keys($permissions),'shown'),'users'=>[25=>$permissions]]];
+$db->run('INSERT INTO company_profiles(company_id,payload,version) VALUES(1,?,1)',[json_encode($profile,JSON_THROW_ON_ERROR)]);
+$access=(new \Omnigo\CustomerPermissions($db,1))->access($customer,'2026-12-01');
+foreach(['shipments'=>$raw,'shipmentInvoices'=>$completedMarks] as $page=>$data){
+    check(\Omnigo\CustomerTableVisibility::canSeeCancelledStatus($access,$page),'Vizyona can see operational status');
+    $response=\Omnigo\CustomerSensitiveVisibility::financial($db,$customer,1,\Omnigo\OperationalCancellationMark::shipments($data,false),page:$page,through:'2026-12-01');
+    $row=array_column($response['items'],null,'id')[$invoiceOnCancelled];
+    check($response['sensitiveVisibility']===\Omnigo\CustomerTableVisibility::NONE&&$row['cancellationMark']==='cancelled','Only the visual marker is retained');
+    check($row['documentRestricted']&&$row['customerReadOnly']&&!array_intersect(['quantity','invoiceCents','documents','marketplaceCancellation'],array_keys($row)),'No new amounts or actions');
+}
+$data=['items'=>[['cancellationMark'=>'partial','cancelCents'=>120,'cancelledQuantity'=>1]]];
+check(\Omnigo\CustomerSensitiveVisibility::financial($db,$customer,1,$data,page:'deliveries')['items']===[['cancellationMark'=>'partial']],'Partial cancellation on remaining order');
+check(\Omnigo\CustomerSensitiveVisibility::financial($db,$customer,1,$data,page:'analytics')['items']===[[]],'Reports receive no cancellation status or amounts');

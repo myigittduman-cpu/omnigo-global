@@ -26,6 +26,36 @@ test('Sevkiyat ve fatura rozetleri yalnız açık kaynak durumuna göre belirlen
  assert.equal(orderStatusClass({grossCents:10000,returnCents:10000}),'');
 });
 
+test('Vizyona müşterisine yalnız durumu açık olan tam iptal listede kırmızı kalır, tutar ve detay bağlantısı sunmaz',()=>{
+ for(const provider of ['Hepsiburada','Vizyona Web']){
+  const row=Object.freeze({id:25,provider,externalId:'TEST-<25>',dispatchStatus:'shipped',marketplaceStatusLabel:'Kargolandı',
+   cancellationStatusOnly:'cancelled',shipBy:'2026-12-25T11:00:00Z',
+   grossCents:135700,cancelCents:135700,returnCents:6000,products:[{productCode:'SKU-1',title:'Örnek',quantity:8}]});
+  const html=ordersView({page:0,productMode:'skuQuantity',data:{total:1,items:[row]}});
+  assert.equal(orderStatusClass(row),'cancelled');
+  assert.match(html,/<tr class="order-row-cancelled">/);
+  assert.match(html,/order-status-badge order-cancelled">İptal edildi<\/span>/);
+  assert.match(html,/TEST-&lt;25&gt;/);
+  assert.match(html,/SKU-1/);
+  assert.match(html,/data-label="Adet">—<\/td>/);
+  assert.match(html,/data-label="Tutar">—<\/td>/);
+  assert.doesNotMatch(html,/data-order-id|data-order-detail|data-web-order|aria-haspopup="dialog"|Kargolandı|omnigo-deadline/);
+  assert.doesNotMatch(html,/8 adet|₺|İptal sonrası|İade:|Kalan:|value="cancelled"|value="returned"/);
+ }
+});
+
+test('Kısmi iptalde kalan ürün adedi ve yetkili detay bağlantısı korunur, iptal rakamları gösterilmez',()=>{
+ const row={id:26,provider:'n11',externalId:'TEST-26',cancellationStatusOnly:'partial',dispatchStatus:'pending',
+  products:[{productCode:'SKU-2',title:'Örnek',quantity:2}]};
+ const html=ordersView({page:0,productMode:'skuQuantity',data:{total:1,items:[row]}});
+ assert.match(html,/<tr data-order-id="26" class="order-row-cancelled">/);
+ assert.match(html,/order-status-badge order-cancelled">Kısmi iptal<\/span>/);
+ assert.match(html,/data-order-detail="26"/);
+ assert.match(html,/data-label="Adet">2<\/td>/);
+ assert.match(html,/data-label="Tutar">—<\/td>/);
+ assert.doesNotMatch(html,/İptal sonrası|İade:|Kalan:|İptal edildi ·/);
+});
+
 test('İki panelin ortak listesinde tamamlanan satır renklenir; tutar korunur ve belge sütunu görünmez',()=>{
  for(const provider of ['Hepsiburada','n11','Pazarama','idefix','Koçtaş','PTT AVM','Trendyol']){
   const order={id:42,provider,state:'RECEIVED',createdAt:'2026-10-28T08:00:00+03:00',externalId:'TEST-42',grossCents:120000,cancelCents:0,returnCents:0,products:[{title:'Örnek ürün',quantity:1}]};

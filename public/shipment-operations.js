@@ -9,8 +9,12 @@ import {shipmentDocumentControls} from './shipment-documents.js';
 import {shipmentTableAmountCents} from './table-amounts.js';
 import {followShipmentMenu} from './shipment-menu-position.js';
 
+// A restricted customer's cancellation marker only changes the row and badge colours.
+export const shipmentCancellationStyle=(row,showCancellations)=>row.marketplaceReturn?.returnedQuantity>0||(!showCancellations&&Boolean(row.cancellationMark));
+
 export function shipmentOperations(row,{selected=false,canConfirm=false,open=false,readOnly=false,showCancellations=true}={}){
- if(readOnly)return i18nHtml`${cancellationNotice(row)}<small class="shipment-operation-status status-badge status-${esc(row.marketplaceReturn?.returnedQuantity>0?'cancelled':(row.displayRowStatus??row.rowStatus)||'pending')}">${esc(shipmentStatusLabel(row))}</small>${row.dispatchTracked?i18nHtml`<small class="shipment-marketplace-status">Pazaryeri: ${esc(row.marketplaceStatusText||i18nT('Bilgi yok'))}</small>`:''}`;
+ const statusBadge=i18nHtml`<small class="shipment-operation-status status-badge status-${esc(shipmentCancellationStyle(row,showCancellations)?'cancelled':(row.displayRowStatus??row.rowStatus)||'pending')}">${esc(shipmentStatusLabel(row))}</small>${row.dispatchTracked?i18nHtml`<small class="shipment-marketplace-status">Pazaryeri: ${esc(row.marketplaceStatusText||i18nT('Bilgi yok'))}</small>`:''}`;
+ if(readOnly)return i18nHtml`${cancellationNotice(row)}${statusBadge}`;
  const id=Number(row.id),name=esc(row.customerName||'Sipariş '+id),amount=shipmentTableAmountCents(row);
  return i18nHtml`${cancellationNotice(row)}<details class="shipment-operations" data-shipment-operations="${id}" ${open?'open':''}>
  <summary aria-label="${name} · Sipariş işlemleri"><span>İşlemler</span><svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m5 7 5 5 5-5"/></svg></summary>
@@ -18,7 +22,7 @@ export function shipmentOperations(row,{selected=false,canConfirm=false,open=fal
  <p class="shipment-operations-source">${esc(row.provider||i18nT('Pazaryeri belirtilmemiş'))} · ${name}</p>
  ${row.orderNumber?i18nHtml`<p class="shipment-operations-source">Sipariş: ${esc(row.orderNumber)}</p>`:''}${(row.dataIssues||[]).length?i18nHtml`<p class="shipment-data-warning">${row.dataIssues.map(esc).join(' · ')}</p>`:''}${fulfillmentNote(row,canConfirm)}${canConfirm?shipmentStatusControls(row,showCancellations):''}${shipmentDocumentControls(row)}<div class="shipment-mobile-details"><strong>Sipariş ayrıntıları</strong><dl>${[[row.customerNameSource==='recipient'?i18nT('Teslimat alıcısı'):i18nT('Müşteri'),row.customerName],[i18nT('Telefon'),row.phone],[i18nT('Teslimat adresi'),shipmentDeliveryAddressText(row)],[i18nT('Fatura tutarı'),amount==null?'—':(amount/100).toLocaleString(currentLocale())+' TL'],[i18nT('Fatura adı'),row.invoiceName],[i18nT('Fatura adresi'),row.invoiceAddress],[i18nT('E-posta'),row.recipientEmail],[i18nT('Müşteri tipi'),row.customerType]].map(([label,value])=>i18nHtml`<dt>${label}</dt><dd>${esc(value||'—')}</dd>`).join('')}</dl></div>
  </div></details>
- <small class="shipment-operation-status status-badge status-${esc(row.marketplaceReturn?.returnedQuantity>0?'cancelled':(row.displayRowStatus??row.rowStatus)||'pending')}">${esc(shipmentStatusLabel(row))}</small>${row.dispatchTracked?i18nHtml`<small class="shipment-marketplace-status">Pazaryeri: ${esc(row.marketplaceStatusText||i18nT('Bilgi yok'))}</small>`:''}`;
+ ${statusBadge}`;
 }
 
 const menuSelector='details:is([data-shipment-operations],[data-shipment-product-name])';

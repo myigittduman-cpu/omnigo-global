@@ -7,6 +7,15 @@ test('Pazaryeri iptali iki portalın ortak sevkiyat satırında manuel rengi bas
  const row={id:1,customerName:'<script>',rowStatus:'invoiced',marketplaceCancellation:{quantity:2,cancelledQuantity:1,partial:true}};
  const html=shipmentRow(row);assert.match(html,/shipment-source-cancelled/);assert.match(html,/İptal edildi · 1 adet/);assert.doesNotMatch(html,/<script>/);
 });
+test('Kısmi iptal işareti sevk edilmiş satırda da kırmızıdır ve sevk kaydını değiştirmez',()=>{
+ const row=Object.freeze({id:42,provider:'n11',rowStatus:'shipped',cancellationMark:'partial',quantity:1});
+ const html=shipmentRow(row,false,false,false,false,false,'grouped',[row],false);
+ assert.match(html,/shipment-row-cancelled/);
+ assert.match(html,/status-cancelled">Kısmi iptal/);
+ assert.doesNotMatch(html,/shipment-row-shipped/);
+ assert.equal(row.rowStatus,'shipped');
+ assert.match(shipmentRow(row),/shipment-row-shipped/);
+});
 test('İptal teslimat listesinden çıkar; kalan geçerli ürün seçilebilir',()=>{
  const order={id:1,orderNumber:'1',provider:'n11',active:false,issues:[],city:'Ankara',status:'İptal edildi',products:[],cancelledProducts:[{title:'Ürün',quantity:2}],cancellation:{quantity:2,cancelledQuantity:2,partial:false}};
  assert.equal(ready(order),false);

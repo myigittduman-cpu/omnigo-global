@@ -190,7 +190,8 @@ final class CustomerPermissions
                 foreach($grants as $page=>&$actions){
                     // Leave historical operational document permissions independent of financial reports.
                     if(!$this->protectsDocuments($user,$through)&&in_array($page,['orders','inventory','deliveries','shipments','shipmentInvoices','cityProducts'],true))continue;
-                    foreach([CustomerTableVisibility::CANCELLATIONS,CustomerTableVisibility::RETURNS,CustomerTableVisibility::TURNOVER,CustomerTableVisibility::CANCELLED_STATUS] as $action){
+                    // A row marker is independent of permission to see cancellation figures.
+                    foreach([CustomerTableVisibility::CANCELLATIONS,CustomerTableVisibility::RETURNS,CustomerTableVisibility::TURNOVER] as $action){
                         if(array_key_exists($action,$actions))$actions[$action]=false;
                     }
                 }
