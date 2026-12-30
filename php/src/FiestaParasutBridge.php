@@ -2,7 +2,7 @@
 declare(strict_types=1);
 namespace Omnigo;
 
-/** Restricted first-party reads and verified order estimates. Only the request signer is available to the portal. */
+/** Restricted first-party reads and verified sales offers and individually authorized e-documents. Only the request signer is available to the portal. */
 final class FiestaParasutBridge
 {
     public const ENDPOINT='https://www.fiestaankastre.com/admin/parasut/kopru';
@@ -87,15 +87,27 @@ final class FiestaParasutBridge
         return $this->read($input);
     }
 
-    public function estimate(array $order,?string $verifyId=null):string
+    public function offer(array $order,?string $verifyId=null):string
     {
         if(($order['confirmed']??false)!==true||($order['live']??false)!==true||isset($order['action'])||isset($order['company']))
             throw new CommerceFailure('Sipariş yetkisi doğrulanamadı.');
-        $r=$this->read(['action'=>$verifyId===null?'estimate':'verifyEstimate','id'=>$verifyId]+$order);
-        if(($r['kind']??'')!=='estimate'||($r['key']??null)!==$order['key']||($r['total']??null)!==$order['total']||
+        $r=$this->read(['action'=>$verifyId===null?'createOffer':'verifyOffer','id'=>$verifyId]+$order);
+        if(($r['kind']??'')!=='sales_offer'||($r['key']??null)!==$order['key']||($r['total']??null)!==$order['total']||
             !is_string($r['id']??null)||!preg_match('/^[1-9][0-9]{0,23}$/D',$r['id'])||($verifyId!==null&&$verifyId!==$r['id']))
             throw new CommerceFailure('Paraşüt teklifi doğrulanamadı.');
         return $r['id'];
+    }
+
+    public function document(string $action,array $payload):array
+    {
+        if(!in_array($action,['prepareDocument','issueDocument','checkDocument'],true)||
+            ($payload['confirmed']??false)!==true||($payload['live']??false)!==true||
+            isset($payload['action'])||isset($payload['company'])||!isset($payload['offer'],$payload['actor'],$payload['key'],$payload['total']))
+            throw new CommerceFailure('Belge yetkisi doğrulanamadı.');
+        $result=$this->read(['action'=>$action]+$payload);
+        foreach(['key','total','offer'] as $field)if(($result[$field]??null)!==$payload[$field])
+            throw new CommerceFailure('Belge yanıtı siparişle eşleşmedi.');
+        return $result;
     }
 
     public function invoice(string $order,string $id,string $created,int $amount):array

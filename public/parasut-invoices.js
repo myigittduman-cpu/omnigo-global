@@ -1,5 +1,5 @@
 import {showDesktopDialog} from './desktop-dialog.js';
-import {orderCenter} from './parasut-orders.js?v=fiesta9';
+import {orderCenter} from './parasut-orders.js?v=fiesta10';
 import {webChannel} from './marketplace-branding.js';
 import {workspaceToken,sameWorkspace} from './workspace-context.js';
 import {t} from './i18n.js';
@@ -9,7 +9,7 @@ function ensureStyles(){
  return styles??=new Promise((resolve,reject)=>{
   const link=document.createElement('link');
   link.rel='stylesheet';
-  link.href=new URL('./parasut-connect.css?v=fiesta9',import.meta.url).href;
+  link.href=new URL('./parasut-connect.css?v=fiesta10',import.meta.url).href;
   link.onload=()=>resolve();
   link.onerror=()=>{link.remove();styles=null;reject(Error(t('Fatura görünümü yüklenemedi.')));};
   document.head.append(link);
@@ -66,7 +66,7 @@ export async function openParasutInvoices(state,launcherCurrent){
   status.setAttribute('role','status');status.textContent=t('Bağlantı ayarları yükleniyor…');
   connection.replaceChildren(status);
   try{
-   const [panel,{mountConnection}]=await Promise.all([settingsContent(read.signal),import('./parasut-connect.js?v=fiesta9')]);
+   const [panel,{mountConnection}]=await Promise.all([settingsContent(read.signal),import('./parasut-connect.js?v=fiesta10')]);
    if(!current()||request!==read)return;
    connection.replaceChildren(panel);
    settings=mountConnection(connection,state.data.company);

@@ -1,4 +1,4 @@
-// Signed Fiesta orders only. The provider write surface is deliberately limited to two resource types.
+// Signed Fiesta orders only. Automatic intake only creates contacts and offers. Issuance requires a separate signed action.
 type EstimateLine={id:string;quantity:number;vat:number;unit:string;gross:number};
 type EstimateOrder={source:string;reference:string;key:string;date:string;total:number;lines:EstimateLine[];contact:Record<string,string>};
 function estimateAssert(valid:unknown):asserts valid { if(!valid)throw new Upstream(422); }
@@ -34,7 +34,7 @@ function estimateOrder(input:Fields):EstimateOrder{
   return {source,reference,key,date,total,lines:items,contact};
 }
 function offerApi(c:SiteConfig,p:Profile,path:string,body?:Fields):Promise<Fields>{
-  if(body&&path!=='contacts'&&path!=='sales_invoices')throw new Upstream(403);
+  if(body&&!['contacts','sales_offers','sales_invoices','e_invoices','e_archives'].includes(path))throw new Upstream(403);
   return authorized(c,p,async grant=>jsonResponse(await fetch(baseUrl+c.company+'/'+path,{
     method:body?'POST':'GET',headers:{Authorization:'Bearer '+grant.access,Accept:'application/json','Content-Type':'application/json'},
     ...(body?{body:JSON.stringify(body)}:{}),redirect:'error',signal:AbortSignal.timeout(8000)
@@ -60,55 +60,4 @@ async function resolveCustomer(c:SiteConfig,p:Profile,db:Store,fields:Record<str
   const created=await offerApi(c,p,'contacts',{data:{type:'contacts',attributes:fields}});
   estimateAssert(isObj(created.data)&&sameBuyer(created.data,fields));
   return String(created.data.id);
-}
-async function findOffer(c:SiteConfig,p:Profile,key:string):Promise<string|null>{
-  try{
-    const result=await offerApi(c,p,'sales_invoices/find_by_external_reference_key?external_reference_key='+key);
-    estimateAssert(isObj(result.data)&&digits(result.data.id)&&result.data.type==='sales_invoices');
-    return result.data.id;
-  }catch(error){if(error instanceof Upstream&&error.status===404)return null;throw error;}
-}
-function offerBody(o:EstimateOrder,customer:string):Fields{
-  const details=o.lines.map(i=>({type:'sales_invoice_details',attributes:{quantity:i.quantity,unit_price:i.unit,vat_rate:i.vat},
-    relationships:{product:{data:{id:i.id,type:'products'}}}}));
-  return {data:{type:'sales_invoices',attributes:{item_type:'estimate',order_no:o.reference,order_date:o.date,issue_date:todayTR(),currency:'TRL',description:'Omnigo · '+o.source+' · '+o.reference},
-    relationships:{contact:{data:{id:customer,type:'contacts'}},details:{data:details},
-      external_reference_key:{data:{type:'external_reference_keys',attributes:{key:o.key}}}}}};
-}
-async function confirmOffer(c:SiteConfig,p:Profile,o:EstimateOrder,id:string){
-  const r=await offerApi(c,p,'sales_invoices/'+id+'?include=contact,details,details.product');
-  const d=r.data;
-  estimateAssert(isObj(d)&&d.type==='sales_invoices'&&d.id===id&&isObj(d.attributes)&&Array.isArray(r.included)&&isObj(d.relationships));
-  const a=d.attributes,customer=relationship(d,'contact');
-  estimateAssert(a.item_type==='estimate'&&a.archived===false&&a.order_no===o.reference&&a.order_date===o.date&&a.currency==='TRL'&&pennies(a.net_total)===o.total&&
-    customer&&r.included.some(v=>isObj(v)&&v.id===customer&&sameBuyer(v,o.contact)));
-  const rel=d.relationships.details;
-  estimateAssert(isObj(rel)&&Array.isArray(rel.data)&&rel.data.length===o.lines.length);
-  const pending=o.lines.slice(),seen=new Set<string>();
-  for(const ref of rel.data){
-    estimateAssert(isObj(ref)&&ref.type==='sales_invoice_details'&&digits(ref.id)&&!seen.has(ref.id));seen.add(ref.id);
-    const detail=r.included.find(v=>isObj(v)&&v.type===ref.type&&v.id===ref.id);
-    estimateAssert(isObj(detail)&&isObj(detail.attributes));
-    const attr=detail.attributes;
-    const index=pending.findIndex(line=>line.id===relationship(detail,'product')&&line.quantity===integerValue(attr.quantity)&&
-      line.vat===integerValue(attr.vat_rate)&&Number(line.unit)===Number(attr.unit_price));
-    estimateAssert(index!==-1);pending.splice(index,1);
-  }
-  return {id,key:o.key,kind:'estimate',total:o.total};
-}
-async function processOffer(c:SiteConfig,p:Profile,db:Store,input:Fields){
-  const o=estimateOrder(input);
-  let id=await findOffer(c,p,o.key);
-  if(input.action==='verifyEstimate')estimateAssert(id!==null&&id===input.id);
-  if(!id){
-    const customer=await resolveCustomer(c,p,db,o.contact);
-    try{
-      const r=await offerApi(c,p,'sales_invoices',offerBody(o,customer));
-      estimateAssert(isObj(r.data)&&digits(r.data.id));id=r.data.id;
-    }catch(error){
-      if(!(error instanceof Upstream)||error.status!==422)throw error;
-      id=await findOffer(c,p,o.key);estimateAssert(id!==null);
-    }
-  }
-  return confirmOffer(c,p,o,id);
 }

@@ -1,4 +1,4 @@
-import {orderCenter} from './parasut-orders.js?v=fiesta9';
+import {orderCenter} from './parasut-orders.js?v=fiesta10';
 import {webChannel} from './marketplace-branding.js';
 import {api,setCsrf} from './api.js';
 import {contentError,loadingState} from './content-state.js';
@@ -43,7 +43,7 @@ export function mountConnection(scope,store=null){
  connect.target='_blank';connect.rel='noopener noreferrer';
  connect.className='btn primary';connect.textContent='Fiesta üzerinden Paraşüt’e bağlan';
  const notice=document.createElement('p');
- notice.textContent='Yetkilendirme Fiesta Ankastre sayfasında açılır. Bağladıktan sonra bu ekrana dönüp erişimi kontrol edin. Yeni doğrulanmış siparişlerde müşteri ve teklif aktarılır. Fatura kesimi ve stok gönderimi kapalıdır.';
+ notice.textContent='Yetkilendirme Fiesta Ankastre sayfasında açılır. Bağladıktan sonra bu ekrana dönüp erişimi kontrol edin. Yeni doğrulanmış siparişler satış teklifi olarak aktarılır. Resmî e-Fatura ve e-Arşiv için ayrıca yönetici onayı gerekir. Pazaryeri stok gönderimi kapalıdır.';
  const verify=document.createElement('button');
  verify.type='button';verify.className='btn';verify.textContent='Fiesta bağlantısını kontrol et';
  const info=document.createElement('p');info.setAttribute('role','status');

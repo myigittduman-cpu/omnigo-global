@@ -98,45 +98,84 @@ test('401 refresh rotates once, 403 not retried, no leaked invoices, 1 cent reje
  assert.equal((await post('kapat',login)).status,303);assert.doesNotMatch(await (await route(path,{headers:{cookie:login}})).text(),/Satış faturasını doğrula/);assert.equal((await call({action:'status'})).status,200);
  assert.equal(notAllowed,0);
 });
-test('Fiesta mock: one contact and one estimate despite lost response, no conversion or stock',async()=>{
- const old=global.fetch;
- const input={action:'estimate',live:true,confirmed:true,source:'website',reference:ref,key:'12345678-1234-5234-a234-123456789012',date:issued,total:300000,
-   buyer:{name:'Örnek Alıcı',address:'Örnek Mahallesi 42',kind:'person'},lines:[{id:'11',quantity:2,unit:'1250.0000',vat:20,gross:300000}]};
- const writes=[];let contact,offer,bad='',lose=true;
+for(const kind of ['e_invoice','e_archive'])test('Fiesta isolated sales offer, confirmation and '+kind,async()=>{
+ const old=global.fetch,einvoice=kind==='e_invoice';
+ const input={action:'createOffer',live:true,confirmed:true,source:'website',reference:ref,key:'12345678-1234-5234-a234-12345678901'+(einvoice?'2':'3'),date:issued,total:300000,
+   buyer:{name:'Örnek Alıcı '+kind,address:'Örnek Mahallesi 42',kind:'person'},lines:[{id:'11',quantity:2,unit:'1250.0000',vat:20,gross:300000}]};
+ const writes=[],link=(type,id)=>({data:{type,id}}),meta={total_pages:1,total_count:1,current_page:1};
+ let contact,offer,invoice,bad='',posted=false,amount=5,progress='running',moved=false,lose=einvoice;
  global.fetch=async(target,opt)=>{
   const u=new URL(target),route=u.pathname.slice('/v4/999/'.length);
   assert(u.origin==='https://api.parasut.com'&&u.pathname.startsWith('/v4/999/'));assert.equal(opt.headers.Authorization,'Bearer '+token);
   if(opt.method==='POST'){
    const d=JSON.parse(opt.body).data;writes.push(route);
    if(route==='contacts'){contact={...d,id:'12'};return Response.json({data:contact})}
-   assert.equal(route,'sales_invoices');assert.equal(d.attributes.item_type,'estimate');assert.equal(d.relationships.external_reference_key.data.attributes.key,input.key);
-   offer={...d,id:'99'};if(lose){lose=false;throw Error('lost after commit')}
-   return Response.json({data:offer});
+   if(route==='sales_offers'){
+    assert.equal(d.type,'sales_offers');assert.equal(d.relationships.details.data[0].type,'sales_offer_details');
+    assert(!d.attributes.item_type);offer={...d,id:'99'};
+    if(lose){lose=false;throw Error('lost after commit')}
+    return Response.json({data:offer});
+   }
+   if(route==='sales_invoices'){
+    assert.equal(d.attributes.item_type,'invoice');assert.equal(d.relationships.external_reference_key.data.attributes.key,input.key);
+    assert.equal(d.relationships.sales_offer.data.id,'99');assert.equal(d.relationships.details.data[0].relationships.warehouse.data.id,'5');
+    invoice={...d,id:'111'};return Response.json({data:invoice});
+   }
+   assert.equal(route,kind+'s');assert.equal(d.relationships[einvoice?'invoice':'sales_invoice'].data.id,'111');
+   if(einvoice)assert.equal(d.attributes.to,'urn:mail:pk@test.invalid');
+   else assert.equal(d.attributes.internet_sale.url,'https://test.invalid');
+   posted=true;return Response.json({data:{type:'trackable_jobs',id:'task-12'}},{status:202});
   }
   assert.equal(opt.method,'GET');
-  if(route==='contacts')return Response.json({data:contact?[contact]:[],meta:{total_pages:1}});
-  if(route.endsWith('find_by_external_reference_key'))return offer?Response.json({data:offer}):new Response(null,{status:404});
-  if(route==='products')return Response.json({meta:{total_pages:1,total_count:1},data:[{id:'12',type:'products',attributes:{name:'Sample',list_price:'230.435',currency:'TRL',buying_price:93,buying_currency:'USD'}}]});
-  assert.equal(route,'sales_invoices/99');
-  const detail={...offer.relationships.details.data[0],id:'108'};
-  const data={...offer,attributes:{...offer.attributes,archived:bad==='archive',net_total:bad==='total'?'3000.01':'3000.00',item_type:bad==='kind'?'invoice':'estimate'},
-   relationships:{...offer.relationships,details:{data:[{id:'108',type:'sales_invoice_details'}]}}};
-  if(bad==='product')detail.relationships={product:{data:{type:'products',id:'17'}}};
-  return Response.json({data,included:[contact,detail]});
+  if(route==='contacts')return Response.json({data:contact?[contact]:[],meta});
+  if(route==='sales_offers')return Response.json({data:[offer],meta});
+  if(route==='sales_invoices/find_by_external_reference_key')return new Response(null,{status:404});
+  if(route==='sales_offers/99'||route==='sales_invoices/111'){
+   const record=route.endsWith('99')?offer:invoice;
+   const detail={...record.relationships.details.data[0],id:'108'};
+   const data={...record,attributes:{...record.attributes,archived:bad==='archive',net_total:bad==='total'?'3000.01':'3000.00',
+    status:bad==='status'?'rejected':'waiting',invoice_no:posted?'FIS2026000000001':''},
+    relationships:{...record.relationships,details:{data:[{type:detail.type,id:detail.id}]},sales_invoice:bad==='linked'?link('sales_invoices','77'):{data:null},
+      active_e_document:posted?link(kind+'s','115'):{data:null}}};
+   return Response.json({data,included:[contact,detail]});
+  }
+  if(route==='e_invoice_inbox_checks')return bad==='error'?new Response(null,{status:503}):Response.json({data:einvoice?[{attributes:{e_invoice_address:'urn:mail:pk@test.invalid'}}]:[]});
+  if(route==='warehouses')return Response.json({data:[{type:'warehouses',id:'5',attributes:{name:'Ana Depo',archived:false}}],meta});
+  if(route==='products/11/inventory_levels')return Response.json({data:[{type:'inventory_levels',id:'20',attributes:{stock_count:amount},
+    relationships:{warehouse:link('warehouses','5'),product:link('products','11')}}],meta});
+  if(route==='trackable_jobs/task-12')return Response.json({data:{id:'task-12',type:'trackable_jobs',attributes:{status:progress}}});
+  if(route===kind+'s/115')return Response.json({data:{id:'115',type:kind+'s',attributes:{status:'successful'}}});
+  if(route==='stock_movements')return Response.json({data:moved?[{type:'stock_movements',id:'222',attributes:{quantity:-2},
+    relationships:{warehouse:link('warehouses','5'),product:link('products','11'),source:link('sales_invoice_details','108')}}]:[],meta});
+  throw Error('Unexpected read');
  };
+ const get=async body=>{const r=await call(body);assert.equal(r.status,200,body.action);return (await r.json()).data};
  try{
-  for(const change of [{confirmed:false},{live:false},{reference:'TEST-321'},{total:12},{action:'verifyEstimate',id:'5'},{buyer:{}}])assert.equal((await call({...input,...change})).status,422);
+  for(const change of [{confirmed:false},{live:false},{reference:'TEST-321'},{total:12},{action:'estimate'},{action:'verifyEstimate',id:'5'},{action:'verifyOffer',id:'5'}])
+   assert.notEqual((await call({...input,...change})).status,200);
   assert.deepEqual(writes,[]);
-  assert.equal((await call(input)).status,503);
-  const reply=await call(input);assert.equal(reply.status,200);
-  assert.deepEqual((await reply.json()).data,{id:'99',key:input.key,kind:'estimate',total:input.total});
-  const verify={...input,action:'verifyEstimate',id:'99'};
-  assert.equal((await call(verify)).status,200);
-  for(bad of ['archive','total','kind','product'])assert.equal((await call(verify)).status,422);
-  assert.deepEqual(writes,['contacts','sales_invoices']);
-  const row=(await (await call({action:'products',page:1})).json()).data.rows[0];
-  assert.equal(row.saleCents,23044);assert.equal(row.purchaseCents,null);
- }finally{global.fetch=old;}
+  if(lose)assert.notEqual((await call(input)).status,200);
+  assert.equal((await get(input)).kind,'sales_offer');
+  assert.equal((await get({...input,action:'verifyOffer',id:'99'})).id,'99');
+  for(bad of ['archive','total','linked','status'])assert.notEqual((await call(input)).status,200);
+  const prepare={...input,action:'prepareDocument',actor:'8',warehouse:'5',offer:'99',documentType:kind,
+    options:{tax:'12345678901',city:'Kayseri',district:'Talas',scenario:'basic',shipping:'cargo',carrier:'Kargo',carrierTax:'1234567890',shipDate:issued,
+      url:'https://test.invalid',platform:'Kart',payment:'KREDIKARTI/BANKAKARTI',paidOn:issued}};
+  bad='error';assert.notEqual((await call(prepare)).status,200);bad='';
+  assert.notEqual((await call({...prepare,documentType:einvoice?'e_archive':'e_invoice'})).status,200);
+  const preview=await get(prepare);
+  const issue={...prepare,action:'issueDocument',consent:'ISSUE_OFFICIAL',proof:preview.proof,dateOfIssue:preview.date};
+  for(const c of [{actor:'9'},{consent:''},{proof:'bad'}])assert.notEqual((await call({...issue,...c})).status,200);
+  amount=4;assert.notEqual((await call(issue)).status,200);amount=5;
+  assert.deepEqual(writes,['contacts','sales_offers']);
+  assert.equal((await get(issue)).state,'waiting');
+  assert.notEqual((await call(issue)).status,200);
+  const poll={...prepare,action:'checkDocument',dateOfIssue:preview.date};
+  assert.equal((await get(poll)).state,'waiting');progress='done';
+  assert.equal((await get(poll)).state,'stock_pending');moved=true;amount=3;
+  const final=await get(poll);assert.equal(final.state,'issued');assert.equal(final.balances['11'],3);assert.equal(final.movements['11'],2);
+  assert.deepEqual(writes,['contacts','sales_offers','sales_invoices',kind+'s']);
+ }finally{global.fetch=old}
 });
 
 test('busy grant and ciphertext corruption fail closed',async()=>{

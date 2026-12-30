@@ -1,7 +1,7 @@
 import {api} from './api.js';
 
 const endpoint='/commerce/parasut/connection-check?company=4';
-const states={offered:'Onay bekliyor',approved:'İç onay verildi',review:'İnceleme',cancelled:'İptal / iade',queued:'Sırada',sending:'Aktarılıyor',manual:'Yerel taslak'};
+const states={document_pending:'Belge bekleniyor',document_review:'Belge kontrolü',stock_waiting:'Depo bekleniyor',syncing:'Stok eşitleme',issued:'Resmî belge',offered:'Onay bekliyor',approved:'İç onay verildi',review:'İnceleme',cancelled:'İptal / iade',queued:'Sırada',sending:'Aktarılıyor',manual:'Yerel taslak'};
 const docs={e_archive:'e-Arşiv',e_invoice:'e-Fatura'};
 const money=n=>(n/100).toLocaleString('tr-TR',{style:'currency',currency:'TRY'});
 const date=t=>new Date(t*1000).toLocaleString('tr-TR',{timeZone:'Europe/Istanbul',dateStyle:'short',timeStyle:'short'});
@@ -26,6 +26,83 @@ function input(value='',type='text',max=200){
 function formCard(title,...children){
  const box=el('section','','fa-card');box.append(el('h2',title),...children);return box;
 }
+function fiscalPanels(job,send,changed){
+ const {order:o,fiscal:f,approval,state}=job;
+ if(!approval||!['approved','document_pending','document_review','stock_waiting','syncing','issued'].includes(state))return [];
+ const buyer=job.correction??o.buyer,kind=docs[approval.type],options=f?.options??{};
+ const labels={tax:'VKN / TCKN',city:'İl',district:'İlçe',scenario:'Fatura senaryosu',shipping:'Teslim şekli',carrier:'Kargo firması',
+  carrierTax:'Kargo VKN',shipDate:'Gönderim tarihi',url:'Satış sitesi',payment:'Ödeme yöntemi',platform:'Ödeme kanalı',paidOn:'Ödeme tarihi',online:'Satış türü'};
+ const choices={shipping:{'':'Seçin',cargo:'Kargo',pickup:'Elden teslim'},scenario:{basic:'Temel',commercial:'Ticari'},
+  payment:{'':'Seçin','KREDIKARTI/BANKAKARTI':'Kredi kartı / banka kartı','EFT/HAVALE':'EFT / havale','KAPIDAODEME':'Kapıda ödeme',ODEMEARACISI:'Ödeme aracısı'},
+  online:{yes:'İnternet satışı',no:'Mağaza satışı'}};
+ const pair=(title,v)=>group('',el('small',title),el('strong',v));
+ const reopen=button('Belge türünü değiştir',()=>void send('reopen',{}));
+ if(state==='approved'&&!f){
+  const values={tax:input(buyer.tax,'text',11),city:input(buyer.city,'text',80),district:input(buyer.district,'text',80),
+   scenario:select(labels.scenario,choices.scenario,'basic'),shipping:select(labels.shipping,choices.shipping,''),
+   carrier:input('', 'text',140),carrierTax:input('','text',10),shipDate:input('','date'),online:select(labels.online,choices.online,'yes'),
+   url:input('','url'),payment:select(labels.payment,choices.payment,''),platform:input('', 'text',100),paidOn:input('','date')};
+  values.tax.readOnly=!!buyer.tax;
+  values.tax.inputMode=values.carrierTax.inputMode='numeric';
+  values.paidOn.max=today();values.shipDate.min=o.date;
+  const grid=group('fa-grid',...Object.entries(values).map(([k,n])=>field(labels[k],n)));
+  const toggle=()=>{
+   values.scenario.parentElement.hidden=approval.type!=='e_invoice';
+   values.online.parentElement.hidden=o.source!=='omnigo';
+   for(const k of ['carrier','carrierTax','shipDate'])values[k].parentElement.hidden=values.shipping.value!=='cargo';
+   for(const k of ['url','payment','platform','paidOn'])values[k].parentElement.hidden=values.online.value==='no';
+   for(const n of Object.values(values))n.required=!n.parentElement.hidden;
+  };
+  values.shipping.onchange=values.online.onchange=toggle;toggle();grid.oninput=changed;
+  const prepare=button('Alıcıyı ve stoğu doğrula',()=>{
+   if(Object.values(values).some(n=>!n.parentElement.hidden&&!n.reportValidity()))return;
+   const options=Object.fromEntries(Object.entries(values).map(([k,n])=>[k,n.value.trim()]));
+   options.online=options.online==='yes';
+   void send('prepare',{options});
+  },true);
+  return [formCard(kind+' · Belge hazırlığı',el('small','Paraşüt’te alıcının e-belge kaydı, satış teklifi ve ana depo kontrol edilir. Bu adım fatura kesmez.'),
+   grid,group('fa-actions',prepare,reopen))];
+ }
+ if(state==='approved'){
+  const grid=group('fa-grid',pair('Fatura tarihi',f.date),pair('Toplam',money(o.total)),pair('Alıcı',buyer.name));
+  if(f.to)grid.append(pair('e-Fatura posta kutusu',f.to));
+  for(const [k,v] of Object.entries(options)){
+   if(!v||!labels[k]||k==='online'||k==='scenario'&&approval.type!=='e_invoice'||options.shipping!=='cargo'&&['carrier','carrierTax','shipDate'].includes(k)||
+      !options.online&&['url','payment','platform','paidOn'].includes(k))continue;
+   grid.append(pair(labels[k],choices[k]?.[v]??v));
+  }
+  for(const [id,n] of Object.entries(f.levels)){
+   const line=o.lines.find(l=>String(l.id)===id);
+   grid.append(pair((line?.sku??id)+' · Ana depo',n+' → '+(n-job.hold[id])+' adet'));
+  }
+  const reference=input('','text',100);
+  const issue=button('Resmî '+kind+' kes',()=>{
+   if(reference.value!==o.reference||Date.now()>=f.expires*1000){issue.disabled=true;return;}
+   if(window.confirm(buyer.name+' · '+o.reference+' · '+money(o.total)+'\nFiesta adına gerçek '+kind+' kesilecek ve ana depoda stok hareketi oluşacak. Kesimi onaylıyor musunuz?'))
+    void send('issue',{reference:reference.value,irreversible:true});
+  },true);
+  issue.disabled=true;
+  reference.oninput=()=>{issue.disabled=reference.value!==o.reference||Date.now()>=f.expires*1000;};
+  return [formCard('Son kontrol · '+kind,grid,
+   el('p','Bu işlem gerçek belge oluşturur. Onay '+date(f.expires)+' tarihine kadar geçerlidir.','fa-callout'),
+   field('Kesim için sipariş numarasını yazın · '+o.reference,reference),
+   group('fa-actions',issue,button('Kontrolü yenile',()=>void send('prepare',{options})),reopen))];
+ }
+ const card=formCard(kind+' · Belge takibi',group('fa-grid',pair('Paraşüt fatura kaydı',f.invoice??'Bekleniyor'),
+  pair('Resmî numara',f.number??'Henüz doğrulanmadı'),pair('Kesim isteği',date(job.issueAttempt))));
+ if(['document_pending','document_review','stock_waiting'].includes(state))
+  card.append(button('Belge ve depo durumunu sorgula',()=>void send('refresh',{})));
+ if(!job.sync)return [card];
+ const info={ready:'Gönderim kapalı',missing:'İlan yok',ambiguous:'Birden fazla ilan',stale:'Veri eski',busy:'Önceki işlem açık',
+  barcode:'Barkod farklı',identity:'Kimlik doğrulanamadı',inactive:'İlan kapalı',equal:'Adet eşit',verified:'Doğrulandı',sending:'Gönderiliyor',
+  accepted:'Sonuç bekleniyor',blocked:'Durduruldu',uncertain:'Kontrol gerekiyor'};
+ const table=formCard('Pazaryeri stokları',el('small','Ana depoda kalan adetten diğer açık rezervasyonlar ayrılır. Faturalanan adet ikinci kez düşülmez.'));
+ for(const target of job.sync.targets)table.append(group('fa-grid',pair('Kanal / stok kodu',target.provider+' · '+target.sku),
+  pair('İlan → hedef',(target.from??'—')+' → '+target.quantity),pair('Durum',target.state==='ready'&&job.sync.enabled?'Sırada':info[target.state]??'Kontrol gerekiyor')));
+ return [card,table];
+}
+
+
 function buyerEditor(b={}){
  const kind=select('Müşteri tipi',{person:'Bireysel',company:'Kurumsal'},b.kind);
  const fields={kind,name:input(b.name),email:input(b.email,'email',160),tax:input(b.tax,'text',11),office:input(b.office,'text',100),
@@ -143,6 +220,7 @@ export function orderCenter(root,openHistory,{scroller,openSettings}={}){
   const top=group('fa-toolbar',button('← Listeye dön',list),el('strong',states[state],'fa-chip '+state));
   area.append(top,...summary(job));
   const send=(step,data)=>request(step,{key,version,confirm:true,...data},renderJob);
+  area.append(...fiscalPanels(job,send,()=>{dirty=true;}));
   if(state==='offered'){
    const type=select('Belge türü',docs,'e_archive');
    const confirm=button('İç onay ver',()=>{
@@ -226,11 +304,11 @@ export function orderCenter(root,openHistory,{scroller,openSettings}={}){
   history.setAttribute('aria-haspopup','dialog');
   history.setAttribute('aria-controls','dialog');
   root.append(group('fa-toolbar',...heading,group('fa-actions',link,history,button('+ Yeni taslak',()=>edit(),true))),
-   el('p','İç onay yalnız Omnigo’ya kaydedilir. Resmî fatura kesimi ve stok gönderimi kapalı.','fa-callout'),message,area);
+   el('p','Yeni doğrulanmış siparişler satış teklifi olarak aktarılır. Resmî kesim için ayrıca yönetici onayı gerekir. Pazaryerlerine stok gönderimi kapalı.','fa-callout'),message,area);
   renderList({page,counts:{}},true);
   list();
  }
- const canLeave=()=>!['draft','billing','retry','approve'].includes(pending)&&guard();
+ const canLeave=()=>!['draft','billing','retry','approve','prepare','issue','refresh','reopen'].includes(pending)&&guard();
  function back(){
   if(view==='list')return false;
   if(!pending){

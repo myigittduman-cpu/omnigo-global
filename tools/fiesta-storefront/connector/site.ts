@@ -36,7 +36,7 @@ function page(headers:Headers,profile:Profile|null,notice='',demo=false,ready=tr
 <main>${notice?'<aside role="status">'+esc(notice)+'</aside>':''}
 <section><div class="tag">Fiesta Ankastre · Sipariş ve teklif</div><h1>${signed?'Paraşüt bağlantısı':'Fatura kontrolü'}</h1>
 ${profile?`<p>${profile.grant.offline?'Çevrimdışı erişim ve yenileme doğrulandı.':'Süreli erişim etkin. Çevrimdışı yetki doğrulanamadı.'} Son kontrol · ${esc(dateStamp(profile.checked))} (Türkiye saati)</p>${checksTable(profile.checks)}
-<div class="actions">${action('kontrol','Erişimi yeniden kontrol et')}${action('kapat','Bu tarayıcıdan çık','alt')}</div>`:`<p>Fiesta hesabınızla satış faturalarına, depolara ve ürünlere erişimi kontrol edin. Yeni doğrulanmış siparişlerden müşteri kartı ve satış teklifi oluşturulabilir. Resmî fatura ve stok gönderimi kapalıdır.</p>
+<div class="actions">${action('kontrol','Erişimi yeniden kontrol et')}${action('kapat','Bu tarayıcıdan çık','alt')}</div>`:`<p>Fiesta hesabınızla satış faturalarına, depolara ve ürünlere erişimi kontrol edin. Yeni doğrulanmış siparişlerden müşteri kartı ve satış teklifi oluşturulabilir. Resmî e-Fatura veya e-Arşiv yalnız yetkili yöneticinin siparişe özel ikinci onayıyla düzenlenir. Stok gönderimi kapalıdır.</p>
 ${ready?action('baglan','Paraşüt ile bağlan'):'<b class="warn">Üretim ayarları bekleniyor</b>'}`}</section>
 ${signed?`<section><h2>Satış faturasını doğrula</h2><p>Mevcut bir belgeyi ödenmiş ve onaylanmış sipariş bilgileriyle karşılaştırın. Bu kontrol siparişi değiştirmez.</p>
 <form method="post" action="${home}/eslestir" autocomplete="off"><div class="grid">

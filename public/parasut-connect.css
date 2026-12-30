@@ -163,3 +163,7 @@ body:has(> [data-invoice-standalone]) {
  .parasut-return :is(input,select) {font-size:16px}
  .parasut-return .fa-editor :is(label,button) {min-width:0}
 }
+
+[data-order-center] .fa-grid [hidden]{display:none!important}
+[data-order-center] .fa-grid strong{overflow-wrap:anywhere}
+.fa-chip.issued{color:#95e2c6}.fa-chip.document_review{color:#ffca94}

@@ -2,19 +2,23 @@
 declare(strict_types=1);
 namespace Omnigo;
 
-/** Encrypted order ledger. A panel approval is local and has no conversion capability. */
+/** Encrypted order ledger. The CLI cannot confirm fiscal issuance. */
 final class FiestaParasutOrders
 {
     private FiestaParasutOrderSource $source;
     private Database $db;
+    private Database $portal;
+    private ?FiestaParasutBilling $billing;
     private array $balances=[];
     private const CONTROL='activation';
 
     public function __construct(Database $db,private DeliveryCipher $cipher,private array $stock,
-        private \Closure $estimate,private string $lockFile,Database $ledger)
+        private \Closure $offer,private string $lockFile,Database $ledger,?\Closure $document=null,
+        private ?FiestaParasutStockSync $sync=null)
     {
         if($ledger->mysql()||$ledger===$db)throw new CommerceFailure('Fiesta sipariş deposu ayrılmalı.');
-        $this->db=$ledger;
+        $this->db=$ledger;$this->portal=$db;
+        $this->billing=$document?new FiestaParasutBilling($document):null;
         $this->source=new FiestaParasutOrderSource($db,$cipher,$stock);
         foreach($stock['rows'] as $card)$this->balances[$card['parasutId']]=$card['available'];
     }
@@ -28,7 +32,7 @@ final class FiestaParasutOrders
         $ledger=new Database(['dsn'=>'sqlite:'.$path]);
         $bridge=FiestaParasutBridge::connect($db,4,new CommerceTransport());
         return new self($db,new DeliveryCipher($storage.'/backup.key'),FiestaParasutInventory::local()->snapshot(),
-            $bridge->estimate(...),$storage.'/fiesta-orders.lock',$ledger);
+            $bridge->offer(...),$storage.'/fiesta-orders.lock',$ledger,$bridge->document(...));
     }
 
     private function exclusive(\Closure $action):mixed
@@ -85,16 +89,16 @@ final class FiestaParasutOrders
             $this->db->run('CREATE INDEX IF NOT EXISTS fiesta_orders_status ON fiesta_parasut_orders(company_id,state,updated_at)');
             $control=$this->find(self::CONTROL)??$this->save(['key'=>self::CONTROL,'state'=>'control','since'=>time()+1]);
             $since=$control['since'];
-            $jobs=[];$held=[];$writes=0;
-            $rows=$this->db->all("SELECT * FROM fiesta_parasut_orders WHERE company_id=4 AND state NOT IN ('control','manual','cancelled')");
+            $jobs=[];$held=[];$writes=0;$polls=0;
+            $rows=$this->db->all("SELECT * FROM fiesta_parasut_orders WHERE company_id=4 AND state NOT IN ('control','manual','cancelled','issued') ORDER BY updated_at");
             foreach($rows as $row){
                 $job=$this->open($row);$jobs[$job['key']]=$job;
                 foreach($job['hold']??[] as $id=>$q)$held[$id]=($held[$id]??0)+$q;
             }
-            $closed=array_fill_keys(array_column($this->db->all("SELECT job_key FROM fiesta_parasut_orders WHERE company_id=4 AND state='cancelled'"),'job_key'),true);
+            $closed=array_fill_keys(array_column($this->db->all("SELECT job_key FROM fiesta_parasut_orders WHERE company_id=4 AND state IN ('cancelled','issued')"),'job_key'),true);
             $orders=$this->source->read($since);
             foreach($jobs as $key=>$job){
-                if(isset($orders[$key]))continue;
+                if(isset($orders[$key])||isset($job['issueAttempt']))continue;
                 if($job['state']!=='review'||$job['reason']!=='Kaynak sipariş bulunamadı.')
                     $this->save($this->review($job,'Kaynak sipariş bulunamadı.'));
             }
@@ -104,6 +108,19 @@ final class FiestaParasutOrders
                 $original=$job;
                 $job??=['key'=>$key,'state'=>'review','hold'=>[],'order'=>$order];
                 $changed=$job['order']!==$order;
+                if(isset($job['issueAttempt'])){
+                    if($changed||!empty($order['cancelled'])){
+                        $job['reason']='Kesim isteğinden sonra sipariş değişti. Belge ve iadeyi Paraşüt’te inceleyin.';
+                        $job['state']='document_review';
+                        if($job!==$original)$this->save($job);
+                    }elseif($job['state']!=='document_review'&&$polls<2&&($job['next']??0)<=time()){
+                        $polls++;
+                        $job=$this->reconcile($job);
+                        if(!$job['hold'])foreach($original['hold'] as $id=>$q)$held[$id]-=$q;
+                        $this->save($job);
+                    }
+                    continue;
+                }
                 if($changed&&isset($job['attempted'])&&empty($order['cancelled'])){
                     $job=$this->review($job,'Aktarımdan sonra sipariş değişti. Paraşüt kaydını kontrol edin.');
                     if($job!==$original)$this->save($job);
@@ -150,7 +167,7 @@ final class FiestaParasutOrders
                 try{
                     $this->checkSource($job,$since);
                     $writes++;
-                    $job['offer']=($this->estimate)($this->payload($job),null);
+                    $job['offer']=($this->offer)($this->payload($job),null);
                     $job['state']='offered';
                 }catch(\Throwable $e){
                     $job['state']='review';
@@ -170,6 +187,7 @@ final class FiestaParasutOrders
     private function review(array $job,string $reason):array
     {
         if(isset($job['approval'])){$job['priorApprovals'][]=$job['approval'];unset($job['approval']);}
+        unset($job['fiscal']);
         $job['state']='review';$job['reason']=$reason;
         return $job;
     }
@@ -189,10 +207,104 @@ final class FiestaParasutOrders
             'date'=>$o['date'],'total'=>$o['total'],'buyer'=>$job['correction']??$o['buyer'],'lines'=>$lines];
     }
 
+    private function reserved(?string $exclude=null):array
+    {
+        $held=[];
+        $rows=$this->db->all("SELECT * FROM fiesta_parasut_orders WHERE company_id=4 AND state NOT IN ('control','manual','cancelled','issued','syncing')");
+        foreach($rows as $row){
+            if($row['job_key']===$exclude)continue;
+            foreach($this->open($row)['hold']??[] as $id=>$qty)$held[$id]=($held[$id]??0)+$qty;
+        }
+        return $held;
+    }
+
+    private function documentStep(array $job,int $user,array $input,int $since):array
+    {
+        if(!$this->billing||!isset($job['approval'],$job['offer'])||$job['order']['source']==='manual')
+            throw new CommerceFailure('Onaylı satış teklifi gerekiyor.');
+        $this->checkSource($job,$since);
+        $payload=$this->payload($job);
+        if($input['step']==='refresh'&&isset($job['issueAttempt'])&&in_array($job['state'],['document_review','document_pending','stock_waiting'],true))
+            return $this->reconcile($job);
+        if($job['state']!=='approved'||isset($job['issueAttempt']))throw new CommerceFailure('Kesim için uygun durumda değil.');
+        if($input['step']==='reopen'){
+            $job['priorApprovals'][]=$job['approval'];unset($job['approval'],$job['fiscal']);
+            $job['state']='offered';
+            return $job;
+        }
+        $held=$this->reserved();
+        if($input['step']==='prepare'){
+            $job=$this->billing->prepare($job,$payload,$user,$input,$held);
+            $this->checkSource($job,$since);
+            return $job;
+        }
+        if($input['step']!=='issue')throw new CommerceFailure('Geçersiz belge adımı.');
+        return $this->billing->issue($job,$payload,$user,$input,$held,$this->save(...));
+    }
+
+    private function reconcile(array $job):array
+    {
+        if(!$this->billing)throw new CommerceFailure('Belge bağlantısı yok.');
+        if(!in_array($job['state'],['stock_waiting','syncing'],true)){
+            $job=$this->billing->poll($job,$this->payload($job));
+            if($job['state']!=='stock_waiting')return $job;
+        }
+        $job['next']=time()+90;
+        if(!$this->fresh()||$this->stock['time']<=$job['issueAttempt'])return $job;
+        $f=$job['fiscal'];
+        foreach($f['balances'] as $id=>$amount)if(($this->balances[$id]??null)!==$amount){
+            $job['reason']='Ana depo ile onaylı hareketin kalan adedi farklı. Stok gönderimi durdu.';
+            return $job;
+        }
+        $sync=$this->sync??FiestaParasutStockSync::local($this->portal,$job['issueAttempt']);
+        $other=$this->reserved($job['key']);
+        try{$targets=$sync->targets($this->stock['rows'],$f['balances'],$other,$f['invoice']);}
+        catch(\Throwable){$job['reason']='İlan ve rezervasyonlar yeniden doğrulanacak.';return $job;}
+        if(!isset($job['sync'])){
+            $job['sync']=['enabled'=>$sync->enabled(),'targets'=>$targets,'at'=>time()];
+            $job['hold']=[];
+        }
+        if(!$job['sync']['enabled']){
+            $job['state']='issued';$job['reason']='Fatura ve ana depo doğrulandı. Pazaryeri planı kaydedildi. Gönderim kapalı.';
+            return $job;
+        }
+        $job['state']='syncing';$job['reason']='Pazaryeri sonuçları bekleniyor.';
+        if(!$sync->enabled())return $job;
+        $job=$this->save($job);
+        $deadline=time()+12;
+        foreach($job['sync']['targets'] as $i=>$target){
+            if(time()>=$deadline)break;
+            if(!in_array($target['state'],['ready','sending','accepted'],true))continue;
+            if($target['state']==='ready'&&($target!==($targets[$i]??null)||time()-$job['sync']['at']>900)){
+                $job['sync']['targets'][$i]['state']='blocked';
+                continue;
+            }
+            $result=$sync->advance($target,function(array $sent)use(&$job,$i){
+                $job['sync']['targets'][$i]=$sent;
+                $job=$this->save($job);
+            },$deadline);
+            $job['sync']['targets'][$i]=$result;
+            $job=$this->save($job);
+        }
+        if(!array_intersect(['ready','sending','accepted'],array_column($job['sync']['targets'],'state'))){
+            $job['state']='issued';$job['reason']='Belge doğrulandı. Kanal sonuçlarını inceleyin.';
+        }
+        return $job;
+    }
+
+    private function visible(array $job):array
+    {
+        unset($job['fiscal']['proof']);
+        if(isset($job['sync']))foreach($job['sync']['targets'] as $i=>$target)
+            $job['sync']['targets'][$i]=array_intersect_key($target,array_flip(['provider','sku','quantity','from','state']));
+        return ['job'=>$job];
+    }
+
+
     private function listing(array $input,array $control):array
     {
         $state=$input['filter']??'';
-        if(!in_array($state,['','offered','approved','review','cancelled','manual','queued','sending'],true))throw new CommerceFailure('Durum geçersiz.');
+        if(!in_array($state,['','offered','approved','review','cancelled','manual','queued','sending','document_pending','document_review','stock_waiting','issued','syncing'],true))throw new CommerceFailure('Durum geçersiz.');
         $groups=$this->db->all("SELECT state,COUNT(*) n FROM fiesta_parasut_orders WHERE company_id=4 AND state<>'control' GROUP BY state");
         $counts=array_map('intval',array_column($groups,'n','state'));
         $total=$state===''?array_sum($counts):($counts[$state]??0);
@@ -226,14 +338,16 @@ final class FiestaParasutOrders
         if(!is_string($key)||!preg_match('/^[a-f0-9]{64}$/D',$key))throw new CommerceFailure('Sipariş seçin.');
         $job=$this->find($key);
         if(!$job)throw new CommerceFailure('Sipariş bulunamadı.');
-        if($step==='detail')return ['job'=>$job];
+        if($step==='detail')return $this->visible($job);
         return $this->exclusive(function()use($key,$user,$step,$input,$control){
             $j=$this->find($key);
             if(!$j||($input['version']??null)!==$j['version']||($input['confirm']??null)!==true)
                 throw new CommerceFailure('Onay veya kayıt sürümü geçersiz. Yenileyin.');
-            if($step==='approve'&&$j['state']==='offered'&&isset($j['offer'])&&in_array($input['type']??null,['e_invoice','e_archive'],true)){
+            if(in_array($step,['prepare','issue','refresh','reopen'],true)){
+                $j=$this->documentStep($j,$user,$input,$control['since']);
+            }elseif($step==='approve'&&$j['state']==='offered'&&isset($j['offer'])&&in_array($input['type']??null,['e_invoice','e_archive'],true)){
                 $this->checkSource($j,$control['since']);
-                $id=($this->estimate)($this->payload($j),$j['offer']);
+                $id=($this->offer)($this->payload($j),$j['offer']);
                 if($id!==$j['offer'])throw new CommerceFailure('Satış teklifi değişti.');
                 $this->checkSource($j,$control['since']);
                 $j['approval']=['by'=>$user,'at'=>time(),'type'=>$input['type'],'offer'=>$id];
@@ -247,7 +361,7 @@ final class FiestaParasutOrders
                 $this->checkSource($j,$control['since']);
                 $j['blocked']=false;$j['next']=0;$j['state']='queued';$j['reason']='';$j['retryBy']=$user;
             }else throw new CommerceFailure('Bu adım için sipariş uygun değil.');
-            return ['job'=>$this->save($j)];
+            return $this->visible($this->save($j));
         });
     }
 

@@ -142,7 +142,8 @@ async function inventoryPage(c:SiteConfig,p:Profile,list:InventoryList,page:numb
 async function dispatch(c:SiteConfig,p:Profile,db:Store,input:Fields):Promise<unknown>{
   switch(input.action){
     case 'history':return historyPage(c,p,input);
-    case 'estimate':case 'verifyEstimate':return processOffer(c,p,db,input);
+    case 'createOffer':case 'verifyOffer':return processOffer(c,p,db,input);
+    case 'prepareDocument':case 'issueDocument':case 'checkDocument':return fiscalAction(c,p,db,input);
     case 'status':return {offline:p.grant.offline,checked:p.checked,ok:p.checks.every(v=>v.ok),mode:'read'};
     case 'products':case 'warehouses':return inventoryPage(c,p,input.action,Number(input.page));
     case 'archivedProducts':return inventoryPage(c,p,'products',Number(input.page),undefined,false,true);

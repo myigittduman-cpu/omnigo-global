@@ -38,7 +38,23 @@ try{
         return $offers[$input['key']]=(string)(1000+count($offers));
     };
     $repository=new Database(['dsn'=>'sqlite::memory:']);
-    $ledger=new FiestaParasutOrders($db,$cipher,$stock,$mock,$lock,$repository);
+    $calls=[];$loseResponse=false;$wrongBalance=false;
+    $document=static function(string $op,array $input)use(&$calls,&$loseResponse,&$wrongBalance):array{
+        $calls[]=$op;
+        checkOrder($input['warehouse']==='5'&&$input['actor']==='8'&&$input['options']['tax']==='12345678901','document binding');
+        if($op==='prepareDocument')return ['type'=>$input['documentType'],'date'=>gmdate('Y-m-d',time()+10800),
+            'proof'=>str_repeat('A',40),'expires'=>time()+300,'levels'=>[11=>26],'to'=>$input['documentType']==='e_invoice'?'urn:mail:pk@example.invalid':''];
+        if($op==='issueDocument'){
+            checkOrder($input['proof']===str_repeat('A',40)&&$input['consent']==='ISSUE_OFFICIAL','invalid consent');
+            if($loseResponse)throw new RuntimeException('Lost response');
+            return ['state'=>'waiting','invoice'=>'123'];
+        }
+        checkOrder($op==='checkDocument'&&!isset($input['consent']),'invalid poll');
+        return ['state'=>'issued','invoice'=>'123','document'=>'456','number'=>'FA123','type'=>$input['documentType'],
+            'date'=>$input['dateOfIssue'],'movements'=>[11=>2],'balances'=>[11=>$wrongBalance?23:24],'warehouse'=>'5'];
+    };
+    $ledger=new FiestaParasutOrders($db,$cipher,$stock,$mock,$lock,$repository,$document);
+
     $start=$ledger->run()['since'];
     while(time()<$start)usleep(50000);
     $now=gmdate('c');
@@ -105,6 +121,105 @@ try{
     checkOrder(count($offers)===14&&$ledger->handle(8,['filter'=>'manual'])['total']===1,'manual isolation');
     checkOrder(!$db->one("SELECT name FROM sqlite_master WHERE name='fiesta_parasut_orders'"),'source schema changed');
     foreach($repository->all('SELECT payload FROM fiesta_parasut_orders') as $stored)checkOrder(!str_contains($stored['payload'],'Alıcı'),'encryption');
+    $db->pdo->exec("CREATE TABLE inventory_listings(company_id INT,sku TEXT,listing_key TEXT,remote_id TEXT,provider TEXT,source_quantity INT,evidence TEXT,observed_at TEXT);
+        CREATE TABLE marketplace_stock_requests(company_id INT,listing_key TEXT,state TEXT)");
+    $evidence=json_encode(['skuConfirmed'=>true,'identityVerified'=>true,'saleActive'=>true,'stockWriteEligible'=>true],JSON_THROW_ON_ERROR);
+    foreach(Omnigo\MarketplaceStockJob::CHANNELS as $provider=>$label){
+        $db->run('INSERT INTO inventory_listings VALUES(4,?,?,?,?,26,?,?)',['FA12','key-'.$provider,'remote-'.$provider,$label,$evidence,gmdate('c')]);
+    }
+    $id=$bySource['n11']['key'];
+    $exec=static fn(string $step,array $data=[],int $actor=8)=>$ledger->handle($actor,$data+['step'=>$step,'key'=>$id,'version'=>$get($id)['version'],'confirm'=>true])['job'];
+    $exec('approve',['type'=>'e_invoice']);
+    $fields=['options'=>['tax'=>'12345678901','city'=>'Kayseri','district'=>'Talas','scenario'=>'commercial','shipping'=>'pickup',
+        'url'=>'https://test.invalid','platform'=>'Kart','payment'=>'ODEMEARACISI','paidOn'=>gmdate('Y-m-d')]];
+    $consent=['irreversible'=>true,'reference'=>$get($id)['order']['reference']];
+    denyOrder(fn()=>$exec('issue',$consent));
+    $preview=$exec('prepare',$fields);
+    checkOrder(!isset($preview['fiscal']['proof'])&&!isset($get($id)['fiscal']['proof']),'proof leaked');
+    denyOrder(fn()=>$exec('issue',['reference'=>'x']+$consent));denyOrder(fn()=>$exec('issue',$consent,9));
+    denyOrder(fn()=>$exec('issue',['irreversible'=>false]+$consent));
+    $exec('reopen');denyOrder(fn()=>$exec('issue',$consent));
+    $exec('approve',['type'=>'e_archive']);$exec('prepare',$fields);
+    $ledger->run();checkOrder($calls===['prepareDocument','prepareDocument'],'automatic issue');
+    $loseResponse=true;
+    $sent=$exec('issue',$consent);
+    checkOrder($sent['state']==='document_pending','uncertain response');
+    denyOrder(fn()=>$exec('issue',$consent));
+    $wrongBalance=true;checkOrder($exec('refresh')['state']==='document_review','wrong balance accepted');
+    $wrongBalance=false;
+    $waiting=$exec('refresh');
+    checkOrder($waiting['state']==='stock_waiting'&&array_sum($waiting['hold'])===2,'premature release');
+    $stock['time']=time()+1;
+    foreach($stock['rows'] as &$card)$card['quantity']=$card['available']=24;
+    unset($card);
+    $beforeSettlement=$repository->one('SELECT * FROM fiesta_parasut_orders WHERE job_key=?',[$id]);
+    $renewed=new FiestaParasutOrders($db,$cipher,$stock,$mock,$lock,$repository,$document);
+    $final=$renewed->handle(8,['step'=>'refresh','key'=>$id,'version'=>$waiting['version'],'confirm'=>true])['job'];
+    checkOrder($final['state']==='issued'&&!$final['hold']&&$final['fiscal']['balances'][11]===24,'inventory double debit');
+    checkOrder(!$final['sync']['enabled']&&count($final['sync']['targets'])===11&&array_unique(array_column($final['sync']['targets'],'quantity'))===[0],'reserved quantities');
+    $renewed->run();checkOrder(array_count_values($calls)['issueDocument']===1&&!$db->all('SELECT * FROM marketplace_stock_requests'),'live side effect');
+    $gateway=new class implements Omnigo\MarketplaceStockGateway{
+        public int $writes=0;public int $quantity=26; public string $provider='';public bool $lose=false;
+        public function read(array $configuration,string $sku,int $deadline):array{
+            return ['merchantSku'=>$sku,'saleActive'=>true,'remoteIds'=>['remote-'.$this->provider],
+                'quantity'=>$this->quantity,'configuredQuantity'=>$this->quantity];
+        }
+        public function submit(array $configuration,array $listing,int $quantity,int $deadline):string{
+            $this->writes++;$this->quantity=$quantity;
+            if($this->lose)throw new RuntimeException('lost response');
+            return 'mock';
+        }
+        public function status(array $configuration,string $receipt,int $deadline):string{return 'done';}
+    };
+    $sync=new Omnigo\FiestaParasutStockSync($db,static function(string $p)use($gateway){
+        $gateway->provider=$p;
+        return [$gateway,['enabled'=>true]];
+    });
+    // Replay a separate, in-memory settlement from the exact same checkpoint with fake channel adapters.
+    $repository->pdo->beginTransaction();
+    try{
+        $repository->run('UPDATE fiesta_parasut_orders SET payload=?,version=?,state=? WHERE job_key=?',
+            [$beforeSettlement['payload'],$beforeSettlement['version'],$beforeSettlement['state'],$id]);
+        $channels=[];
+        foreach(FiestaParasutOrderFlow::CHANNELS as $provider){
+            $channels[$provider]=clone $gateway;
+            $channels[$provider]->provider=$provider;
+        }
+        $active=new Omnigo\FiestaParasutStockSync($db,static fn(string $channel)=>[$channels[$channel],['enabled'=>true]]);
+        $worker=new FiestaParasutOrders($db,$cipher,$stock,$mock,$lock,$repository,$document,$active);
+        $combined=$worker->handle(8,['step'=>'refresh','key'=>$id,'version'=>$waiting['version'],'confirm'=>true])['job'];
+        checkOrder($combined['state']==='syncing'&&array_count_values(array_column($combined['sync']['targets'],'state'))===['accepted'=>11],'receipt checkpoint');
+        $scope='fiesta-orders:'.$id;
+        $row=$repository->one('SELECT payload FROM fiesta_parasut_orders WHERE job_key=?',[$id]);
+        $task=$cipher->open(4,$scope,$row['payload']);
+        $task['next']=time()-1;
+        $repository->run('UPDATE fiesta_parasut_orders SET payload=? WHERE job_key=?',[$cipher->seal(4,$scope,$task),$id]);
+        $worker->run();$worker->run();
+        $completed=$get($id);
+        checkOrder($completed['state']==='issued'&&array_count_values(array_column($completed['sync']['targets'],'state'))===['verified'=>11],'end-to-end readback');
+        checkOrder(array_sum(array_column($channels,'writes'))===11&&array_count_values($calls)['issueDocument']===1,'repeat after cron');
+    }finally{$repository->pdo->rollBack();}
+    $plans=$sync->targets($stock['rows'],[11=>24],[],'123');
+    checkOrder(count($plans)===11&&count(array_unique(array_column($plans,'id')))===11,'plan count');
+    $checkpoint=static function(array $state):void{checkOrder($state['state']==='sending','missing checkpoint');};
+    foreach($plans as $plan){
+        $gateway->quantity=26;
+        $accepted=$sync->advance($plan,$checkpoint,time()+20);
+        checkOrder($accepted['state']==='accepted'&&$gateway->quantity===24,'not absolute');
+        $verified=$sync->advance($accepted,$checkpoint,time()+20);
+        checkOrder($verified['state']==='verified'&&$sync->advance($verified,$checkpoint,time()+20)===$verified,'receipt or replay');
+    }
+    checkOrder($gateway->writes===11,'repeated writes');
+    $gateway->quantity=26;$gateway->lose=true;
+    $unknown=$sync->advance($plans[0],$checkpoint,time()+20);
+    checkOrder($unknown['state']==='uncertain'&&$sync->advance($unknown,$checkpoint,time()+20)===$unknown&&$gateway->writes===12,'ambiguous retry');
+    $db->run("INSERT INTO inventory_listings SELECT * FROM inventory_listings WHERE provider='n11'");
+    $db->run("INSERT INTO marketplace_stock_requests VALUES(4,'key-trendyol','uncertain')");
+    $db->run("UPDATE inventory_listings SET observed_at='2022-01-01' WHERE provider='Hepsiburada'");
+    $states=array_column($sync->targets($stock['rows'],[11=>24],[],'123'),'state','provider');
+    checkOrder($states['trendyol']==='busy'&&$states['n11']==='ambiguous'&&$states['hepsiburada']==='stale','listings');
+    echo "PASS fiscal preflight, explicit consent, lost response, held stock, 11 simulated channel submissions and readbacks, blocked stale, duplicate and uncertain listings\n";
+
     echo "PASS 13 source adapters, price projection, encrypted billing, cutoff, holds, cancellation, deduplication, manual drafts and local approval\n";
 }finally{
     foreach($files as $file)if(is_file($file))unlink($file);
