@@ -1,0 +1,150 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {stripTypeScriptTypes} from 'node:module';
+import test from 'node:test';
+import {runInNewContext} from 'node:vm';
+
+// A private fake fetch is the only permitted transport in this test context.
+const code=stripTypeScriptTypes(readFileSync(new URL('./history.ts',import.meta.url),'utf8'));
+const baseUrl='https://accounting.invalid/v4/';
+const config={company:'5555555',client:'unused-client',secret:'unused-secret'};
+const profile={primary:'67890',grant:{access:'test-only'},checked:0};
+const input={company:4,action:'history',resource:'sales',page:1};
+const link=(type,id)=>({type,id});
+const row=(type,id,attributes={},relationships={})=>({type,id,attributes,relationships});
+const ref=(type,id)=>({data:link(type,id)});
+const fixture=(data=[],included=[],meta={})=>({data,included,
+  meta:{current_page:1,total_pages:data.length?1:0,total_count:data.length,...meta}});
+const failure=status=>error=>error.status===status&&error.message==='service';
+class Upstream extends Error{
+  constructor(status){super('service');this.status=status;}
+}
+const isObj=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
+const digits=v=>typeof v==='string'&&/^[1-9]\d{0,17}$/.test(v);
+function harness(reply){
+  const calls=[];
+  const page=runInNewContext(code+'\nhistoryPage',{
+    Upstream,isObj,digits,baseUrl,URLSearchParams,AbortSignal,
+    integerValue:v=>(typeof v==='number'||typeof v==='string')&&/^-?\d{1,9}$/.test(String(v))?Number(v):null,
+    relationship:(r,k)=>{const data=r.relationships?.[k]?.data;return data?.type===k+'s'&&digits(data.id)?data.id:'';},
+    authorized:async(c,p,read)=>read(p.grant),
+    jsonResponse:async response=>response,
+    fetch:async(url,init)=>{
+      calls.push({url:new URL(url),init});
+      if(reply instanceof Error)throw reply;
+      return structuredClone(reply);
+    }
+  });
+  return {calls,read:async(options={},p=profile,c=config)=>structuredClone(await page(c,p,{...input,...options}))};
+}
+const invoice={issue_date:'2026-12-31',due_date:'2027-01-15',archived:false,invoice_no:'FA20260000000007',
+  item_type:'invoice',payment_status:'partially_paid',net_total:'1000.005',remaining:'50',currency:'TRL',
+  description:'HIDDEN',tax_number:'HIDDEN',billing_address:'HIDDEN',order_no:'HIDDEN'};
+
+test('signed input selects exactly one bounded read, newest documents first',async()=>{
+  for(const [resource,path,include] of [['sales','sales_invoices','payments'],['purchases','purchase_bills','payments'],
+    ['offers','sales_offers',null],['movements','stock_movements','product']]){
+    const {calls,read}=harness(fixture([],[],{current_page:'2',total_pages:'3',total_count:'61'}));
+    const result=await read({resource,page:2,...(resource==='movements'?{}:{archived:false})});
+    assert.deepEqual(result,{resource,page:2,pages:3,total:61,rows:[]});
+    assert.equal(calls.length,1);
+    const [{url,init}]=calls;
+    assert.equal(url.origin+url.pathname,baseUrl+config.company+'/'+path);
+    assert.equal(url.searchParams.get('page[number]'),'2');
+    assert.equal(url.searchParams.get('page[size]'),'25');
+    assert.equal(url.searchParams.get('sort'),resource==='movements'?'-id':'-issue_date');
+    assert.equal(url.searchParams.get('include'),include);
+    assert.equal(url.searchParams.get('filter[archived]'),resource==='movements'?null:'false');
+    assert.equal(init.method,'GET');
+    assert.equal(init.redirect,'error');
+    assert.equal(init.body,undefined);
+    assert.equal(init.headers.Authorization,'Bearer test-only');
+    assert.ok(init.signal instanceof AbortSignal);
+    assert.ok(!url.href.includes('test-only'));
+  }
+});
+test('sale projects only safe fields, with payments linked to this invoice, newest first',async()=>{
+  const sale=row('sales_invoices','81220',invoice,{
+    contact:ref('contacts','1500'),payments:{data:[link('payments','221'),link('payments','222')]}});
+  const included=[
+    row('payments','222',{date:'2026-12-31',currency:'TRY',amount:'1.25',notes:'HIDDEN'},{payable:ref('sales_invoices','81220')}),
+    row('contacts','1500',{name:'HIDDEN',email:'HIDDEN',phone:'HIDDEN'}),
+    row('payments','999',{date:'2026-12-31',currency:'TRY',amount:'9.00',notes:'HIDDEN'}),
+    row('payments','221',{date:'2026-12-30',currency:'TRL',amount:30,notes:'HIDDEN'})];
+  const {read}=harness(fixture([sale],included));
+  const result=await read();
+  assert.deepEqual(result.rows,[{number:'FA20260000000007',date:'2026-12-31',dueDate:'2027-01-15',kind:'invoice',
+    status:'partially_paid',currency:'TRY',totalCents:100001,remainingCents:5000,archived:false,
+    payments:[{date:'2026-12-31',currency:'TRY',amountCents:125},{date:'2026-12-30',currency:'TRY',amountCents:3000}]}]);
+  assert.doesNotMatch(JSON.stringify(result),/HIDDEN|81220|5555555|test-only|unused-|67890/);
+});
+test('archived bill preserves exact zeros, negatives and sequence, ignoring free text',async()=>{
+  const bill=row('purchase_bills','501',{...invoice,invoice_no:null,invoice_series:'T',invoice_id:'0007',archived:true,
+    net_total:'-2.675',remaining:'0',item_type:'refund',currency:'EUR',payment_status:'paid'},{payments:{data:[]}});
+  const {read,calls}=harness(fixture([bill]));
+  const result=await read({resource:'purchases',archived:true});
+  assert.equal(calls[0].url.searchParams.get('filter[archived]'),'true');
+  assert.deepEqual(result.rows,[{date:invoice.issue_date,dueDate:invoice.due_date,number:'T0007',kind:'refund',
+    status:'paid',currency:'EUR',totalCents:-268,remainingCents:0,archived:true,payments:[]}]);
+  await assert.rejects(read({resource:'purchases',archived:false}),failure(502));
+});
+test('offers never expose text, contact fields, hidden IDs or invoice details',async()=>{
+  const offer=row('sales_offers','9900',{...invoice,status:'accepted',order_no:'OFF-334',content:'HIDDEN'});
+  const {read}=harness(fixture([offer]));
+  const {rows}=await read({resource:'offers'});
+  assert.deepEqual(rows,[{number:'OFF-334',kind:'offer',date:invoice.issue_date,dueDate:invoice.due_date,
+    status:'accepted',currency:'TRY',totalCents:100001,remainingCents:null,archived:false,payments:null}]);
+});
+test('unknown values retain null, with no currency conversion or zero substitution',async()=>{
+  for(const number of ['+90 555 111 11 11','5551112233','11111111111','TR'+'1'.repeat(24),'name@example.test','Buyer 123','a'.repeat(96)]){
+    const item=row('sales_invoices','1',{invoice_no:number,issue_date:'2025-02-29',due_date:'tomorrow',
+      archived:'false',net_total:'1,20',remaining:[],item_type:'HIDDEN',currency:'HIDDEN',payment_status:'HIDDEN'});
+    const result=await harness(fixture([item])).read();
+    assert.ok(Object.values(result.rows[0]).every(v=>v===null));
+  }
+});
+test('movement uses its own product link and signed quantity without exposing product or warehouse IDs',async()=>{
+  const movements=['-1.25',2,0,'?'].map((quantity,i)=>row('stock_movements',String(10-i),{quantity,date:'2026-12-22',
+    detail_no:'HIDDEN'},{warehouse:ref('warehouses',i?'48155':profile.primary),product:ref('products',i?'4':'3'),
+      source:ref(i?'contacts':'sales_invoice_details','3345')}));
+  const related=[row('products','4',{code:'name@example.test'}),row('products','3',{name:'HIDDEN',code:'FA-123'})];
+  const {read}=harness(fixture(movements,related));
+  const {rows}=await read({resource:'movements'});
+  assert.deepEqual(rows[0],{sku:'FA-123',date:'2026-12-22',quantity:-1.25,mainWarehouse:true,
+    type:'sales_invoice_details',direction:'out'});
+  assert.deepEqual(rows.slice(1).map(r=>[r.sku,r.quantity,r.mainWarehouse,r.type,r.direction]),
+    [[null,2,false,null,'in'],[null,0,false,null,null],[null,null,false,null,null]]);
+  assert.equal((await read({resource:'movements'},{...profile,primary:undefined})).rows[0].mainWarehouse,null);
+});
+test('partial payment sets never appear complete and a mismatched owner is rejected',async()=>{
+  const sale=row('sales_invoices','1',invoice,{payments:{data:[link('payments','12')]}});
+  assert.equal((await harness(fixture([sale])).read()).rows[0].payments,null);
+  const unrelated=row('payments','12',{amount:'34.50'},{payable:ref('purchase_bills','1')});
+  await assert.rejects(harness(fixture([sale],[unrelated])).read(),failure(502));
+  const shared=row('payments','12',{amount:'34.50'});
+  await assert.rejects(harness(fixture([sale,{...sale,id:'2'}],[shared])).read(),failure(502));
+  const excessive={...sale,relationships:{payments:{data:Array.from({length:26},(_,i)=>link('payments',String(i+1)))}}};
+  assert.equal((await harness(fixture([excessive])).read()).rows[0].payments,null);
+});
+test('rejects cross-company, alternate action, path, projection, archive and page injection before transport',async()=>{
+  const {read,calls}=harness(fixture());
+  for(const bad of [{company:5},{company:'4'},{action:'estimate'},{resource:'__proto__'},{resource:'../contacts'},
+    {page:0},{page:'2'},{page:10001},{page:1.3},{archived:'true'},{resource:'movements',archived:false},
+    {include:'contact'},{id:42},{path:'contacts'},{profile:{}}])await assert.rejects(read(bad),failure(400));
+  await assert.rejects(read({},profile,{...config,company:'1/contacts'}),failure(400));
+  assert.equal(calls.length,0);
+});
+test('metadata, archive mismatches, duplicate records, and invalid types fail closed',async()=>{
+  const sale=row('sales_invoices','24',invoice);
+  for(const bad of [fixture([sale],[],{current_page:2}),fixture([sale],[],{total_pages:0}),
+    fixture([sale],[],{total_pages:10001}),fixture([sale],[],{total_count:0}),fixture([sale,sale]),
+    fixture([row('contacts','2',invoice)]),fixture(Array(26).fill(sale)),fixture([sale],Array(626).fill({})),{}]){
+    await assert.rejects(harness(bad).read(),failure(502));
+  }
+  await assert.rejects(harness(fixture([sale])).read({archived:true}),failure(502));
+  assert.deepEqual(await harness(fixture()).read(),{resource:'sales',page:1,pages:0,total:0,rows:[]});
+});
+test('quota errors propagate and unexpected transport details stay private',async()=>{
+  await assert.rejects(harness(new Upstream(429)).read(),failure(429));
+  await assert.rejects(harness(new Error('HIDDEN')).read(),failure(503));
+});

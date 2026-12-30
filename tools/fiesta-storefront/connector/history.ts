@@ -1,0 +1,132 @@
+// Prefix for the signed Fiesta bridge. No caller-supplied path, company or projection.
+type HistoryResource='sales'|'purchases'|'offers'|'movements';
+const historyPaths={
+  sales:'sales_invoices',purchases:'purchase_bills',offers:'sales_offers',movements:'stock_movements'
+} as const;
+
+function historyChoice(value:unknown,allowed:readonly string[]):string|null{
+  return typeof value==='string'&&allowed.includes(value)?value:null;
+}
+function historyDate(value:unknown):string|null{
+  if(typeof value!=='string'||!/^\d{4}-\d\d-\d\d$/.test(value))return null;
+  const time=Date.parse(value+'T00:00:00Z');
+  return Number.isFinite(time)&&new Date(time).toISOString().slice(0,10)===value?value:null;
+}
+function historyCurrency(value:unknown):string|null{
+  return value==='TRL'?'TRY':historyChoice(value,['TRY','USD','EUR','GBP']);
+}
+function historyCents(value:unknown):number|null{
+  if(typeof value!=='number'&&typeof value!=='string')return null;
+  const match=/^(-?)(\d{1,12})(?:\.(\d{1,12}))?$/.exec(String(value));
+  if(!match)return null;
+  const digits3=(match[3]||'').padEnd(3,'0').slice(0,3);
+  const cents=Number(match[2])*100+Math.floor((Number(digits3)+5)/10);
+  return cents&&match[1]?-cents:cents;
+}
+function historyCode(value:unknown):string|null{
+  if(typeof value!=='string')return null;
+  const code=value.trim();
+  if(!/^[A-Za-z0-9][A-Za-z0-9._/-]{0,39}$/.test(code)||!/[0-9]/.test(code))return null;
+  if(/^TR\d{24}$/i.test(code)||/^\d{10,12}$/.test(code.replace(/[./-]/g,'')))return null;
+  return code;
+}
+function historyNumber(a:Fields,offer:boolean):string|null{
+  if(offer)return historyCode(a.offer_no)??historyCode(a.order_no);
+  const number=historyCode(a.invoice_no);
+  if(number!==null)return number;
+  const series=a.invoice_series,id=a.invoice_id;
+  if(typeof series!=='string'||!/^[A-Za-z0-9]{1,10}$/.test(series)||
+     (typeof id!=='string'&&typeof id!=='number')||!/^\d{1,12}$/.test(String(id)))return null;
+  return historyCode(series+String(id));
+}
+function historyLink(row:Fields,name:string):unknown{
+  const rel=isObj(row.relationships)?row.relationships[name]:null;
+  return isObj(rel)?rel.data:undefined;
+}
+function historyRelated(included:unknown,type:'payments'|'products'):Map<string,Fields>{
+  const byId=new Map<string,Fields>();
+  if(included===undefined)return byId;
+  if(!Array.isArray(included)||included.length>625)throw new Upstream(502);
+  for(const child of included){
+    if(!isObj(child)||child.type!==type)continue;
+    if(!digits(child.id)||!isObj(child.attributes)||byId.has(child.id))throw new Upstream(502);
+    byId.set(child.id,child);
+  }
+  return byId;
+}
+function historyPayments(row:Fields,children:Map<string,Fields>,seen:Set<string>){
+  const refs=historyLink(row,'payments');
+  // Missing or incomplete linkage is different from a verified empty payment list.
+  if(!Array.isArray(refs)||refs.length>25)return null;
+  const payments=[];
+  for(const ref of refs){
+    if(!isObj(ref)||ref.type!=='payments'||!digits(ref.id)||seen.has(ref.id))throw new Upstream(502);
+    seen.add(ref.id);
+    const child=children.get(ref.id);
+    if(!child||!isObj(child.attributes))return null;
+    const owner=historyLink(child,'payable');
+    if(owner!==undefined&&(!isObj(owner)||owner.type!==row.type||owner.id!==row.id))throw new Upstream(502);
+    const a=child.attributes;
+    payments.push({date:historyDate(a.date),currency:historyCurrency(a.currency),amountCents:historyCents(a.amount)});
+  }
+  return payments.sort((a,b)=>(b.date??'').localeCompare(a.date??''));
+}
+function historyMovement(row:Fields,a:Fields,products:Map<string,Fields>,primary:string|undefined){
+  const product=products.get(relationship(row,'product'));
+  const sku=product&&isObj(product.attributes)?historyCode(product.attributes.code):null;
+  const warehouse=relationship(row,'warehouse'),source=historyLink(row,'source');
+  const type=isObj(source)?historyChoice(source.type,['shipment_documents','sales_invoice_details','purchase_bill_details']):null;
+  const value=a.quantity;
+  const quantity=(typeof value==='number'||typeof value==='string')&&/^-?\d{1,9}(?:\.\d{1,8})?$/.test(String(value))?Number(value):null;
+  return {date:historyDate(a.date),quantity,sku,type,
+    direction:quantity===null||quantity===0?null:quantity>0?'in':'out',
+    mainWarehouse:warehouse&&digits(primary)?warehouse===primary:null};
+}
+function historyDocument(row:Fields,a:Fields,resource:HistoryResource,children:Map<string,Fields>,paymentIds:Set<string>){
+  const offer=resource==='offers';
+  const kind=offer?'offer':historyChoice(a.item_type,resource==='sales'?
+    ['invoice','export','estimate','cancelled','recurring_invoice','recurring_estimate','recurring_export','refund']:
+    ['purchase_bill','cancelled','recurring_purchase_bill','refund']);
+  const status=offer?historyChoice(a.status,['accepted','rejected','waiting']):
+    historyChoice(a.payment_status,['paid','overdue','unpaid','partially_paid','not_due','unscheduled']);
+  return {date:historyDate(a.issue_date),dueDate:historyDate(a.due_date),number:historyNumber(a,offer),
+    kind,status,currency:historyCurrency(a.currency),totalCents:historyCents(a.net_total),
+    remainingCents:offer?null:historyCents(a.remaining),archived:typeof a.archived==='boolean'?a.archived:null,
+    payments:offer?null:historyPayments(row,children,paymentIds)};
+}
+async function historyPage(c:SiteConfig,p:Profile,input:Fields){
+  const {resource,page,archived}=input;
+  if(input.action!=='history'||input.company!==4||!digits(c.company)||
+     (resource!=='sales'&&resource!=='purchases'&&resource!=='offers'&&resource!=='movements')||
+     typeof page!=='number'||!Number.isSafeInteger(page)||page<1||page>10000||
+     (archived!==undefined&&(typeof archived!=='boolean'||resource==='movements'))||
+     Object.keys(input).some(k=>!['company','action','resource','page','archived'].includes(k)))throw new Upstream(400);
+  const path=historyPaths[resource],movement=resource==='movements';
+  const query=new URLSearchParams({'page[number]':String(page),'page[size]':'25',sort:movement?'-id':'-issue_date'});
+  if(archived!==undefined)query.set('filter[archived]',String(archived));
+  if(resource!=='offers')query.set('include',movement?'product':'payments');
+  const url=baseUrl+c.company+'/'+path+'?'+query;
+  const response=await authorized(c,p,async grant=>{
+    try{
+      return await jsonResponse(await fetch(url,{method:'GET',headers:{Authorization:'Bearer '+grant.access,
+        Accept:'application/vnd.api+json, application/json'},redirect:'error',signal:AbortSignal.timeout(10000)}));
+    }catch(error){if(error instanceof Upstream)throw error;throw new Upstream(503);}
+  });
+  const meta=isObj(response.meta)?response.meta:{};
+  const pages=integerValue(meta.total_pages),total=integerValue(meta.total_count);
+  if(!Array.isArray(response.data)||response.data.length>25||pages===null||pages<0||pages>10000||
+     page>Math.max(1,pages)||(pages===0&&response.data.length>0)||
+     (meta.current_page!==undefined&&integerValue(meta.current_page)!==page)||
+     (total!==null&&(total<response.data.length||total>pages*25)))throw new Upstream(502);
+  const children=historyRelated(response.included,movement?'products':'payments');
+  const ids=new Set<string>(),paymentIds=new Set<string>();
+  const rows=response.data.map((row:unknown)=>{
+    if(!isObj(row)||row.type!==path||!digits(row.id)||!isObj(row.attributes)||ids.has(row.id))throw new Upstream(502);
+    ids.add(row.id);
+    const a=row.attributes;
+    // Never relabel current invoices if the supplier ignored an archive filter.
+    if(archived!==undefined&&a.archived!==archived)throw new Upstream(502);
+    return movement?historyMovement(row,a,children,p.primary):historyDocument(row,a,resource,children,paymentIds);
+  });
+  return {resource,page,pages,total,rows};
+}
