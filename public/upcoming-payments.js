@@ -104,7 +104,7 @@ export function upcomingPayments(overview,channel='all',marketplaces=[],company=
     </tr></thead>
     ${tableRows.map(market=>paymentGroup(market,editing,!excluded.has(market.name),canManage,manualRecords,manualForecastChannels.has(market.name))).join('')}
     ${emptyWeb?html`<tbody class="upcoming-payments-group"><tr class="upcoming-payment-entry">
-     <th scope="row" class="upcoming-payments-market"><div class="upcoming-market-identity">${platform(web.label)}</div></th>
+     <th scope="row" class="upcoming-payments-market"><div class="upcoming-market-identity">${platform(web.label)}${web.id==='website'?html`<span class="fiesta-payout-name">Fiesta Ankastre<small>Web · PayTR</small></span>`:''}</div></th>
      <td class="upcoming-payment-market-arrow" aria-hidden="true">${paymentArrow}</td>
      <td class="upcoming-payments-date">—</td>
      <td class="upcoming-payment-arrow" aria-hidden="true">${paymentArrow}</td>

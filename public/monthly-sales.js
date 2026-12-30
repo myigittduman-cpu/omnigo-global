@@ -1,3 +1,5 @@
+import {fiestaSalesChannel} from './vizyona-web-orders.js';
+import {marketplaceLogo} from './marketplace-branding.js';
 import {refundCoverageNote} from './sales-refund-notice.js';
 import {customerSensitiveVisibility} from './customer-sensitive-visibility.js';
 import {t,html,currentLocale} from './i18n.js';
@@ -15,6 +17,12 @@ export function monthlySales(state,{grossOnly=false}={}){
  const values=rows.map(({sale})=>analysisMeasures(sale,sale?.refundsVerified));
  const total=amounts&&values.every(row=>row.turnover!==null)?values.reduce((sum,row)=>sum+row.turnover,0):null;
  const note=amounts&&!grossOnly?[data.turnoverDisplayBasis==='after_cancellations'?'':t(turnoverDescription(data)),refundCoverageNote(data)].filter(Boolean).join(' '):'';
+ const web=fiestaSalesChannel(state);
+ const webRow=web?html`<button type="button" class="fiesta-sales-row" data-web-sales-row>
+  ${marketplaceLogo(web.label)}
+  <span><strong>Fiesta Ankastre</strong><small>Web siparişleri · Pazaryeri toplamına dahil değildir.</small></span>
+  <strong data-web-period>—</strong><span aria-hidden="true">→</span>
+ </button>`:'';
  const tableRows=rows.map(({channel,sale},index)=>html`<tr><th scope="row">${platform(channel.name)}${sale?'':html`<small>Veri bekleniyor</small>`}</th>${fields.map(([key,name,amount])=>html`<td data-label="${t(name)}" class="${key==='turnover'?'monthly-net':''}">${key==='turnover'?html`<strong>${formatSalesMeasure(values[index][key],amount)}</strong>`:formatSalesMeasure(values[index][key],amount)}</td>`).join('')}</tr>`).join('');
- return html`<section class="panel monthly-sales" aria-labelledby="monthlySalesTitle"><div class="monthly-sales-heading"><div><span class="eyebrow">${esc(label)}</span><h2 id="monthlySalesTitle">Satış dağılımı</h2><p>Seçili dönemin kayıtları · ${rows.length} pazaryeri</p></div>${amounts?html`<div class="monthly-sales-total"><span>${t(fields[0][1])}</span><strong>${total===null?t('Bekleniyor'):money(total)}</strong></div>`:''}</div><div class="table-scroll"><table><thead><tr><th scope="col">Pazaryeri</th>${fields.map(([,name])=>html`<th scope="col">${t(name)}</th>`).join('')}</tr></thead><tbody>${tableRows}</tbody></table></div>${state.user?.role==='admin'?html`<div class="monthly-sales-actions"><button class="btn secondary" data-add="sales">Satış özeti ekle</button></div>`:''}${note?html`<p class="panel-note">${esc(note)}</p>`:''}</section>`;
+ return html`<section class="panel monthly-sales" aria-labelledby="monthlySalesTitle"><div class="monthly-sales-heading"><div><span class="eyebrow">${esc(label)}</span><h2 id="monthlySalesTitle">Satış dağılımı</h2><p>Seçili dönemin kayıtları · ${rows.length} pazaryeri</p></div>${amounts?html`<div class="monthly-sales-total"><span>${t(fields[0][1])}</span><strong>${total===null?t('Bekleniyor'):money(total)}</strong></div>`:''}</div><div class="table-scroll"><table><thead><tr><th scope="col">Pazaryeri</th>${fields.map(([,name])=>html`<th scope="col">${t(name)}</th>`).join('')}</tr></thead><tbody>${tableRows}</tbody></table></div>${webRow}${state.user?.role==='admin'?html`<div class="monthly-sales-actions"><button class="btn secondary" data-add="sales">Satış özeti ekle</button></div>`:''}${note?html`<p class="panel-note">${esc(note)}</p>`:''}</section>`;
 }

@@ -1,3 +1,8 @@
+import {webSalesPeriods} from '../public/vizyona-web-orders.js';
+import {monthlySales} from '../public/monthly-sales.js';
+import {activeSalesOverview} from '../public/sales-panels.js';
+import {channelCards} from '../public/channel-cards.js';
+import {overviewSalesDistribution} from '../public/balanced-overview.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {overviewSections,overviewTopContent,webTopProducts} from '../public/overview-sections.js';
@@ -104,4 +109,61 @@ test('Fiesta Web calendar preserves dates, isolates totals and stays read-only a
    assert.doesNotMatch(content,/₺120,00|₺678,00|₺900,00|data-upcoming-(?:manual|edit|share|download|excel|print)|data-calendar-payment-selection|Hakediş ekle|data-payment-notice|data-paid-payments|data-pending-payments/);
   }
  }
+});
+
+test('Fiesta has a branded read-only payout state with or without a forecast',()=>{
+ for(const upcoming of [undefined,report.upcoming])for(const channel of ['all',web]){
+  const view=paymentCalendar({...report,upcoming,channel},'',true,company);
+  assert.equal(view.split(marketplaceLogo(web)).length,2);
+  assert.match(view,/Fiesta Ankastre/);
+  assert.match(view,/PayTR/);
+  assert.match(view,/Veri yok/);
+ }
+ for(const channel of ['Shopify','n11']){
+  const view=paymentCalendar({...report,channel},'',false,company);
+  assert.doesNotMatch(view,/fiesta-web.png|PayTR/);
+ }
+});
+
+test('Fiesta sales shortcuts remain separate from the marketplace chart and management actions',()=>{
+ for(const role of ['client','admin']){
+  const state=workspace(role);
+  state.data.sales=[];
+  for(const render of [channelCards,activeSalesOverview]){
+   for(const channels of [[],state.data.channels]){
+    const card=render({...state,data:{...state.data,channels}}).split('data-fiesta-sales-card>')[1].split('</article>')[0];
+    assert.ok(card.includes(marketplaceLogo(web)));
+    assert.match(card,/data-web-card-link/);
+    assert.doesNotMatch(card,/data-edit|data-connect|data-sales-channel/);
+   }
+  }
+  assert.match(monthlySales(state),/data-web-sales-row/);
+  const legend=overviewSalesDistribution(state);
+  assert.equal(legend.match(/data-sales-segment=/g).length,1);
+  assert.match(legend,/data-web-distribution/);
+  assert.doesNotMatch(legend,/data-web-month/);
+  for(const hidden of [{...state,company:1},{...state,demo:true},{...state,view:'shopify'},{...state,user:{...state.user,websiteOnly:true}}]){
+   for(const render of [channelCards,activeSalesOverview,overviewSalesDistribution,monthlySales])assert.doesNotMatch(render(hidden),/fiesta-web.png/);
+  }
+ }
+});
+
+test('Web sales use inclusive store-local dates, preserve missing amounts and skip cancelled orders',()=>{
+ const rows=['2026-11-30','2026-12-01','2026-12-23','2026-12-24','2026-12-30','2026-12-31']
+  .map(day=>({date:day+'T00:05:00+03:00',status:'completed',totalCents:1234}));
+ rows.push({date:'2026-12-30',status:'cancelled',totalCents:5000},{date:'2026-12-29',status:'returned',totalCents:5000});
+ const filter={from:'2026-12-01',to:'2026-12-23'};
+ const periods=show=>webSalesPeriods(rows,filter,show,'2026-12-30');
+ const visible=periods(true);
+ assert.equal(visible.selected.count,2);
+ assert.equal(visible.selected.cents,2468);
+ assert.equal(visible.day.count,1);
+ assert.equal(visible.week.count,2);
+ assert.equal(visible.month.count,4);
+ assert.equal(visible.month.cents,4936);
+ assert.ok(Object.values(periods(false)).every(({cents})=>cents===null));
+ rows[4].totalCents=null;
+ assert.equal(periods(true).day.cents,null);
+ assert.equal(periods(true).week.cents,null);
+ assert.equal(periods(true).selected.cents,2468);
 });

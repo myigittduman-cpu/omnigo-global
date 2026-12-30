@@ -1,3 +1,4 @@
+import {fiestaSalesCard} from './vizyona-web-orders.js';
 import {turnoverLabel,turnoverDescription,turnoverValue,turnoverMoney,turnoverTotal,turnoverDays,turnoverNote} from './sales-turnover.js';
 import {t as i18nT,text as i18nText,html as i18nHtml} from './i18n.js';
 import {currentLocale} from './i18n.js';
@@ -20,6 +21,7 @@ export function channelSalesMetrics(channel, sales, month, salesToday={date:now(
 
 export function activeSalesOverview(state,{separateProducts=false,grossOnly=false}={}) {
  const channels=state.data.channels.filter(channel=>channel.status==='active');
- if(!channels.length)return empty(i18nT('Henüz aktif pazaryeri yok'),i18nT('Aktif mağazalarınız ve satışları burada görünecek.'));
- return i18nHtml`<section class="active-sales" aria-labelledby="activeSalesTitle"><div class="section-heading"><div><h2 id="activeSalesTitle">Pazaryeri satış özetleri</h2><p>Bugün, son 7 gün ve son 30 gün · ${channels.length} aktif mağaza</p></div></div><div class="active-sales-grid">${channels.map(channel=>i18nHtml`<article class="panel active-sales-card"><header>${platform(channel.name)}${badge('active')}</header>${marketplaceSummary(state,channel.name,grossOnly,{chartOnly:true})}${separateProducts?i18nHtml`<button type="button" class="text-btn channel-sales-link" data-sales-channel="${esc(channel.name)}" data-sales-only>Satış ayrıntıları ${icon('arrow')}</button>`:salesInspectionLink(channel.name)}</article>`).join('')}</div><p class="panel-note">Adet, satılan ürün sayısıdır. Gün içi değerler son aktarım saatine kadardır. Eksik geçmiş için karşılaştırma yüzdesi gösterilmez. Komisyon ve giderler düşülmemiştir.</p></section>`;
+ const webCard=fiestaSalesCard(state);
+ if(!channels.length&&!webCard)return empty(i18nT('Henüz aktif pazaryeri yok'),i18nT('Aktif mağazalarınız ve satışları burada görünecek.'));
+ return i18nHtml`<section class="active-sales" aria-labelledby="activeSalesTitle"><div class="section-heading"><div><h2 id="activeSalesTitle">Pazaryeri satış özetleri</h2><p>Bugün, son 7 gün ve son 30 gün · ${channels.length} aktif mağaza${webCard?' · 1 web mağazası':''}</p></div></div><div class="active-sales-grid">${channels.map(channel=>i18nHtml`<article class="panel active-sales-card"><header>${platform(channel.name)}${badge('active')}</header>${marketplaceSummary(state,channel.name,grossOnly,{chartOnly:true})}${separateProducts?i18nHtml`<button type="button" class="text-btn channel-sales-link" data-sales-channel="${esc(channel.name)}" data-sales-only>Satış ayrıntıları ${icon('arrow')}</button>`:salesInspectionLink(channel.name)}</article>`).join('')}${webCard}</div><p class="panel-note">Adet, satılan ürün sayısıdır. Gün içi değerler son aktarım saatine kadardır. Eksik geçmiş için karşılaştırma yüzdesi gösterilmez. Komisyon ve giderler düşülmemiştir.</p></section>`;
 }

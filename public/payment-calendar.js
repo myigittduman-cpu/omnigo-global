@@ -6,7 +6,7 @@ import {paymentRecords} from './payment-records.js';
 import {paymentCalendarEvents} from './payment-calendar-events.js';
 import {paymentSummaryCards} from './payment-summary-cards.js';
 import {awaitingPayments} from './received-payments-data.js';
-import {webChannel} from './marketplace-branding.js';
+import {webChannel,marketplaceLogo} from './marketplace-branding.js';
 import {paymentMarketplaceFilter} from './payment-marketplace-filter.js';
 import {upcomingPayments} from './upcoming-payments.js';
 import {currentPaymentForecast} from './upcoming-payment-model.js';
@@ -72,6 +72,16 @@ export function paymentFilterChannels(report,company){
  return web&&report.channel!=='Shopify'?[...new Set([...channels,web.label])]:channels;
 }
 
+export function webSettlementNotice(company,channel='all'){
+ const web=webChannel(company);
+ if(web?.id!=='website'||!['all',web.label].includes(channel))return '';
+ return i18nHtml`<div class="fiesta-payout-note">
+  ${marketplaceLogo(web.label)}
+  <div><strong>Fiesta Ankastre</strong><small>Fiesta Web · PayTR</small></div>
+  <span>Veri yok · PayTR hakedişleri aktarılmıyor.</span>
+ </div>`;
+}
+
 export function calendarShell(admin=false,marketplaces=[],company=null,showForecast=admin){
  return i18nHtml`<section class="reporting" data-reporting="payments">
   ${showForecast?upcomingPayments(undefined,'all',marketplaces,company,'',{canManage:admin,canExport:showForecast}):''}
@@ -97,6 +107,7 @@ export function paymentCalendar(report,selected='',admin=false,company=null,upco
  ${marketplaceFinancials(report.marketplaceFinancials)}
  <section class="report-panel payment-calendar-panel">
   <div class="report-section-title"><h2>Hakediş takvimi</h2><div class="payment-calendar-actions">${paymentMarketplaceFilter({...report,marketplaces:paymentFilterChannels(report,company)})}${admin?i18nHtml('<button class="btn" type="button" data-calendar-payment-selection>Takvim kayıtlarını yönet</button>'):''}</div></div>
+  ${forecast?'':webSettlementNotice(company,report.channel)}
   <p class="report-note">${webOnly?i18nHtml`${esc(web.label)} için hakediş bilgisi sağlanmıyor. Tutarlar yalnızca kayıtlı ödemeleri gösterir.`:i18nHtml('Ödeme kaydını görmek için takvimde bir gün seçin.')}</p>
   ${admin?payoutSourceWarning(report.upcoming?.sourceWarnings):''}
   ${webOnly?'<div inert>':''}${paymentRangeGrid(report,selected,events,{canManage:admin})}${webOnly?'</div>':''}

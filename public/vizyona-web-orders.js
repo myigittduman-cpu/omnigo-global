@@ -1,4 +1,5 @@
 import {api} from './api.js';
+import {calendarToday,shiftCalendarDay} from './calendar-date.js';
 import {customerCan} from './customer-access.js';
 import {currentLocale,html,t} from './i18n.js';
 import {marketplaceLogo,webChannel} from './marketplace-branding.js';
@@ -17,6 +18,59 @@ export function canReadVizyonaWeb(state){
  return canReadWebOrders(state)&&webChannel(state.data.company).id==='vizyona-web';
 }
 
+export function fiestaSalesChannel(state){
+ if(!canReadWebOrders(state))return null;
+ const web=webChannel(state.data.company);
+ return web.id==='website'?web:null;
+}
+
+// All windows use the store-local date returned by the web order provider.
+export function webSalesPeriods(rows,filter,amounts,today=''){
+ const period=(from,to)=>({from,to,count:0,cents:amounts?0:null});
+ const result={selected:period(filter.period==='history'?'':filter.from,filter.to)};
+ if(today){
+  result.day=period(today,today);
+  result.week=period(shiftCalendarDay(today,-6),today);
+  result.month=period(shiftCalendarDay(today,-29),today);
+ }
+ const windows=Object.values(result);
+ for(const row of rows){
+  if(!['approved','completed'].includes(row.status))continue;
+  const date=row.date.slice(0,10);
+  for(const window of windows){
+   if((window.from&&date<window.from)||(window.to&&date>window.to))continue;
+   window.count++;
+   if(window.cents!==null){
+    window.cents=Number.isSafeInteger(row.totalCents)&&Number.isSafeInteger(window.cents+row.totalCents)
+     ?window.cents+row.totalCents:null;
+   }
+  }
+ }
+ return result;
+}
+
+function webSalesText({count,cents}){
+ return count+' '+t('sipariş')+(cents===null?'':' · '+money(cents));
+}
+
+export function fiestaSalesCard(state,compact=false){
+ const web=fiestaSalesChannel(state);
+ if(!web)return '';
+ const style=compact?'channel-card compact-channel-card':'active-sales-card';
+ return html`<article class="panel ${style} fiesta-sales-card" data-fiesta-sales-card>
+  <header>${marketplaceLogo(web.label)}<span class="fiesta-sales-label">Fiesta Web</span></header>
+  <div><strong>Fiesta Ankastre</strong><small>www.fiestaankastre.com</small></div>
+  <div class="fiesta-sales-period"><small>Seçili dönem · Ödenen siparişler</small><strong data-web-period>—</strong></div>
+  <dl class="fiesta-sales-windows">
+   <div><dt>Bugün</dt><dd data-web-window="day">—</dd></div>
+   <div><dt>Son 7 gün</dt><dd data-web-window="week">—</dd></div>
+   <div><dt>Son 30 gün</dt><dd data-web-window="month">—</dd></div>
+  </dl>
+  <small>Pazaryeri toplamına dahil değildir.</small>
+  <button type="button" class="text-btn channel-sales-link" data-web-card-link>Web siparişlerini incele <span aria-hidden="true">→</span></button>
+ </article>`;
+}
+
 export function webOrdersEntry(state){
  if(!canReadWebOrders(state))return '';
  const web=webChannel(state.data.company);
@@ -27,27 +81,44 @@ export function webOrdersEntry(state){
 export function bindWebOrdersEntry(root,state,range=()=>state.reportFilters,navigate){
  if(!canReadWebOrders(state))return;
  const web=webChannel(state.data.company);
- for(const entry of root.querySelectorAll(web.id==='vizyona-web'?'[data-vizyona-web-orders]':'[data-fiesta-web-orders]')){
+ const entries=[...root.querySelectorAll(web.id==='vizyona-web'?'[data-vizyona-web-orders]':'[data-fiesta-web-orders]')];
+ const card=web.id==='website'?root.querySelector?.('[data-fiesta-sales-card]'):null;
+ const salesRow=web.id==='website'?root.querySelector?.('[data-web-sales-row]'):null;
+ const distribution=web.id==='website'?root.querySelector?.('[data-web-distribution]'):null;
+ // The toolbar, sales card and legend share one period and one order query.
+ if(!entries.length&&card)entries.push(card);
+ for(const entry of entries){
   const token=workspaceToken(state);
   const output=entry.querySelector('[data-web-period]');
   const active=()=>entry.isConnected&&sameWorkspace(state,token)&&canReadWebOrders(state);
+  const rowValue=salesRow?.querySelector('[data-web-period]');
+  const windows=card?.querySelectorAll('[data-web-window]')??[];
+  const show=(label,metric=label,periods=null)=>{
+   for(const field of windows)field.textContent=periods?webSalesText(periods[field.dataset.webWindow]):label;
+   output.textContent=label;
+   if(rowValue)rowValue.textContent=label;
+   if(card&&entry!==card)card.querySelector('[data-web-period]').textContent=label;
+   if(distribution)distribution.querySelector('.balanced-sales-value').textContent=metric;
+  };
   if(output){
    const paint=async()=>{
     if(!active())return;
     const filter=range()||{};
-    const key=[filter.from,filter.to,filter.period].join('/');
+    const today=card?calendarToday():'';
+    const canSeeAmounts=()=>salesTurnoverVisible(state.data)&&state.data.tableSensitiveVisibility?.overviewSales?.turnover!==false;
+    const key=[filter.from,filter.to,filter.period,today,canSeeAmounts()].join('/');
     if(entry.dataset.range===key)return;
     entry.dataset.range=key;
-    output.textContent='…';
+    show('…');
     try{
      const data=await api(web.ordersPath+'?company='+token.company+'&view=history');
      if(!active()||entry.dataset.range!==key)return;
-     if(!data.configured||(!data.checkedAt&&!data.archivedAt)||data.sourceState==='unavailable'){output.textContent='—';return;}
-     const orders=filterWebOrders(data.rows,'','',filter.period==='history'?'':filter.from,filter.to)
-      .filter(row=>['approved','completed'].includes(row.status));
-     output.textContent=orders.length+' '+t('sipariş')+(salesTurnoverVisible(state.data)&&orders.every(r=>Number.isSafeInteger(r.totalCents))
-      ?' · '+money(orders.reduce((n,row)=>n+row.totalCents,0)):'');
-    }catch{if(active()&&entry.dataset.range===key)output.textContent='—';}
+     if(!data.configured||(!data.checkedAt&&!data.archivedAt)||data.sourceState==='unavailable'||!Array.isArray(data.rows)){show('—');return;}
+     const amounts=canSeeAmounts();
+     const periods=webSalesPeriods(data.rows,filter,amounts,today);
+     const {count,cents}=periods.selected;
+     show(webSalesText(periods.selected),amounts?(cents===null?'—':money(cents)):String(count),periods);
+    }catch{if(active()&&entry.dataset.range===key)show('—');}
    };
    void paint();
    if(state.view==='analytics'){
@@ -61,7 +132,11 @@ export function bindWebOrdersEntry(root,state,range=()=>state.reportFilters,navi
     });
    }
   }
-  entry.onclick=()=>{if(active())void openWebOrders(state,range(),navigate);};
+  const open=()=>{if(active())void openWebOrders(state,range(),navigate);};
+  if(entry!==card)entry.onclick=open;
+  if(card)card.querySelector('[data-web-card-link]').onclick=open;
+  if(distribution)distribution.onclick=open;
+  if(salesRow)salesRow.onclick=open;
  }
 }
 

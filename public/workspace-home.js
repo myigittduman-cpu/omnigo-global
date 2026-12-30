@@ -40,7 +40,7 @@ export function homeDirectory(state,groups,shortcuts,panels,showDaily=false,prio
  const channels=homeMarketplaceChannels(state);
  const markets=channels.map(name=>'<button type="button" data-home-market="'+esc(name)+'" aria-label="'+esc(name+' · '+t('Satışa açık ürünler'))+'">'+(marketplaceLogo(name,'')||esc(name))+'</button>');
  const channel=webChannel(state.data?.company);
- if(channels.length&&channel&&!channels.includes(channel.label)){
+ if(channel&&!channels.includes(channel.label)&&(channels.length||channel.id==='website'&&canReadWebOrders(state))){
   const label=esc(t(canReadWebOrders(state)?channel.label+' · Siparişler':channel.label));
   markets.push('<button type="button" data-home-market="'+esc(channel.label)+'" aria-label="'+label+'" title="'+label+'">'+marketplaceLogo(channel.label,'')+'</button>');
  }
@@ -64,7 +64,7 @@ export function homeDirectory(state,groups,shortcuts,panels,showDaily=false,prio
   '<div class="home-sections">'+directory.join('')+'</div>';
  return sections+(showSummary?homeSalesSection(state,showDaily,Boolean(priority)):'')+
  (markets.length||sellerLink?'<section class="home-group"><div class="home-market-heading"><h2>'+esc(t('Pazaryerlerim'))+'</h2>'+sellerLink+'</div>'+(markets.length?'<div class="home-markets">'+markets.join('')+'</div>':'')+'</section>':'')+(markets.length?
- '<p class="home-market-hint"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8"/><path d="M10 9v5m0-9v2"/></svg>'+esc(t('Satışa açık ürünleri görmek için pazaryeri logosunu seçin.'))+'</p>':'')+
+ '<p class="home-market-hint"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8"/><path d="M10 9v5m0-9v2"/></svg>'+esc(t(channel?.id==='website'&&canReadWebOrders(state)?(channels.length?'Ürünler için pazaryeri logosunu, web siparişleri için Fiesta Ankastre logosunu seçin.':'Web siparişleri için Fiesta Ankastre logosunu seçin.'):'Satışa açık ürünleri görmek için pazaryeri logosunu seçin.'))+'</p>':'')+
  '<div class="workspace-directory home-popovers">'+panels(menus).replace(/(<div id="workspace-shortcuts-mailboxes"[^>]*>)/,value=>value+mailbox)+'</div>';
 }
 export function mountHomePanel(header,topbar,state,signal,navigate){

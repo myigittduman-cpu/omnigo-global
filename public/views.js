@@ -1,3 +1,4 @@
+import {webSettlementNotice} from './payment-calendar.js';
 import {manualSalesTotals,salesWithManualDetail} from './manual-sales-view.js';
 import {refundCoverageNote} from './sales-refund-notice.js';
 import {totalTurnoverLabel,salesTurnoverVisible,customerTurnover,isVizyonaReport} from './sales-turnover.js';
@@ -79,7 +80,8 @@ export function paymentTable(state,compact=false){
   const source=p.integration?i18nT('Resmi API kaydı'):p.legacyManual?i18nT('Eski manuel kayıt · Güncel toplama dahil değil'):'';
   return i18nHtml`<tr><td>${platform(p.channel)}</td><td><strong>${money(p.expectedCents)}</strong></td><td>${p.expectedDate?date(p.expectedDate):i18nT('Tarih belirlenmedi')}</td><td>${badge(paymentIsApproved(p)?'paid':p.status==='paid'?'sent':p.status)}${source?i18nHtml`<small class="payment-source">${source}</small>`:''}</td><td><button class="text-btn" data-payment="${p.id}">İncele ${icon('arrow')}</button>${edit('payments',p,admin)}</td></tr>`;
  }).join('')}</tbody></table></div>`:empty(i18nT('Hakediş kaydı bulunmuyor'),i18nT('Bu dönem için doğrulanmış bir ödeme kaydı henüz eklenmedi.'));
- return dated+(undated.length?i18nHtml`<h3>Tarih belirlenmedi</h3><p class="panel-note">Ödeme tarihi henüz açıklanmamış tutarlar aylık toplama dahil değildir. Tarih bildirildiğinde takvimde otomatik görünür.</p>${paymentRecords(undated,admin)}`:'');
+ const notice=!compact&&state.view==='payments'&&!state.demo&&!state.data.publicDemo&&Number(state.company)===Number(state.data.company?.id)?webSettlementNotice(state.data.company):'';
+ return notice+dated+(undated.length?i18nHtml`<h3>Tarih belirlenmedi</h3><p class="panel-note">Ödeme tarihi henüz açıklanmamış tutarlar aylık toplama dahil değildir. Tarih bildirildiğinde takvimde otomatik görünür.</p>${paymentRecords(undated,admin)}`:'');
 }
 export function tasks(state,compact=false){let rows=state.data.tasks;if(compact)rows=rows.slice(0,3);return rows.length?i18nHtml`<section class="task-list">${rows.map(t=>i18nHtml`<article class="task"><div class="task-top"><span class="eyebrow">${esc(t.channel==='Tüm kanallar'?i18nT(t.channel):t.channel)}</span>${badge(t.status)}</div><h3>${esc(t.title)}</h3><p>${esc(t.description)}</p><div class="task-meta"><span>${esc(t.owner)}${state.user.role==='admin'?i18nHtml`<br>${t.visibility==='internal'?i18nT('Yalnızca ekip'):i18nT('Müşteriye açık')}`:''}</span><span>${date(t.date)}</span></div>${edit('tasks',t,customerCan(state,'tasks','edit'))}</article>`).join('')}</section>`:empty(i18nT('Çalışmalar burada paylaşılacak'),i18nT('Ekibin paylaştığı çalışmalar ve sonraki adımlar bu alanda görünecek.'));}
 const marketplaceOverview=state=>salesWithManualDetail(state,state.data.dateRange,

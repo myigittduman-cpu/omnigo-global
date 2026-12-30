@@ -41,7 +41,9 @@ test('website figures are separate and cannot be double counted',()=>{
   const view=homeSalesSection(state,true,limited);
   assert.equal(view.match(/data-web-today/g)?.length,1);
   assert.equal(view.match(/data-web-month/g)?.length,1);
-  assert.equal(view.match(logo)?.length,1);
+  const [daily,monthly]=view.split('data-web-month');
+  assert.equal(daily.match(logo)?.length,1);
+  assert.equal(monthly.match(logo)?.length,1);
   assert.doesNotMatch(view,/Vizyona Web|120,00|230,00/);
   assert.doesNotMatch(homeSalesSection(state,false,limited),/data-web-today|data-web-month/);
  }
@@ -58,4 +60,13 @@ test('only the selected Fiesta administrator can see the local connection card',
  assert.match(render({...report,fiestaWeb:{sourceState:'unavailable'}}),/Kontrol gerekli/);
  for(const v of [render(report,{admin:false}),render(report,{shopify:true}),render({...report,company:other}),
    render({...report,readOnly:true}),render(report,{},'amazon'),render({...report,fiestaWeb:null})])assert.doesNotMatch(v,logo);
+});
+
+test('Fiesta orders shortcut is independent of catalogue access',()=>{
+ const state=fixture('client');
+ state.data.inventoryLayout.marketplaceChannels=[];
+ const render=()=>homeDirectory(state,[],{},()=> '');
+ assert.match(render(),/data-home-market="Fiesta Web"/);
+ state.data.workspaceAccess.grants.orders.view=false;
+ assert.doesNotMatch(render(),logo);
 });

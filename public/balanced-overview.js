@@ -1,3 +1,4 @@
+import {fiestaSalesChannel} from './vizyona-web-orders.js';
 import {totalTurnoverLabel,rawTurnoverValue,salesTurnoverVisible} from './sales-turnover.js';
 import {html,t,currentLocale} from './i18n.js';
 import {marketplaceLogo} from './marketplace-branding.js';
@@ -49,10 +50,10 @@ function distributionSegments(rows){
 }
 
 function distribution(state,amounts){
- return salesDistribution(distributionRows(state,amounts),amounts,state.data.workspaceAccess?.vizyonaClient);
+ return salesDistribution(distributionRows(state,amounts),amounts,state.data.workspaceAccess?.vizyonaClient,fiestaSalesChannel(state)?.label,true);
 }
 
-export function salesDistribution(rows,amounts,vizyona=false,webName=''){
+export function salesDistribution(rows,amounts,vizyona=false,webName='',selectedPeriod=false){
  const {segments,total,partial,negative}=distributionSegments(rows);
  if(!segments.length&&!webName)return html`<p class="report-empty">Pazaryeri satış verisi bekleniyor.</p>`;
  const valueOf=amounts?money:value=>value.toLocaleString(currentLocale());
@@ -86,7 +87,7 @@ export function salesDistribution(rows,amounts,vizyona=false,webName=''){
       <span class="balanced-sales-pct">${esc(share||'—')}</span>
      </button></li>`;
    }).join('')}
-  ${webName?html`<li><button type="button" class="balanced-sales-channel" data-web-month aria-haspopup="dialog" title="${esc(t('Web siparişleri toplama dahil değildir.'))}">
+  ${webName?html`<li><button type="button" class="balanced-sales-channel" ${selectedPeriod?'data-web-distribution':'data-web-month aria-haspopup="dialog"'} title="${esc(t('Web siparişleri toplama dahil değildir.'))}">
     <i class="balanced-sales-dot" aria-hidden="true"></i>${marketplaceLogo(webName,'')}
     <span class="balanced-sales-name">${esc(webName)}</span><strong class="balanced-sales-value">${esc(t('Veri bekleniyor'))}</strong>
     <span class="balanced-sales-pct">—</span></button></li>`:''}

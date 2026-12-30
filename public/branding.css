@@ -69,3 +69,46 @@ body .account-directory-identity>.avatar>img.fiesta-wordmark,
 body #dialog.customer-management-dialog img.customer-logo-preview.fiesta-wordmark{display:block;width:100%;height:100%;object-fit:contain;object-position:center;padding:3px;background:#202223}
 body #dialog.customer-management-dialog img.customer-logo-preview.fiesta-wordmark{width:160px;height:68px;border-radius:6px}
 @media(max-width:760px){body .account .avatar:has(img.fiesta-wordmark){width:78px;height:32px}}
+
+/* Web sales stay separate from marketplace payouts and chart shares. */
+.fiesta-sales-card{display:flex;flex-direction:column;gap:14px;min-width:0}
+.fiesta-sales-card header,.fiesta-payout-note{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.fiesta-sales-card header{justify-content:space-between}
+.fiesta-sales-card .fiesta-sales-label{border:1px solid #bf995866;padding:4px 10px;border-radius:6px;font-size:12px}
+.fiesta-sales-card>div,.fiesta-payout-note>div,.fiesta-payout-name{display:grid;gap:4px;min-width:0;overflow-wrap:anywhere}
+.fiesta-sales-card small,.fiesta-payout-note small,.fiesta-payout-name small{font-size:13px;font-weight:400;opacity:.84}
+.fiesta-sales-card .fiesta-sales-period{border-block:1px solid #bf995844;padding-block:16px;font-variant-numeric:tabular-nums}
+.fiesta-sales-card .fiesta-sales-period strong{font-size:18px}
+.fiesta-sales-card .fiesta-sales-windows{display:grid;gap:10px;margin:0;font-size:14px}
+.fiesta-sales-windows>div{display:flex;align-items:baseline;justify-content:space-between;gap:5px 12px;flex-wrap:wrap}
+.fiesta-sales-windows dd{margin:0;font-weight:600;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.fiesta-sales-card [data-web-card-link]{margin-top:auto;align-self:flex-start}
+body .upcoming-payments-market .upcoming-market-identity:has(.fiesta-payout-name){gap:7px;flex-wrap:nowrap}
+body .upcoming-payments-market .upcoming-market-identity:has(.fiesta-payout-name)::after{display:none}
+@media(max-width:900px){body .upcoming-payments-market .upcoming-market-identity:has(.fiesta-payout-name){flex-direction:column;align-items:start;gap:4px}}
+html body #app .corporate-table .upcoming-payments-market .marketplace-mark.marketplace-mark--fiesta-web{width:82px!important;height:34px!important;min-width:0;flex:0 0 auto;padding:0;background:#202124;border-color:#bf995866}
+html body #app .corporate-table .upcoming-payments-market .fiesta-payout-name{font-size:12px!important;line-height:1.25;gap:2px;text-align:start;white-space:normal}
+body .upcoming-payments-market .fiesta-payout-name small{font-size:11px}
+.fiesta-payout-note{margin-block:12px;padding:12px;border:1px solid #bf99584d;border-radius:10px;background:#bf995809}
+.fiesta-payout-note>span:last-child{margin-inline-start:auto;font-size:13px}
+#app #workspace-directory .home-daily-flow [data-web-today] .marketplace-mark--fiesta-web{width:82px!important;height:24px!important;min-width:0;flex:0 0 auto;vertical-align:middle;background:#202124;padding:0;border-color:#bf995866;border-radius:5px}
+#app #workspace-directory .home-daily-flow [data-web-today] .marketplace-mark--fiesta-web img{padding:2px 3px}
+.fiesta-sales-row{display:flex;align-items:center;gap:10px 14px;flex-wrap:wrap;width:100%;margin-block-start:12px;padding:12px;border:1px solid #bf99585c;border-radius:8px;background:#bf995809;text-align:start;font:inherit;color:inherit;cursor:pointer}
+.fiesta-sales-row:is(:hover,:focus-visible){border-color:#bf9958}
+.fiesta-sales-row>span:nth-child(2){display:grid;flex:1 1 185px;gap:4px}
+.fiesta-sales-row small{font-size:13px;opacity:.84}
+.fiesta-sales-row [data-web-period]{overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+body :is(.fiesta-sales-row,.fiesta-payout-note,.fiesta-sales-card,[data-fiesta-web-orders]) .marketplace-mark.marketplace-mark--fiesta-web{
+ width:126px!important;height:44px!important;min-width:0;flex:0 0 auto;padding:0;background:#202124;border-color:#bf995866
+}
+body :is(.fiesta-sales-row,[data-fiesta-web-orders]) .marketplace-mark.marketplace-mark--fiesta-web{width:98px!important;height:32px!important}
+body [data-fiesta-web-orders]{flex-wrap:wrap;white-space:normal;max-width:100%}
+html body .balanced-sales-channel:has(.marketplace-mark--fiesta-web){grid-template-columns:8px 82px minmax(0,1fr) auto minmax(3.25rem,auto)}
+html body .balanced-sales-channel .marketplace-mark.marketplace-mark--fiesta-web{width:82px!important;height:28px!important;padding:0;background:#202124;border-color:#bf995866}
+@media(max-width:600px){
+ html body .balanced-sales-channel:has(.marketplace-mark--fiesta-web){grid-template-columns:7px 72px minmax(0,1fr) auto;row-gap:3px}
+ html body .balanced-sales-channel .marketplace-mark.marketplace-mark--fiesta-web{width:72px!important;height:25px!important}
+ html body .balanced-sales-channel:has(.marketplace-mark--fiesta-web) .balanced-sales-pct{display:none}
+ html body .balanced-sales-channel:has(.marketplace-mark--fiesta-web) .balanced-sales-value{white-space:normal;overflow-wrap:anywhere}
+}
+@media(max-width:600px){.fiesta-payout-note>span:last-child{margin-inline-start:0}.fiesta-sales-row>span:nth-child(2){flex-basis:130px}.fiesta-sales-row [data-web-period]{flex:1 0 80%}}
