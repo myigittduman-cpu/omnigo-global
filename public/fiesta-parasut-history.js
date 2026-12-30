@@ -49,22 +49,22 @@ function paymentDetails(items){
 }
 
 function columns(resource){
- const sku=['Stok kodu',row=>esc(row.sku||'—'),'code'];
+ const sku=['Stok kodu',row=>esc(row.sku||'—'),'fiesta-history-code'];
  if(resource==='local')return [
-  ['Değişim zamanı',row=>ledgerTime(row.date),'date'],sku,
-  ['Fark',row=>(row.quantity>0?'+':'')+amount(row.quantity),'amount'],['Son miktar',row=>amount(row.after),'amount']
+  ['Değişim zamanı',row=>ledgerTime(row.date),'fiesta-history-date'],sku,
+  ['Fark',row=>(row.quantity>0?'+':'')+amount(row.quantity),'fiesta-history-amount'],['Son miktar',row=>amount(row.after),'fiesta-history-amount']
  ];
  if(resource==='movements')return [
-  ['Tarih',row=>date(row.date),'date'],sku,['Kaynak',row=>label(movements,row.type)],
+  ['Tarih',row=>date(row.date),'fiesta-history-date'],sku,['Kaynak',row=>label(movements,row.type)],
   ['Depo',row=>typeof row.mainWarehouse==='boolean'?esc(t(row.mainWarehouse?'Ana depo':'Diğer depo')):'—'],
-  ['Yön',row=>label(directions,row.direction)],['Miktar',row=>amount(row.quantity),'amount']
+  ['Yön',row=>label(directions,row.direction)],['Miktar',row=>amount(row.quantity),'fiesta-history-amount']
  ];
  return [
-  ['Tarih',row=>date(row.date),'date'],['Vade',row=>date(row.dueDate),'date'],
-  ['Belge no',row=>esc(row.number||'—'),'code'],['Belge türü',row=>label(kinds,row.kind)],
-  ['Durum',row=>label(statuses,row.status)],['Toplam',row=>money(row.totalCents,row.currency),'amount'],
+  ['Tarih',row=>date(row.date),'fiesta-history-date'],['Vade',row=>date(row.dueDate),'fiesta-history-date'],
+  ['Belge no',row=>esc(row.number||'—'),'fiesta-history-code'],['Belge türü',row=>label(kinds,row.kind)],
+  ['Durum',row=>label(statuses,row.status)],['Toplam',row=>money(row.totalCents,row.currency),'fiesta-history-amount'],
   ...(resource==='offers'?[]:[
-   ['Kalan',row=>money(row.remainingCents,row.currency),'amount'],
+   ['Kalan',row=>money(row.remainingCents,row.currency),'fiesta-history-amount'],
    [resource==='sales'?'Tahsilatlar':'Ödemeler',row=>paymentDetails(row.payments)]
   ])
  ];
