@@ -91,7 +91,7 @@ function categoryFilter(model){
 function parasutInventory(model) {
  const {data}=model,{parasut,items,sync}=data,{stats,aged}=parasut;
  const options=(pairs,current)=>pairs.map(([key,label])=>`<option value="${key}"${current===key?' selected':''}>${esc(label)}</option>`).join('');
- const filters=[['all','Tüm ürünler'],['positive','Pozitif stok'],['depleted','Sıfır stok'],['review','Kontrol gerekenler']];
+ const filters=[['all','Tüm ürünler'],['warehouse','Ana depo kayıtları'],['archived','Paraşüt’te arşivli'],['missing','Miktarı bilinmeyen'],['positive','Pozitif stok'],['depleted','Sıfır stok'],['review','Kontrol gerekenler']];
  const sorts=[['name_asc','Ürün adı A–Z'],['name_desc','Ürün adı Z–A'],['sku','Stok kodu']];
  const updated=new Date(sync.lastSuccess).toLocaleString('tr-TR',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Istanbul'});
  const rows=items.map(item=>{
@@ -104,7 +104,8 @@ function parasutInventory(model) {
  }).join('');
  return `<section aria-label="Paraşüt ana depo" data-parasut-stock>
   <div class="inventory-footer"><strong>Paraşüt · ${esc(parasut.warehouse)}</strong>
-   <span class="muted">${count(stats.total)} ürün · ${count(stats.positive)} pozitif · ${count(stats.zero)} sıfır · ${count(stats.negative)} negatif · ${count(stats.missing)} miktarı bilinmiyor</span></div>
+   <span class="muted">${count(stats.total)} kart · ${count(stats.matchedLevels)} depo kaydı · ${count(stats.positive)} pozitif · ${count(stats.zero)} sıfır · ${count(stats.negative)} negatif · ${count(stats.missing)} miktarı bilinmiyor</span></div>
+  ${stats.archived?`<p class="muted">Paraşüt’te arşivli ${count(stats.archived)} kart listede yer alır. Bu kartlarda görünen ${count(stats.archivedUnits)} pozitif adet satışa kapalıdır.</p>`:''}
   <p class="muted">Son okuma ${esc(updated)} (TSİ) · İki saatte bir yenilenir. Bu listeden satış kanallarına stok gönderilmiyor.</p>
   ${aged?'<p role="alert" class="inventory-warning">Güncelleme gecikti. Son doğrulanan miktarlar gösteriliyor.</p>':''}
   ${model.error?`<p role="alert" class="inventory-warning">${esc(model.error)}</p>`:''}

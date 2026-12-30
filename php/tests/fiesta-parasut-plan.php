@@ -26,6 +26,16 @@ blockedPlan(fn()=>Catalog::build($page($products),$page($levels),$page([$locatio
 blockedPlan(fn()=>Catalog::build($page($products),$page(array_merge($levels,[['id'=>'910']+$levels[0]])),$locations,$now));
 blockedPlan(fn()=>Catalog::build($page($products),$page([['warehouse'=>'9']+$levels[0]]),$locations,$now));
 blockedPlan(fn()=>Catalog::build([['total'=>10]+$page($products)[0]],$page($levels),$locations,$now));
+$archived=['id'=>'20','name'=>'Old product','code'=>'EXTRA-A','barcode'=>'','tracked'=>true,'archived'=>true,'vat'=>20];
+$extra=['product'=>'20','warehouse'=>'7','quantity'=>7,'id'=>'508','card'=>$archived];
+$merged=Catalog::build($page($products),$page([...$levels,$extra]),$locations,$now);
+verifyPlan($merged['stats']['total']===10&&$merged['stats']['archived']===1&&$merged['stats']['archivedUnits']===7);
+$fromWarehouse=array_column($merged['rows'],null,'parasutId');
+verifyPlan($fromWarehouse[20]['inWarehouse']&&$fromWarehouse[20]['archived']&&$fromWarehouse[20]['quantity']===7&&$fromWarehouse[20]['available']===0);
+verifyPlan(!$fromWarehouse[16]['inWarehouse']&&$merged['stats']['unlistedLevels']===0);
+blockedPlan(fn()=>Catalog::build($page($products),$page([...$levels,['card'=>null]+$extra]),$locations,$now));
+blockedPlan(fn()=>Catalog::build($page($products),$page([...$levels,['product'=>'200']+$extra]),$locations,$now));
+
 $line=static fn(string $id,int $qty)=>['parasutId'=>$id,'sku'=>$cards[$id]['sku'],'quantity'=>$qty,'grossCents'=>12000*$qty];
 $order=static fn(string $ref,array $products)=>['company'=>4,'externalId'=>$ref,'paid'=>true,'confirmed'=>true,'products'=>$products,
     'createdAt'=>'2026-12-26','grossCents'=>array_sum(array_column($products,'grossCents'))];

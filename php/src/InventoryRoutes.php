@@ -113,7 +113,7 @@ final class InventoryRoutes
                     $source=FiestaParasutInventory::local();
                     $request=$_GET;
                     // The common controller starts with "stocked". Open the entire ERP catalog first.
-                    $request['filter']=match($filter){'positive'=>'stocked','review','depleted'=>$filter,default=>'all'};
+                    $request['filter']=match($filter){'positive'=>'stocked','review','depleted','warehouse','archived','missing'=>$filter,default=>'all'};
                     if(!$source->enabled($company))Http::fail(503,'Paraşüt ana depo okuması henüz hazır değil.');
                     try{$data=$source->listing($company,$request);}
                     catch(CommerceFailure $e){Http::fail(503,$e->getMessage());}

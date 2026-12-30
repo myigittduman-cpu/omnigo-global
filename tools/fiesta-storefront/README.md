@@ -18,7 +18,7 @@ Mevcut Fiesta web sürümünün ayrı bir kopyasında `src` ve `public` klasörl
 
 ## Fiesta ana depo ve sipariş denemesi
 
-Fiesta için stok kartlarının kimliği Paraşüt ürün numarasından üretilir. Eski kartlar kaldırılanlar tablosunda kalır. Aynı kodu kullanan kartlar birleştirilmez. Arşivdeki Paraşüt ürünleri etkin stoğa alınmaz. Ana depo dışındaki miktarlar kullanılmaz. Eksik, negatif, kodu belirsiz ve satış engelli kartların miktarı korunur ve bu ürünler denemeye kapatılır.
+Fiesta için stok kartlarının kimliği Paraşüt ürün numarasından üretilir. Eski kartlar kaldırılanlar tablosunda kalır. Aynı kodu kullanan kartlar birleştirilmez. Ana depoda satırı bulunan arşivli Paraşüt ürünleri de ayrı stok kartı olarak listelenir. Paraşüt’teki arşiv durumu korunur ve bu kartlar satışa kapalıdır. Ana depoda satırı olmayan etkin ürünler miktar belirtilmeden gösterilir. Ana depo dışındaki miktarlar kullanılmaz. Eksik, negatif, kodu belirsiz ve satış engelli kartların miktarı korunur ve bu ürünler denemeye kapatılır.
 
 `php/bin/fiesta-parasut-inventory.php` yalnız komut satırında çalışır. Sunucu görevi saatte bir çağrılır, son başarılı okumadan yaklaşık iki saat geçtiğinde imzalı okumayı yeniler. İlk geçiş ayrı bir işlemdir. `FiestaParasutCards::synchronize` çağrısında ilk kurulum seçeneği, doğrulanmış mağaza yedeği ve durdurulmuş eski stok kuyruğu gerektirir. Zamanlanmış görev ilk kurulumu kendiliğinden başlatmaz. Başarısız işlemlerde kart güncellemesi geri alınır. Görev ve kart güncellemesinin sonucu sunucuda `storage/releases/fiesta-parasut-inventory-status.json` dosyasından denetlenebilir.
 
