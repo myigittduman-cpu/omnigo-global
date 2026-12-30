@@ -57,14 +57,15 @@ function marketplaceFinancials(rows){
  ${rows.map(row=>i18nHtml`<tr><th scope="row">${platform(row.channel)}</th><td>${esc(row.date?row.date.split('-').reverse().join('.'):'Bildirilmedi')}</td><td>${esc(row.status)}</td><td>${money(row.amountCents)}</td></tr>`).join('')}
  </tbody></table></div></section>`;
 }
-// Web orders have no settlement feed. Render an empty, read-only projection for
-// the selected period without modifying the provider list used by payment forms.
+// Keep provider statements read-only and outside marketplace totals and manual forms.
 export function paymentCalendarView(report,company,channel){
  const web=webChannel(company);
  if(!web||report.channel==='Shopify'||channel!==web.label)return report;
  const {from,to,periodView,marketplaces,upcoming}=report;
- return {from,to,periodView,marketplaces,channel,items:[],summary:{estimatedCents:0,confirmedCents:0,sentCents:0,receivedCents:0},
-  upcoming:upcoming?{today:upcoming.today,items:[],periodItems:[],periods:upcoming.periods?.map(({start,end})=>({start,end}))}:null};
+ const statement=web.id==='website'?(upcoming?.fiestaPaytr??report.fiestaPaytr):null;
+ const projection=statement?{fiestaPaytr:statement}:{};
+ return {from,to,periodView,marketplaces,channel,...projection,items:[],summary:{estimatedCents:0,confirmedCents:0,sentCents:0,receivedCents:0},
+  upcoming:upcoming?{...projection,today:upcoming.today,items:[],periodItems:[],periods:upcoming.periods?.map(({start,end})=>({start,end}))}:null};
 }
 
 export function paymentFilterChannels(report,company){
@@ -78,9 +79,57 @@ export function webSettlementNotice(company,channel='all'){
  return i18nHtml`<div class="fiesta-payout-note">
   ${marketplaceLogo(web.label)}
   <div><strong>Fiesta Ankastre</strong><small>Fiesta Web · PayTR</small></div>
-  <span>Veri yok · PayTR hakedişleri aktarılmıyor.</span>
+  <span>Veri yok · PayTR raporu alınamadı.</span>
  </div>`;
 }
+
+
+function statementAmount(cents,currency){
+ if(!Number.isSafeInteger(cents))return '—';
+ if(currency==='TRY')return money(cents);
+ return new Intl.NumberFormat('tr-TR',{style:'currency',currency}).format(cents/100);
+}
+
+function statementLabel(day){
+ return day.split('-').reverse().join('.');
+}
+
+function paytrStatement(data,webOnly){
+ const available=['ready','stale'].includes(data?.state);
+ const rows=available?data.rows:[];
+ const breakdown=rows.length>0&&rows.every(row=>Number.isSafeInteger(row.salesCents)&&Number.isSafeInteger(row.returnCents));
+ const totals=new Map();
+ for(const row of rows){
+  if(!totals.has(row.currency))totals.set(row.currency,{scheduled:0,settled:0});
+  totals.get(row.currency)[row.kind]+=row.netCents;
+ }
+ const amount=key=>[...totals].map(([code,values])=>esc(statementAmount(values[key],code))).join(' · ');
+ const updated=available?new Date(data.checkedAt*1000).toLocaleString('tr-TR',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Istanbul'}):'';
+ const status=!available?'PayTR raporuna ulaşılamadı.':data.state==='stale'?'Güncelleme bekleniyor · Son başarılı aktarım '+updated:'Son aktarım '+updated;
+ return i18nHtml`<section class="report-panel paytr-statement" aria-label="Fiesta Ankastre PayTR hakedişleri" data-paytr-statement>
+  <header>${marketplaceLogo('Fiesta Web')}<div><h2>Fiesta Ankastre · PayTR hakedişleri</h2>
+   ${available?i18nHtml`<small>${esc(statementLabel(data.from))} – ${esc(statementLabel(data.to))}</small>`:''}</div>
+   <small class="paytr-state" data-state="${available?data.state:'unavailable'}">${esc(status)}</small>
+  </header>
+  ${rows.length?i18nHtml`<div class="paytr-balances">
+    <div><span>PayTR’nin aktardığı net tutar</span><strong>${amount('settled')}</strong></div>
+    <div><span>Planlanan net hakediş</span><strong>${amount('scheduled')}</strong></div>
+   </div>
+   <details ${webOnly?'open':''}><summary>Tarihe göre ödeme dökümü (${rows.length})</summary>
+    <div class="table-wrap" role="region" tabindex="0" aria-label="PayTR ödeme dökümü"><table><thead>
+     <tr><th>Ödeme tarihi</th><th>Durum</th>${breakdown?'<th>Satış</th><th>İade</th>':''}<th>Net hakediş</th></tr>
+    </thead><tbody>${rows.map(row=>i18nHtml`<tr>
+     <td><time datetime="${esc(row.date)}">${esc(statementLabel(row.date))}</time></td>
+     <td>${row.kind==='settled'?'PayTR aktardı':'Planlandı'}</td>
+     ${breakdown?i18nHtml`<td>${esc(statementAmount(row.salesCents,row.currency))}</td><td>${esc(statementAmount(row.returnCents,row.currency))}</td>`:''}
+     <td><strong>${esc(statementAmount(row.netCents,row.currency))}</strong></td></tr>`).join('')}</tbody></table></div>
+   </details>`:available?i18nHtml`<p class="report-note">Bu dönemde PayTR ödeme hareketi yok.</p>`:''}
+  ${available&&data.next?i18nHtml`<p class="paytr-next">Sonraki dönem · Planlanan ilk aktarım <strong>${esc(statementLabel(data.next.date))} · ${esc(money(data.next.netCents))}</strong></p>`:''}
+  <p class="report-note">PayTR mağaza hesabındaki aktarımlar ayrı gösterilir. Banka teyidine ve pazaryeri toplamlarına eklenmez.</p>
+ </section>`;
+}
+
+
 
 export function calendarShell(admin=false,marketplaces=[],company=null,showForecast=admin){
  return i18nHtml`<section class="reporting" data-reporting="payments">
@@ -97,9 +146,12 @@ export function paymentCalendar(report,selected='',admin=false,company=null,upco
   admin=false;
   report=paymentCalendarView(report,company,report.channel);
  }
- const events=paymentCalendarEvents(report);
+ const statement=web?.id==='website'&&['all',web.label].includes(report.channel??'all')?(report.upcoming?.fiestaPaytr??report.fiestaPaytr):null;
+ const events=webOnly&&statement?statement.rows.filter(row=>row.currency==='TRY'&&row.date>=report.from&&row.date<=report.to)
+  .map(row=>({calendarDate:row.date,status:row.kind==='settled'?'paid':'pending',actualCents:row.netCents,expectedCents:row.netCents})):paymentCalendarEvents(report);
  const forecast=currentPaymentForecast(report,upcomingPeriod,exportSelection?.selectedMonths);
  return i18nHtml`${forecast?upcomingPayments(report.upcoming,report.channel,report.marketplaces,company,upcomingPeriod,{...exportSelection,canManage:admin,canExport:!webOnly&&(exportSelection?.canExport??admin),model:forecast}):''}
+ ${statement?paytrStatement(statement,webOnly):''}
  ${webOnly?'':paymentSummaryCards(report.summary,forecast)}
  ${confirmationNotice(report)}
  ${marketplacePaidOrders(report.marketplacePaidOrders)}
@@ -107,11 +159,10 @@ export function paymentCalendar(report,selected='',admin=false,company=null,upco
  ${marketplaceFinancials(report.marketplaceFinancials)}
  <section class="report-panel payment-calendar-panel">
   <div class="report-section-title"><h2>Hakediş takvimi</h2><div class="payment-calendar-actions">${paymentMarketplaceFilter({...report,marketplaces:paymentFilterChannels(report,company)})}${admin?i18nHtml('<button class="btn" type="button" data-calendar-payment-selection>Takvim kayıtlarını yönet</button>'):''}</div></div>
-  ${forecast?'':webSettlementNotice(company,report.channel)}
-  <p class="report-note">${webOnly?i18nHtml`${esc(web.label)} için hakediş bilgisi sağlanmıyor. Tutarlar yalnızca kayıtlı ödemeleri gösterir.`:i18nHtml('Ödeme kaydını görmek için takvimde bir gün seçin.')}</p>
+  ${forecast||statement?'':webSettlementNotice(company,report.channel)}
+  <p class="report-note">${webOnly&&web.id==='website'?i18nHtml(statement?'Takvimde PayTR’nin TL cinsinden net hakedişleri gösterilir.':'Fiesta Web için PayTR raporu alınamadı.'):webOnly?i18nHtml`${esc(web.label)} için hakediş bilgisi sağlanmıyor. Tutarlar yalnızca kayıtlı ödemeleri gösterir.`:i18nHtml('Ödeme kaydını görmek için takvimde bir gün seçin.')}</p>
   ${admin?payoutSourceWarning(report.upcoming?.sourceWarnings):''}
   ${webOnly?'<div inert>':''}${paymentRangeGrid(report,selected,events,{canManage:admin})}${webOnly?'</div>':''}
  </section>
  ${report.undatedItems?.length?i18nHtml`<section class="report-panel"><div class="report-section-title"><h2>Tarih belirlenmedi</h2><strong>${money(report.undatedCents)}</strong></div><p class="report-note">Bu ödemeler seçili döneme veya güne atanmaz ve yukarıdaki dönem toplamlarına dahil değildir. Yönetici tarih eklediğinde ilgili güne taşınır.</p>${paymentRecords(report.undatedItems,admin)}</section>`:""}`;
 }
-

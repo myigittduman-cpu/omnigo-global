@@ -69,6 +69,13 @@ export function upcomingPayments(overview,channel='all',marketplaces=[],company=
  const model=visibleModel??upcomingPaymentModel(overview,channel,marketplaces,selectedStart,new Set(),selectedMonths);
  const tableRows=upcomingPaymentTableRows(model,channel);
  const emptyWeb=web&&(channel==='all'||channel===web.label)&&!tableRows.some(row=>row.name===web.label);
+ const statement=emptyWeb&&web.id==='website'?overview?.fiestaPaytr:null;
+ const scheduled=statement?.rows?.filter(row=>row.kind==='scheduled'&&row.currency==='TRY'
+  &&(!model.period||(row.date>=model.period.start&&row.date<=model.period.end)))??[];
+ const showStatement=statement&&['ready','stale'].includes(statement.state);
+ const planned=showStatement?money(scheduled.reduce((sum,row)=>sum+row.netCents,0)):t('Veri yok');
+ const webDate=scheduled.length===1?upcomingPaymentDate(scheduled[0].date):scheduled.length?scheduled.length+' '+t('ödeme'):'—';
+ const onlyPaytr=statement&&channel===web.label;
  const pendingChanges=canManage?(overview?.pendingChanges??[]).filter(change=>
   tableRows.some(market=>market.name===change.channel&&market.payments.has(change.date))):[];
  const exportOnly=Boolean(overview?.periods);
@@ -106,14 +113,14 @@ export function upcomingPayments(overview,channel='all',marketplaces=[],company=
     ${emptyWeb?html`<tbody class="upcoming-payments-group"><tr class="upcoming-payment-entry">
      <th scope="row" class="upcoming-payments-market"><div class="upcoming-market-identity">${platform(web.label)}${web.id==='website'?html`<span class="fiesta-payout-name">Fiesta Ankastre<small>Web · PayTR</small></span>`:''}</div></th>
      <td class="upcoming-payment-market-arrow" aria-hidden="true">${paymentArrow}</td>
-     <td class="upcoming-payments-date">—</td>
+     <td class="upcoming-payments-date">${esc(webDate)}</td>
      <td class="upcoming-payment-arrow" aria-hidden="true">${paymentArrow}</td>
-     <td class="upcoming-payments-value"><span class="upcoming-payments-amount">Veri yok</span></td>
+     <td class="upcoming-payments-value"><span class="upcoming-payments-amount">${esc(planned)}</span></td>
     </tr></tbody>`:''}
    </table></div>`:''}
   <div class="upcoming-payments-empty" role="status">${!overview
    ?loadingState('Hakedişler hazırlanıyor…',{compact:true})
-   :!model.dates.length?t('Bu tarih aralığında hakediş yoktur.') : ''}</div>
+   :!model.dates.length&&!statement?t('Bu tarih aralığında hakediş yoktur.') : ''}</div>
   <div class="upcoming-payment-footer">
    ${periodSelectionActions(exportOnly?exportModel:model,selectingMonths,exportOnly)}
    ${periodNavigation(model,selectingMonths&&!exportOnly)}
@@ -122,8 +129,8 @@ export function upcomingPayments(overview,channel='all',marketplaces=[],company=
   ${upcomingPayoutReview(pendingChanges)}
   </div>
   <dl class="upcoming-payments-total">
-   <div><dt>${waitingIcon}<span>${exportOnly?t('Beklenen toplam hakediş'):t('Beklenen tahmini hakediş')}</span></dt>
-    <dd>${paymentArrow}<strong>${overview?money(upcomingPaymentExpectedCents(model)):'—'}</strong></dd></div>
+   <div><dt>${waitingIcon}<span>${onlyPaytr?t('Planlanan PayTR hakedişi'):statement?t('Pazaryeri hakedişleri · PayTR hariç'):exportOnly?t('Beklenen toplam hakediş'):t('Beklenen tahmini hakediş')}</span></dt>
+    <dd>${paymentArrow}<strong>${onlyPaytr?esc(planned):overview?money(upcomingPaymentExpectedCents(model)):'—'}</strong></dd></div>
    ${(excluded.size||exportOnly&&selectingMonths)&&overview?html`<div><dt>Belge toplamı</dt><dd>${paymentArrow}<strong>${money(upcomingPaymentExpectedCents(exportModel))}</strong></dd></div>`:''}
   </dl>
  </section>`;

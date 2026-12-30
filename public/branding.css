@@ -112,3 +112,19 @@ html body .balanced-sales-channel .marketplace-mark.marketplace-mark--fiesta-web
  html body .balanced-sales-channel:has(.marketplace-mark--fiesta-web) .balanced-sales-value{white-space:normal;overflow-wrap:anywhere}
 }
 @media(max-width:600px){.fiesta-payout-note>span:last-child{margin-inline-start:0}.fiesta-sales-row>span:nth-child(2){flex-basis:130px}.fiesta-sales-row [data-web-period]{flex:1 0 80%}}
+
+/* Read-only provider statement, separate from bank receipt controls. */
+.paytr-statement{min-width:0;overflow-wrap:anywhere}
+.paytr-statement>header,.paytr-balances{display:flex;align-items:center;flex-wrap:wrap;gap:12px 18px}
+.paytr-statement>header h2{margin:0 0 4px;font-size:18px}
+.paytr-statement .paytr-state{margin-inline-start:auto;border:1px solid #b29a665e;border-radius:7px;padding:7px 10px;font-size:13px}
+.paytr-statement .paytr-state[data-state="ready"]{border-color:#2aab8559;background:#2aab850e}
+.paytr-balances{margin-block:14px}
+.paytr-balances>div{flex:1 1 215px;display:grid;gap:5px;padding:12px 14px;background:#b691460d;border:1px solid #b6914645;border-radius:9px}
+.paytr-balances strong{font-size:21px;font-variant-numeric:tabular-nums}
+.paytr-statement details summary{cursor:pointer;font-weight:600;padding-block:8px}
+.paytr-statement .table-wrap{overflow:auto;max-height:340px}
+.paytr-statement table{width:100%;font-variant-numeric:tabular-nums;white-space:nowrap}
+.paytr-statement tr>:nth-child(n+3){text-align:right}
+html body #app .paytr-statement>header .marketplace-mark--fiesta-web{width:120px!important;height:42px!important;flex:0 0 auto;min-width:0;background:#202124;padding:0;border-color:#bf995866}
+@media(max-width:600px){.paytr-statement .paytr-state{margin-inline-start:0}.paytr-statement>header h2{font-size:16px}}

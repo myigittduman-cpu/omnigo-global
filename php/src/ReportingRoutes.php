@@ -102,6 +102,10 @@ final class ReportingRoutes
             ?(new ReportingService($this->db,new HistoricalSalesArchive($this->db)))->report($user,$company,$from,$to,$channel)
             :(new PaymentCalendar($this->db))->report($user,$company,$from,$to,$channel,true,true,periodStart:$periodStart);
         $analytics=$path==='/api/analytics/report';
+        if(!$analytics&&$company===4&&$channel==='all'){
+            header('Cache-Control: private, no-store');
+            $result=FiestaPaytrPayouts::attach($this->db,$user,$company,$result);
+        }
         Http::json(CustomerSensitiveVisibility::financial($this->db,$user,$company,$result,salesAmounts:$analytics,
             page:$analytics?'analytics':'payments'));
     }

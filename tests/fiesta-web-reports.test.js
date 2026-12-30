@@ -103,7 +103,7 @@ test('Fiesta Web calendar preserves dates, isolates totals and stays read-only a
   const actions={canManage:admin,canExport:true,editing:true};
   const markup=paymentCalendar(view,'',admin,company,'',actions);
   assert.match(markup,/option value="Fiesta Web" selected/);
-  assert.match(markup,/Fiesta Web için hakediş bilgisi sağlanmıyor/);
+  assert.match(markup,/Fiesta Web için PayTR raporu alınamadı/);
   for(const content of [markup,upcomingPayments(view.upcoming,web,view.marketplaces,company,'',actions)]){
    assert.match(content,/Veri yok/);
    assert.doesNotMatch(content,/₺120,00|₺678,00|₺900,00|data-upcoming-(?:manual|edit|share|download|excel|print)|data-calendar-payment-selection|Hakediş ekle|data-payment-notice|data-paid-payments|data-pending-payments/);
@@ -166,4 +166,36 @@ test('Web sales use inclusive store-local dates, preserve missing amounts and sk
  assert.equal(periods(true).day.cents,null);
  assert.equal(periods(true).week.cents,null);
  assert.equal(periods(true).selected.cents,2468);
+});
+
+test('Paid and planned PayTR amounts stay separate, permission-safe and outside the marketplace forecast',()=>{
+ const data={state:'ready',from:'2026-12-10',to:'2026-12-15',checkedAt:1798634000,rows:[
+  {date:'2026-12-10',kind:'settled',currency:'TRY',netCents:45678},
+  {date:'2026-12-11',kind:'scheduled',currency:'TRY',netCents:12345},
+  {date:'2026-12-12',kind:'scheduled',currency:'USD',netCents:1020},
+ ]};
+ const statement={...report,upcoming:{...report.upcoming,fiestaPaytr:data}};
+ const original=structuredClone(statement);
+ for(const admin of [false,true]){
+  const all=paymentCalendar(statement,'',admin,company);
+  assert.match(all,/data-paytr-statement/);
+  assert.match(all,/456,78/);
+  assert.match(all,/123,45/);
+  assert.match(all,/10,20/);
+  assert.doesNotMatch(all,/Veri yok|aktarılmıyor|bilgisi sağlanmıyor|466,98/);
+  const filtered=paymentCalendarView(statement,company,web);
+  const only=paymentCalendar(filtered,'',admin,company);
+  assert.match(only,/Planlanan PayTR hakedişi/);
+  assert.match(only,/PayTR aktardı/);
+  assert.match(only,/123,45/);
+  assert.doesNotMatch(only,/120,00|<th>İade|data-upcoming-manual|data-upcoming-excel|data-calendar-payment-selection/);
+  assert.deepEqual(upcomingPaymentDocumentModel(currentPaymentForecast(statement)).rows.map(row=>row.name),['n11']);
+  for(const c of [{id:2,name:'TERZİOĞLU SHOP'},{id:1,name:'VİZYONA'}])assert.doesNotMatch(paymentCalendar(statement,'',admin,c),/456,78|data-paytr-statement/);
+  assert.doesNotMatch(paymentCalendar({...statement,channel:'n11'},'',admin,company),/456,78|data-paytr-statement/);
+  const render=patch=>paymentCalendar({...report,upcoming:undefined,fiestaPaytr:{...data,...patch}},'',admin,company);
+  assert.match(render({rows:[]}),/ödeme hareketi yok/);
+  assert.match(render({state:'stale'}),/Son başarılı aktarım/);
+  assert.match(render({state:'unavailable',rows:[]}),/PayTR raporuna ulaşılamadı/);
+ }
+ assert.deepEqual(statement,original);
 });
