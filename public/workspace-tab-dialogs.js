@@ -51,6 +51,8 @@ export function createTabDialogs({onOpen,onClose,doc=document}){
   if(stack.at(-1)!==dialog)return null;
   const children=stack.slice(0,-1).map(child=>({child,scroll:child.scrollTop,inside:dialog.contains(child)}));
   const saved={page,host,scroll:dialog.scrollTop,focus:doc.activeElement,children};
+  saved.offsets=Array.from(dialog.querySelectorAll?.('[data-workspace-tab-scroll]')??[],
+   el=>[el,el.scrollLeft,el.scrollTop]);
   for(const {child} of children)suspendWorkspacePage(child);
   if(!suspendWorkspacePage(dialog))return null;
   current=null;
@@ -83,6 +85,7 @@ export function createTabDialogs({onOpen,onClose,doc=document}){
   showWorkspacePage(dialog,{resuming:true});
   page.observer.observe(dialog,{childList:true,characterData:true,subtree:true});
   dialog.scrollTop=scroll;
+  for(const [el,x,y] of saved.offsets){el.scrollLeft=x;el.scrollTop=y;}
   for(const {child,scroll} of layers){
    showWorkspacePage(child,{resuming:true});
    child.scrollTop=scroll;

@@ -132,11 +132,17 @@ privateHealth($first);
 
 $payment=['date'=>'2026-12-20','currency'=>'TRY','amountCents'=>500,'bank'=>'PRIVATE'];
 $invoice=['number'=>'F-1','archived'=>true,'contact'=>'PRIVATE','totalCents'=>700,'payments'=>[$payment]];
+$invoice['companyName']='Örnek Ticaret A.Ş.';
 $page=['resource'=>'sales','page'=>1,'pages'=>1,'total'=>1,'rows'=>[$invoice],'token'=>'PRIVATE'];
 foreach(['sales','purchases','offers'] as $resource){
     $data=History::project($resource,1,true,['resource'=>$resource]+$page);
     privateHealth($data);
     checkHealth($data['rows'][0]['payments'][0]['amountCents']===500&&$data['rows'][0]['totalCents']===700,'Invoice and payment projection');
+    checkHealth($data['rows'][0]['companyName']==='Örnek Ticaret A.Ş.','Company projection');
+}
+foreach([null,42,['PRIVATE'],'<PRIVATE>',str_repeat('a',201)] as $invalidName){
+    $response=History::project('sales',1,true,['rows'=>[['companyName'=>$invalidName]+$invoice]]+$page);
+    checkHealth($response['rows'][0]['companyName']===null,'Invalid company name');
 }
 $movement=['sku'=>'F-1','direction'=>'out','quantity'=>2,'mainWarehouse'=>true,'customer'=>'PRIVATE','payments'=>[$payment]];
 $stockMoves=History::project('movements',1,false,['resource'=>'movements','rows'=>[$movement]]+$page);

@@ -75,6 +75,9 @@ final class FiestaParasutHistory
             }
             if($archived&&($row['archived']??null)!==true)throw new CommerceFailure('Arşiv filtresi doğrulanamadı.');
             $invoice=self::fields($row,['date','dueDate','number','kind','status','currency','totalCents','remainingCents','archived']);
+            $name=$row['companyName']??null;
+            $invoice['companyName']=is_string($name)&&strlen($name)<=800
+                &&preg_match("~^[\p{L}\p{M}\p{N} .,'’&()+/-]{1,200}$~uD",$name)===1?trim($name):null;
             $payments=$row['payments']??null;
             if($payments!==null&&(!is_array($payments)||!array_is_list($payments)||count($payments)>25))
                 throw new CommerceFailure('Ödeme bilgileri doğrulanamadı.');

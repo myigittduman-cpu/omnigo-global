@@ -76,6 +76,26 @@ test('Parked dialog retains its draft, original handlers and scroll without occu
  assert.equal(tabs.active(),null);
 });
 
+test('Each history tab restores both scroll axes of its own table',context=>{
+ const {open,tabs}=setup(context);
+ const first=open('Sales','.fiesta-history-dialog').dialog;
+ const table={scrollLeft:81,scrollTop:174};
+ first.querySelectorAll=selector=>selector==='[data-workspace-tab-scroll]'?[table]:[];
+ const sales=tabs.park();
+ const second=open('Purchases','.fiesta-history-dialog').dialog;
+ const other={scrollLeft:129,scrollTop:33};
+ second.querySelectorAll=()=>[other];
+ const purchases=tabs.park();
+ for(const item of [table,other])item.scrollLeft=item.scrollTop=0;
+ assert.equal(tabs.resume(sales),true);
+ assert.deepEqual(table,{scrollLeft:81,scrollTop:174});
+ assert.deepEqual(other,{scrollLeft:0,scrollTop:0});
+ first.close();
+ assert.equal(tabs.resume(purchases),true);
+ assert.deepEqual(other,{scrollLeft:129,scrollTop:33});
+ second.close();
+});
+
 test('Home suspends the entire editor stack and restores child drafts before returning to the parent',context=>{
  const {open,main,tabs}=setup(context);
  const parent=open('Settings').dialog;

@@ -3,6 +3,7 @@ import {orderCenter} from './parasut-orders.js?v=fiesta10';
 import {webChannel} from './marketplace-branding.js';
 import {workspaceToken,sameWorkspace} from './workspace-context.js';
 import {t} from './i18n.js';
+import {openFiestaHistory,prepareHistory} from './fiesta-parasut-history.js';
 
 let styles;
 function ensureStyles(){
@@ -31,6 +32,8 @@ export async function openParasutInvoices(state,launcherCurrent){
  const valid=()=>sameWorkspace(state,token)&&state.user?.role==='admin'&&!state.demo&&token.user!=null&&
   Number(state.company)===4&&webChannel(state.data?.company)?.id==='website';
  if(!valid())return;
+ // Prepare the layout without reading invoice records before the user opens history.
+ void prepareHistory().catch(()=>{});
  await ensureStyles();
  if(!launcherCurrent()||!valid()||document.querySelector('.parasut-invoices-dialog[open]'))return;
  const dialog=document.createElement('dialog'),lifetime=new AbortController();
@@ -46,7 +49,6 @@ export async function openParasutInvoices(state,launcherCurrent){
  title.textContent=t('Paraşüt · Faturalar');
  back.textContent=t('Geri');
  const center=orderCenter(orders,async()=>{
-  const {openFiestaHistory}=await import('./fiesta-parasut-history.js');
   if(visible()&&!orders.hidden)await openFiestaHistory(state,()=>visible()&&!orders.hidden);
  },{scroller:dialog,openSettings});
  function showSettings(active){

@@ -249,6 +249,26 @@ export function createWorkspaceTabs(app,state,{pageHistory,showHome,allowed,noti
   return select(original);
  }
  function previous(){return select(history.previous(),true);}
+ // A linked report has its own tab. Park the caller before showing the sibling
+ // so the standard dialog host won't attach it as an editor's child layer.
+ app.openWorkspaceReport=(report,launch)=>{
+  if(!scope||busy||scope!==scopeOf(state)||!report)return false;
+  if(dialogs.active()?.dialog.dataset.workspaceReport===report)return true;
+  for(const [key,entry] of surfaces){
+   if(entry.saved?.page.dialog.dataset.workspaceReport===report)return select(key);
+  }
+  const caller=history.current();
+  if(!parkDialog())return false;
+  try{
+   const dialog=launch(previous);
+   if(!dialog||dialogs.active()?.dialog!==dialog)throw Error(t('Sayfa açılamadı.'));
+   dialog.dataset.workspaceReport=report;
+   return true;
+  }catch(error){
+   if(!dialogs.active())activate(caller);
+   throw error;
+  }
+ };
  const offsets=new WeakMap();
  app.addEventListener('scroll',event=>{
   const el=event.target,main=el.closest?.('.main');

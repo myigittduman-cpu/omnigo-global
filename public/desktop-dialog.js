@@ -5,6 +5,7 @@ const workspacePages=new Map();
 // Only page-sized surfaces opt in. Confirmations and compact input dialogs stay modal.
 const widePageSelector=[
  '.gmail-workspace-dialog','.settings-dialog','.settings-page-dialog','.customer-settings-dialog','.parasut-invoices-dialog',
+ '.fiesta-history-dialog',
  '.account-directory-editor','.customer-permissions-dialog','.customer-setup-dialog','.store-creation-dialog',
  '.marketplace-editor-dialog','.listing-detail-dialog','.marketplace-listing-dialog','.inventory-dialog',
  '.count-list-screen','.notification-detail-dialog','.connection-control-dialog','.operation-dossier-dialog',
