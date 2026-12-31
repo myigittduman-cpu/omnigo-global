@@ -32,7 +32,7 @@ function harness(reply){
     fetch:async(url,init)=>{
       calls.push({url:new URL(url),init});
       if(reply instanceof Error)throw reply;
-      return structuredClone(reply);
+      return structuredClone(typeof reply==='function'?reply(calls.length):reply);
     }
   });
   return {calls,read:async(options={},p=profile,c=config)=>structuredClone(await page(c,p,{...input,...options}))};
@@ -42,7 +42,7 @@ const invoice={issue_date:'2026-12-31',due_date:'2027-01-15',archived:false,invo
   description:'HIDDEN',tax_number:'HIDDEN',billing_address:'HIDDEN',order_no:'HIDDEN'};
 
 test('signed input selects exactly one bounded read, newest documents first',async()=>{
-  for(const [resource,path,include] of [['sales','sales_invoices','payments,contact'],['purchases','purchase_bills','payments,pay_to'],
+  for(const [resource,path,include] of [['sales','sales_invoices','payments,contact'],['purchases','purchase_bills','payments,pay_to,active_e_document'],
     ['offers','sales_offers','contact'],['movements','stock_movements','product']]){
     const {calls,read}=harness(fixture([],[],{current_page:'2',total_pages:'3',total_count:'61'}));
     const result=await read({resource,page:2,...(resource==='movements'?{}:{archived:false})});
@@ -208,6 +208,33 @@ test('a full page of payments can include each linked company without raising th
   assert.equal(rows.length,25);
   assert(rows.every(r=>r.companyName==='Örnek Ticaret'&&r.payments.length===25));
   await assert.rejects(harness(fixture(data,included.concat(company('26','Unused')))).read(),failure(502));
+});
+test('only the bill’s linked inbound company e-invoice can fill a missing supplier',async()=>{
+  const bill=row('purchase_bills','40',{item_type:'purchase_bill'},{active_e_document:ref('e_invoices','73')});
+  const a={contact_name:'Örnek Ticaret A.Ş.',from_vkn:'1234567890',to_vkn:'PRIVATE',direction:'inbound',status:'successful'};
+  const doc=row('e_invoices','73',a,{invoice:ref('purchase_bills','40')});
+  const data=fixture([bill],[{...doc,id:'75',attributes:{...a,contact_name:'PRIVATE'}},doc]);
+  const {read,calls}=harness(data);
+  const response=await read({resource:'purchases'});
+  assert.equal(response.rows[0].companyName,a.contact_name);
+  assert.equal(response.rows[0].partyStatus,'issuer');
+  assert.equal(calls.length,1);
+  assert.doesNotMatch(JSON.stringify(response),/PRIVATE|1234567890|from_vkn|contact_name/);
+  for(const included of [[doc,doc],[{...doc,id:'74'}],[{...doc,relationships:{invoice:ref('purchase_bills','42')}}],
+    ...[{direction:'outbound'},{status:'failed'},{from_vkn:'12345678901'},{from_vkn:null},
+      {contact_name:'PRIVATE@example.test'}].map(change=>[{...doc,attributes:{...a,...change}}])]){
+    const out=await harness(fixture([bill],included)).read({resource:'purchases'});
+    assert.equal(out.rows[0].companyName,null);
+  }
+});
+test('unsupported e-document includes retain the original bill list without retrying rate limits',async()=>{
+  const {read,calls}=harness(n=>{if(n===1)throw new Upstream(400);return fixture();});
+  assert.equal((await read({resource:'purchases'})).rows.length,0);
+  assert.equal(calls.length,2);
+  assert.equal(calls[1].url.searchParams.get('include'),'payments,pay_to');
+  const limited=harness(new Upstream(429));
+  await assert.rejects(limited.read({resource:'purchases'}),failure(429));
+  assert.equal(limited.calls.length,1);
 });
 test('unknown party, ambiguous identifiers, unsafe text and out-of-scope fields are suppressed',async()=>{
   const sale=row('sales_invoices','11',{...invoice,archived:true},{contact:ref('contacts','888')});
