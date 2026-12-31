@@ -49,8 +49,9 @@ final class InventoryChangeEvents
         if($increase<=0||!in_array($kind,self::RESTOCK_KINDS,true))return;
         $filter=$delayedRevision===null?'created>=?':'event_key=?';
         $value=$delayedRevision===null?gmdate('c',$since):hash('sha256','common-order:'.$delayedRevision);
-        $rows=$this->db->all("SELECT event_key,payload FROM inventory_change_events
-            WHERE company_id=? AND product_key=? AND state IN ('awaiting_stock','restock_due','restock_warned') AND $filter".$this->db->lock(),
+        $current=StockNotificationScope::currentOutbox(FiestaParasutCards::migrationCutoff($this->db,$company));
+        $rows=$this->db->all("SELECT event_key,payload FROM inventory_change_events e
+            WHERE company_id=? AND product_key=? AND state IN ('awaiting_stock','restock_due','restock_warned') AND $filter AND $current".$this->db->lock(),
             [$company,$product,$value]);
         $keys=[];
         $total=0;
@@ -70,14 +71,14 @@ final class InventoryChangeEvents
     }
 
     /** A successful source readback may precede the next catalogue scan. Never use a peer or a manual request. */
-    private function confirmedTransfers(int $company):void
+    private function confirmedTransfers(int $company,string $current):void
     {
         if(!IntegrationImportSchema::tableAvailable($this->db,'marketplace_stock_requests','request_id'))return;
         $rows=$this->db->all("SELECT e.event_key,e.payload,r.request_id,r.quantity,r.source_quantity
             FROM inventory_change_events e JOIN marketplace_stock_requests r
               ON r.company_id=e.company_id AND r.product_key=e.product_key AND r.created>=e.created
             WHERE e.company_id=? AND e.state IN ('awaiting_stock','restock_due','restock_warned') AND r.state='succeeded'
-              AND r.quantity>r.source_quantity AND r.request_id LIKE 'pilot:%:sync-%' AND r.updated>=?",
+              AND r.quantity>r.source_quantity AND r.request_id LIKE 'pilot:%:sync-%' AND r.updated>=? AND $current",
             [$company,gmdate('c',time()-86400)]);
         foreach($rows as $row){
             if(!preg_match('/^pilot:([a-z0-9]+):sync-([a-f0-9]{24})-[a-f0-9]{16}$/D',$row['request_id'],$match)
@@ -93,10 +94,11 @@ final class InventoryChangeEvents
     public function publish(int $company,DeliveryCipher $cipher):int
     {
         return TransactionRetry::run($this->db,function()use($company,$cipher){
-            $this->confirmedTransfers($company);
+            $current=StockNotificationScope::currentOutbox(FiestaParasutCards::migrationCutoff($this->db,$company));
+            $this->confirmedTransfers($company,$current);
             $count=0;
             $cutoff=gmdate('c',time()-self::WARNING_AFTER_SECONDS);
-            $events=$this->db->all("SELECT * FROM inventory_change_events WHERE company_id=?
+            $events=$this->db->all("SELECT * FROM inventory_change_events e WHERE company_id=? AND $current
                 AND (state IN ('pending','stock_confirmed') OR (state='restock_due' AND created<=?))
                 ORDER BY created,event_key LIMIT 30".$this->db->lock(),[$company,$cutoff]);
             foreach($events as $event){

@@ -65,7 +65,7 @@ final class FiestaWebHealth
             unset($rows[$key]);
         }
         $differences+=count($rows);
-        $state=$differences?'mismatch':($now-$at>FiestaParasutInventory::INTERVAL+1800?'stale':'ready');
+        $state=$differences?'mismatch':(!FiestaParasutInventory::current($snapshot,$now)?'stale':'ready');
         return ['state'=>$state,'active'=>$active,'archived'=>$archived,'missing'=>$missing,'checkedAt'=>$at,'differences'=>$differences];
     }
 

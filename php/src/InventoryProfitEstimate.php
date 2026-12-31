@@ -16,6 +16,7 @@ final class InventoryProfitEstimate
             try{return $this->fromWarehouse(FiestaParasutInventory::local()->snapshot(),$query);}
             catch(\Throwable $e){throw new \DomainException('Paraşüt kartları okunamadı. Bağlantıyı kontrol edin.',0,$e);}
         }
+        if(FiestaParasutCards::protectedStock($this->db,$company))throw new \DomainException('Ana depo doğrulanamadı.');
         $page=(new InventoryRead($this->db))->productPage(
             $company,is_string($query['query']??null)?$query['query']:'',(int)($query['page']??0),
             'all',pageSize:TablePageSize::resolve($query['pageSize']??null,20),includeCategoryOptions:false

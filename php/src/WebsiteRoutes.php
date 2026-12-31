@@ -65,7 +65,14 @@ final class WebsiteRoutes
         }
         if($path==='/api/websites/export'&&$method==='GET')(new WebsiteExport($this->db))->download($key);
         if($path==='/api/websites'){
-            if($method==='GET')Http::json($projects->read($company,$key));if($method==='PUT')Http::json($projects->save($company,$key,Http::body(4194304),$user));
+            if($method==='GET'){
+                $result=$projects->read($company,$key);
+                if(FiestaWebOrders::matches($company,$key)){
+                    $result+=FiestaParasutInventory::local()->management($company,$key,$user);
+                }
+                Http::json($result);
+            }
+            if($method==='PUT')Http::json($projects->save($company,$key,Http::body(4194304),$user));
         }
         if($path==='/api/websites/media'){
             if($method==='POST')Http::json((new WebsiteMedia($this->db))->upload($key,Http::body(7000000)),201);

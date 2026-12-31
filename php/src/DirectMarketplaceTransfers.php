@@ -145,7 +145,7 @@ final class DirectMarketplaceTransfers
         if($provider==='amazontr'&&empty($config['sellerId'])){
             return [409,'Amazon stok aktarımı için Satıcı Kimliği alanını kaydedin.'];
         }
-        $catalog=self::readsCatalog($provider);
+        $catalog=self::readsCatalog($provider)&&!FiestaParasutCards::protectedStock($this->db,$company);
         if(!CustomerSetupSelection::hasLive($this->db,$company,'orders')){
             return [409,'Mağazanın çalışma kapsamında sipariş aktarımı etkin olmalıdır.'];
         }
@@ -163,7 +163,7 @@ final class DirectMarketplaceTransfers
 
     private function catalogRequested(int $company,string $provider):bool
     {
-        if(!self::readsCatalog($provider))return false;
+        if(!self::readsCatalog($provider)||FiestaParasutCards::protectedStock($this->db,$company))return false;
         $profile=CustomerSetupSelection::profile($this->db,$company);
         return ($profile['workspacePolicy']['inventory']['mode']??'marketplace')!=='store'
             &&(!isset($profile['setupOptions'])||in_array('inventory',$profile['setupOptions']['live'],true));
@@ -172,7 +172,7 @@ final class DirectMarketplaceTransfers
     /** Called under the tenant lock after a complete, revision-checked order read. */
     public function resumeCatalog(int $company,string $provider):void
     {
-        if(!self::readsCatalog($provider))return;
+        if(!self::readsCatalog($provider)||FiestaParasutCards::protectedStock($this->db,$company))return;
         $job=self::jobs($provider)['stock'];
         if($this->db->one('SELECT id FROM jobs WHERE company_id=? AND provider=?',[$company,$job]))return;
         if(!$this->catalogRequested($company,$provider)
@@ -205,6 +205,10 @@ final class DirectMarketplaceTransfers
                 time(),$company,$job,
             ]);
         }
+        if(FiestaParasutCards::protectedStock($this->db,$company)){
+            return ['message'=>'Sipariş ve etkin servisler sıraya alındı. Ürün ve stok kaynağı Paraşüt Ana Depo.',
+                'transfer'=>$this->status($company,$provider)];
+        }
         if(self::readsCatalog($provider)&&(!$catalog||!(new InventorySettings($this->db))->marketplaceEnabled($company))){
             return ['message'=>'Sipariş ve etkin servislerin okuma görevleri sıraya alındı. '.($catalog
                 ?'Stok için ilk başarılı bağlantı kontrolleri bekleniyor.':'Pazaryeri stok aktarımı seçili değil.'),
@@ -227,8 +231,9 @@ final class DirectMarketplaceTransfers
     public function status(int $company,string $provider): array
     {
         $result=[];
+        $protected=FiestaParasutCards::protectedStock($this->db,$company);
         foreach(self::allJobs($provider) as $type=>$job){
-            if($type==='stock'&&!self::readsCatalog($provider)){
+            if(($protected&&in_array($type,['stock','workspaceCatalog'],true))||($type==='stock'&&!self::readsCatalog($provider))){
                 $result[$type]=['state'=>'unused','error'=>null,'lastSuccessAt'=>null,'attempts'=>0,
                     'partial'=>false,'pages'=>0,'totalPages'=>null];
                 continue;

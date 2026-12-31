@@ -249,9 +249,13 @@ final class MarketplaceCatalogChanges
     public function feed(int $company,string $provider): array
     {
         if($provider==='Shopify')return ['open'=>[],'recent'=>[]];
-        $recent = $this->db->all('SELECT after_value AS payload,created FROM audit WHERE company_id=? AND action=? ORDER BY id DESC LIMIT 30',[$company,'catalog_observed:'.$provider]);
+        $cutoff=FiestaParasutCards::migrationCutoff($this->db,$company);
+        if($cutoff===0)return ['open'=>[],'recent'=>[]];
+        $since=$cutoff===null?'':" AND created>='".gmdate('Y-m-d\TH:i:s',$cutoff)."'";
+        $recent = $this->db->all("SELECT after_value AS payload,created FROM audit WHERE company_id=? AND action=? $since ORDER BY id DESC LIMIT 30",[$company,'catalog_observed:'.$provider]);
         $providerColumn=$this->db->mysql()?"JSON_UNQUOTE(JSON_EXTRACT(payload,'$.provider'))":"JSON_EXTRACT(payload,'$.provider')";
-        $open = $this->db->all("SELECT payload,created FROM inventory_change_events WHERE company_id=? AND state='catalog_review' AND $providerColumn=? ORDER BY created DESC",[$company,$provider]);
+        $current=StockNotificationScope::currentOutbox($cutoff);
+        $open = $this->db->all("SELECT payload,created FROM inventory_change_events e WHERE company_id=? AND state='catalog_review' AND $providerColumn=? AND $current ORDER BY created DESC",[$company,$provider]);
         $decode = static fn(array $row):array => [...json_decode($row['payload'],true,64,JSON_THROW_ON_ERROR),'at'=>$row['created']];
         return ['open'=>array_map($decode,$open),'recent'=>array_map($decode,$recent)];
     }

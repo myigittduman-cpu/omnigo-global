@@ -37,6 +37,14 @@ final class InventoryStatusCoverage
     public function channels(int $company,int $now,?string $homeChannel=null,bool $includeTeknosa=false):array
     {
         $result=[];
+        if(FiestaParasutCards::protectedStock($this->db,$company)){
+            // A local identity link is not evidence of the remote sale state or quantity.
+            $labels=$homeChannel!==null||$includeTeknosa?$this->homeConnected($company):$this->connected($company);
+            foreach($labels as $provider=>$name){
+                if($homeChannel===null||$name===$homeChannel)$result[$name]=self::channel($provider,$name,false,false,false,$now);
+            }
+            return $result;
+        }
         $jobs=array_column($this->db->all('SELECT provider,last_success,error FROM inventory_catalog_jobs WHERE company_id=?',[$company]),null,'provider');
         $passes=array_column($this->db->all('SELECT provider,started_at,completed_at FROM inventory_catalog_verified_passes WHERE company_id=?',[$company]),null,'provider');
         $progress=array_column($this->db->all('SELECT provider,state FROM inventory_catalog_progress WHERE company_id=?',[$company]),'state','provider');

@@ -74,6 +74,7 @@ final class CustomerSetupSelection
     {
         foreach(DirectMarketplaceTransfers::LABELS as $provider=>$label){
             $type=array_search($job,DirectMarketplaceTransfers::allJobs($provider),true);
+            if(in_array($type,['stock','workspaceCatalog'],true)&&FiestaParasutCards::protectedStock($db,$company))return false;
             if($type!==false)return self::hasLive($db,$company,DirectMarketplaceTransfers::scope($type))
                 &&($type!=='stock'||(DirectMarketplaceTransfers::readsCatalog($provider)&&(new InventorySettings($db))->marketplaceEnabled($company)))
                 &&(!in_array($type,['productQuestions','orderQuestions'],true)||(new InboxRepository($db))->ready());

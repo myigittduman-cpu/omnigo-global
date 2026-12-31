@@ -17,6 +17,10 @@ final class InventoryCatalog
     }
     public function ingest(int $company,string $provider,array $listing): string
     {
+        // A local order reference carries no stock observation and is never a catalogue import.
+        if(FiestaParasutCards::protectedStock($this->db,$company)&&(($listing['quantity']??null)!==null
+            ||($listing['id']??null)!=='order-sku:'.InventoryLiveSkuIdentity::skuKey((string)($listing['sku']??''))))
+            throw new \DomainException('Fiesta ürünleri ve stokları Paraşüt Ana Depo üzerinden okunuyor.');
         return $this->writeListing($company,$provider,$listing,false);
     }
     /** Isolate product identity conflicts within the page transaction. */
@@ -27,6 +31,7 @@ final class InventoryCatalog
             return;
         }
         $tenant=$this->db->one('SELECT id,name FROM companies WHERE id=?'.$this->db->lock(),[$company]);
+        if(FiestaParasutCards::protectedStock($this->db,$company))return;
         $args=[$company,$provider,hash('sha256',$listing['id'])];
         $query='SELECT * FROM inventory_listings WHERE company_id=? AND provider=? AND listing_key=?';
         $old=$this->db->one($query,$args);
@@ -236,6 +241,7 @@ final class InventoryCatalog
     private function protectedIntake(int $company,string $provider,array $listing,bool $onlyNew): ?string
     {
         if(!$this->db->pdo->inTransaction())return $this->db->transaction(fn()=>$this->protectedIntake($company,$provider,$listing,$onlyNew));
+        if(FiestaParasutCards::protectedStock($this->db,$company))return null;
         $this->db->run('SAVEPOINT inventory_new_listing');
         try{
             $key=$this->writeListing($company,$provider,$listing,$onlyNew,true);
@@ -358,7 +364,7 @@ final class InventoryCatalog
                 $cachedTitle=trim((string)($evidence['metadataTitle']??''));
                 if(!$preserveProduct&&$resolved&&$old&&$old['product_key']===$key&&$old['sku']===$sku&&$sourceId!==''
                     &&$cachedTitle!==''&&!str_starts_with($cachedTitle,'Stok kodu:')&&$cachedTitle!==$sku
-                    &&str_starts_with($listing['title'],'Stok kodu:')){
+                    &&str_starts_with($listing['title'],'Stok kodu:')&&!FiestaParasutCards::protectedStock($this->db,$company)){
                     $this->db->run("UPDATE inventory_products SET title=?,version=version+1 WHERE company_id=? AND product_key=?
                         AND sku=? AND (title LIKE 'Stok kodu:%' OR title=sku)
                         AND NOT EXISTS (SELECT 1 FROM inventory_manual_products WHERE company_id=? AND product_key=?)",
@@ -372,7 +378,7 @@ final class InventoryCatalog
             if($resolved&&$aligned===null&&(!$preserveProduct||!$this->db->one('SELECT product_key FROM inventory_products WHERE company_id=? AND product_key=?',[$company,$key])))
                 $this->saveProduct($company,$key,$listing['title'],$sku,$barcode,$now,strict:false,verifiedSku:true);
             if($resolved&&$old&&$old['product_key']===$key&&$previousTitle!==null&&$previousTitle!==$listing['title']
-                &&$listing['title']!==''&&!str_starts_with($listing['title'],'Stok kodu:')){
+                &&$listing['title']!==''&&!str_starts_with($listing['title'],'Stok kodu:')&&!FiestaParasutCards::protectedStock($this->db,$company)){
                 $this->db->run('UPDATE inventory_products SET title=?,updated=? WHERE company_id=? AND product_key=? AND title=?
                     AND NOT EXISTS (SELECT 1 FROM inventory_manual_products WHERE company_id=? AND product_key=?)',
                     [$listing['title'],$now,$company,$key,$previousTitle,$company,$key]);
@@ -472,7 +478,7 @@ final class InventoryCatalog
         $product=$this->db->one('SELECT * FROM inventory_products WHERE company_id=? AND product_key=?',[$company,$key]);
         if(!$product){
             $this->db->run('INSERT INTO inventory_products(company_id,product_key,title,sku,barcode,image_url,updated) VALUES(?,?,?,?,?,?,?)',[$company,$key,$title,$sku,$barcode,'',$now]);
-            if(FiestaParasutCards::trial($company)){
+            if(FiestaParasutCards::protectedStock($this->db,$company)){
                 // Preserve references for historical channel records without adding a second visible catalog.
                 $this->db->run('INSERT INTO inventory_removed_products(company_id,product_key,removed_at,actor_id) VALUES(?,?,?,0)',[$company,$key,$now]);
                 return;
@@ -484,7 +490,7 @@ final class InventoryCatalog
         $different=$barcode!==''&&$product['barcode']!==''&&InventoryBarcodeIdentity::code($barcode)!==InventoryBarcodeIdentity::code($product['barcode']);
         if($different&&self::barcodeConflict($product,$sku,$barcode,$strict,$verifiedSku))throw new CatalogIdentityConflict('Ürün barkod eşleşmesi farklı; ürün bilgilerini kontrol edin.');
         $placeholder=str_starts_with($product['title'],'Stok kodu:');
-        if(($barcode!==''&&!$different)||$placeholder)
+        if((($barcode!==''&&!$different)||$placeholder)&&!FiestaParasutCards::protectedStock($this->db,$company))
             $this->db->run('UPDATE inventory_products SET title=?,barcode=? WHERE company_id=? AND product_key=?',
                 [str_starts_with($title,'Stok kodu:')||($verifiedSku&&!$placeholder)?$product['title']:$title,
                     $different?$product['barcode']:($barcode?:$product['barcode']),$company,$key]);

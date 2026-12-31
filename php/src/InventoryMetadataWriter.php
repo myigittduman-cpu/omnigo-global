@@ -30,10 +30,11 @@ final class InventoryMetadataWriter
         if(!$product)return false;
         $manual=$this->db->one('SELECT product_key FROM inventory_manual_products WHERE company_id=? AND product_key=?',[$company,$key]);
         // Catalogue details must not move a row, change quantities/prices or remap a saved identity.
-        if(!$manual&&(str_starts_with($product['title'],'Stok kodu:')||$product['title']===$product['sku']))
+        $canUpdateIdentity=!$manual&&!FiestaParasutCards::protectedStock($this->db,$company);
+        if($canUpdateIdentity&&(str_starts_with($product['title'],'Stok kodu:')||$product['title']===$product['sku']))
             $this->db->run('UPDATE inventory_products SET title=?,version=version+1 WHERE company_id=? AND product_key=?',[$item['title'],$company,$key]);
         $validBarcode=InventoryCatalog::validGtin($item['barcode']);
-        if(!$manual&&$product['barcode']===''&&$validBarcode)$this->db->run('UPDATE inventory_products SET barcode=? WHERE company_id=? AND product_key=?',[$item['barcode'],$company,$key]);
+        if($canUpdateIdentity&&$product['barcode']===''&&$validBarcode)$this->db->run('UPDATE inventory_products SET barcode=? WHERE company_id=? AND product_key=?',[$item['barcode'],$company,$key]);
         foreach($listings as $listing){
             $evidence=json_decode($listing['evidence'],true,32,JSON_THROW_ON_ERROR);
             $before=$evidence;

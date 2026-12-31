@@ -33,6 +33,117 @@ final class FiestaParasutInventory
         }catch(\Throwable){throw new CommerceFailure('Paraşüt ana depo kaydı doğrulanamadı.');}
     }
 
+    /** Single freshness window for the warehouse, the storefront and the billing worker. */
+    public static function current(array $snapshot,int $now):bool
+    {
+        $at=$snapshot['time']??null;
+        return ($snapshot['company']??null)===4&&is_int($at)&&$at>0&&$at<=$now+60
+            &&$at>$now-self::INTERVAL-1800&&!empty($snapshot['rows'])
+            &&count($snapshot['rows'])===($snapshot['stats']['total']??null);
+    }
+
+    /** Physical stock never includes a local deduction. Only sellable stock subtracts holds. */
+    public static function freeUnits(array $card,int $held):?int
+    {
+        $quantity=$card['quantity']??null;
+        if(($card['archived']??null)!==false||($card['inWarehouse']??null)!==true||
+           ($card['reasons']??null)!==[]||!is_int($quantity)||$quantity<0||
+           $quantity!==($card['available']??null)||$held<0)return null;
+        return max(0,$quantity-$held);
+    }
+
+    /** Only an authenticated management read for the enrolled project may receive this projection. */
+    public function management(int $company,string $project,array $user):array
+    {
+        if(!FiestaWebOrders::matches($company,$project))return [];
+        if(($user['role']??null)!=='admin'&&!(($user['role']??null)==='client'
+            &&(int)($user['company_id']??0)===$company&&($user['websiteSessionCompany']??null)===$company))return [];
+        $view=['current'=>false,'checkedAt'=>null,'rows'=>[]];
+        try{
+            if(!$this->enabled($company))return ['mainWarehouse'=>$view];
+            $snapshot=$this->snapshot();
+            $current=self::current($snapshot,time());
+            $rows=[];
+            foreach($snapshot['rows'] as $row){
+                $rows[]=['sku'=>$row['sku'],'name'=>$row['title'],'archived'=>$row['archived'],
+                    'quantity'=>$current?$row['quantity']:null,'review'=>!$current||!empty($row['reasons'])];
+            }
+            $view=['current'=>$current,'checkedAt'=>gmdate('c',$snapshot['time']),'rows'=>$rows];
+        }catch(\Throwable){
+            error_log('Main warehouse management view unavailable.');
+        }
+        return ['mainWarehouse'=>$view];
+    }
+
+    /** Never infer a warehouse ID from an old alias, a title, or the position of an offer. */
+    public static function skuIndex(array $rows):array
+    {
+        $index=$codes=[];
+        foreach($rows as $key=>$card){
+            $sku=trim($card['sku']);
+            if($sku==='')continue;
+            $code=InventoryLiveSkuIdentity::normalize($sku);
+            if($code==='')continue;
+            if(isset($codes[$code])){
+                $index[$codes[$code]]=null;
+                $index[$sku]=null;
+                continue;
+            }
+            $codes[$code]=$sku;
+            $index[$sku]=$card['archived']?null:$key;
+        }
+        return $index;
+    }
+
+    public static function matchesOffer(array $card,array $row,array $evidence):bool
+    {
+        if($card['archived']||$card['sku']===''||$card['sku']!==($row['sku']??null)||
+           !in_array($evidence['identityVerified']??null,[true,1],true)||
+           !in_array($evidence['skuConfirmed']??null,[true,1],true)||
+           !empty($evidence['deleted'])||!empty($evidence['catalogRemoved'])||
+           empty($row['remote_id'])||str_starts_with($row['remote_id'],'order-sku:'))return false;
+        foreach(['barcode','sourceBarcode'] as $field){
+            if(!empty($card['barcode'])&&!empty($evidence[$field])&&trim((string)$evidence[$field])!==$card['barcode'])return false;
+        }
+        return true;
+    }
+
+    /** Bind existing remote addresses only. A matching row is never a source for stock or prices. */
+    public static function links(Database $db,array $snapshot,array $providers,?array $keys=null):array
+    {
+        if(!$providers||!self::current($snapshot,time()))return [];
+        $index=self::skuIndex($snapshot['rows']);
+        $enabled=array_fill_keys($providers,true);
+        $matched=$seen=[];
+        $params=[];$scope='';
+        if($keys!==null){
+            $params=array_values(array_diff(array_column(array_intersect_key($snapshot['rows'],array_fill_keys($keys,true)),'sku'),['']));
+            if(!$params)return [];
+            $scope=' AND sku IN ('.implode(',',array_fill(0,count($params),'?')).')';
+        }
+        try{
+            $rows=$db->run("SELECT provider,sku,listing_key,remote_id,evidence FROM inventory_listings
+                WHERE company_id=4 AND sku<>'' AND remote_id<>'' AND remote_id NOT LIKE 'order-sku:%' $scope",$params);
+            while($row=$rows->fetch()){
+                $provider=$row['provider'];
+                $key=$index[$row['sku']]??null;
+                if($key===null||!isset($enabled[$provider]))continue;
+                $evidence=json_decode((string)$row['evidence'],true,48);
+                if(isset($seen[$key][$provider])){
+                    unset($matched[$key][$provider]);
+                    continue;
+                }
+                $seen[$key][$provider]=true;
+                if(!is_array($evidence)||!$row['listing_key']||
+                   !self::matchesOffer($snapshot['rows'][$key],$row,$evidence))continue;
+                $matched[$key][$provider]=['sku'=>$row['sku'],'remote'=>$row['remote_id'],'listing'=>$row['listing_key']];
+            }
+        }catch(\Throwable){
+            throw new CommerceFailure('Ana depo kanal eşleşmeleri okunamadı.');
+        }
+        return array_filter($matched);
+    }
+
     public static function build(array $products,array $levels,array $warehouses,int $at):array
     {
         $main=FiestaParasutCatalogPlan::mainWarehouse(FiestaParasutCatalogPlan::complete($warehouses));
@@ -157,18 +268,18 @@ final class FiestaParasutInventory
     {
         if(!$this->enabled($company))throw new \DomainException('Mağazaya erişilemiyor.');
         $snapshot=$this->snapshot();
-        $aged=time()-$snapshot['time']>self::INTERVAL+1800;
+        $aged=!self::current($snapshot,time());
         $filter=in_array($input['filter']??null,['depleted','all','review','archived','warehouse','missing'],true)?$input['filter']:'stocked';
         $term=mb_strtoupper(trim((string)($input['query']??'')));
         $sort=InventorySort::name((string)($input['sort']??'stable'));
         $size=TablePageSize::resolve((int)($input['pageSize']??10),10);
         $rows=[];
         foreach($snapshot['rows'] as $entry){
+            if($aged){$entry['quantity']=null;$entry['available']=0;$entry['reasons'][]='Ana depo güncellenemedi';}
             $quantity=$entry['quantity'];
             if(($filter==='archived'&&empty($entry['archived']))||($filter==='warehouse'&&empty($entry['inWarehouse']))||($filter==='missing'&&$quantity!==null))continue;
             if($filter==='review'&&!$entry['reasons']||$filter==='stocked'&&($quantity??0)<=0||$filter==='depleted'&&$quantity!==0)continue;
             if($term!==''&&!str_contains(mb_strtoupper(implode(' ',[$entry['sku'],$entry['barcode'],$entry['title'],$entry['parasutId']])),$term))continue;
-            if($aged)$entry['available']=0;
             $rows[]=$entry;
         }
         $by=in_array($sort,['name_asc','name_desc'],true)?'title':'sku';

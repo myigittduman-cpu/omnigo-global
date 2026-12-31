@@ -22,6 +22,7 @@ final class CustomerNotificationPolicy
     public const CLIENT_OPT_INS=['stock','newOrder','cancellation','returns','documents','transfer','shipment','users','stockDepleted','stockRestocked','stockAdjusted','stockPurchasePrice','orderCancellationRequests','orderCancelled','imports'];
     private array $access;
     private array $settings;
+    private readonly ?int $stockCutoff;
     private ?array $options=null;
     public static function audiences(array $configuration):array
     {
@@ -37,6 +38,7 @@ final class CustomerNotificationPolicy
         $permissions=new CustomerPermissions($db,$company);
         $this->access=$permissions->access($user);
         $this->settings=$this->access['notifications'];
+        $this->stockCutoff=FiestaParasutCards::migrationCutoff($db,$company);
     }
     public static function validate(mixed $value): array
     {
@@ -118,6 +120,11 @@ final class CustomerNotificationPolicy
     public function predicate(string $type,string $payload,string $id='id'): string
     {
         foreach([$type,$payload,$id] as $column)if(!preg_match('/^[a-z_]+(?:\.[a-z_]+)?$/D',$column))throw new \LogicException('Geçersiz bildirim alanı.');
+        $current=StockNotificationScope::currentInbox($this->db,$this->company,$this->stockCutoff,$type,$payload);
+        return '('.$current.' AND '.$this->accessPredicate($type,$payload,$id).')';
+    }
+    private function accessPredicate(string $type,string $payload,string $id):string
+    {
         $admin=($this->user['role']??'')==='admin';
         $clientAudience="COALESCE($payload,'{}') LIKE '%\"audience\":\"client\"%'";
         $imports="($type='operation' AND ($payload LIKE '%\"marketplace_import_started\"%' OR $payload LIKE '%\"marketplace_import_completed\"%' OR $payload LIKE '%\"marketplace_import_failed\"%'))";
@@ -168,6 +175,7 @@ final class CustomerNotificationPolicy
         if((int)($event['company_id']??0)!==$this->company)return false;
         $detail=json_decode($event['payload']??'{}',true,32,JSON_THROW_ON_ERROR);
         if(isset($detail['duplicateOf']))return false;
+        if(!StockNotificationScope::currentNotice($this->db,$this->company,$this->stockCutoff,$event,$detail))return false;
         if(($this->user['role']??'')==='client'){
             $code=ClientNotice::code($event['event_type']??'',$detail);
             if($code!==null){

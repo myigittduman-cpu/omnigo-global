@@ -8,10 +8,14 @@ final class FileCenterProducts
     private const MAX_AGE = 1800;
     public const AVAILABILITY = ['stocked','other','all'];
 
-    public function __construct(private Database $db,private ?DirectMarketplaceStore $directStore=null) {}
+    public function __construct(private Database $db,private ?DirectMarketplaceStore $directStore=null,
+        private ?FiestaParasutInventory $warehouse=null) {}
 
     public function listing(int $company,int $page,string $query='',string $sort='stable',string $brand='',bool $showPurchasePrice=false,string $availability='all',bool $showIdentifiers=false,int $pageSize=10): array
     {
+        if(FiestaParasutCards::protectedStock($this->db,$company)){
+            return $this->warehousePage($page,$query,$sort,$brand,$showPurchasePrice,$availability,$showIdentifiers,$pageSize);
+        }
         // Use one request-local verification boundary for options, cards and their status cells.
         $cutoffs = InventoryMarketplaceFilter::cutoffs($this->db,$company,InventoryCatalogPage::LABELS);
         $coverage = $this->coverage($company, time(), $cutoffs);
@@ -65,6 +69,103 @@ final class FileCenterProducts
         return ['items'=>$items, 'providers'=>$coverage, 'brands'=>$stock['brands'],
             'total'=>$stock['total'], 'page'=>$stock['page'], 'pageSize'=>$stock['pageSize'],
             'showPurchasePrice'=>$showPurchasePrice];
+    }
+
+    /** Warehouse stock is physical. No marketplace quantity, offer price or sale state is inferred. */
+    private function warehousePage(int $page,string $query,string $sort,string $brand,bool $showPurchasePrice,
+        string $availability,bool $showIdentifiers,int $pageSize):array
+    {
+        $sort=InventorySort::name($sort);
+        $pageSize=TablePageSize::resolve($pageSize,10);
+        if(!in_array($availability,self::AVAILABILITY,true))throw new \InvalidArgumentException('Dosya Merkezi stok filtresini kontrol edin.');
+        $base=['parasut'=>true,'pageSize'=>$pageSize,'showPurchasePrice'=>$showPurchasePrice,'brands'=>[]];
+        try{
+            $source=$this->warehouse??FiestaParasutInventory::local();
+            $snapshot=$source->enabled(4)?$source->snapshot():[];
+        }catch(\Throwable){
+            $snapshot=[];
+        }
+        if(!FiestaParasutInventory::current($snapshot,time())){
+            return $base+['aged'=>true,'page'=>0,'total'=>0,'items'=>[],'providers'=>[]];
+        }
+        $providers=[];
+        foreach([(new CustomerMarketplaces($this->db))->listing(4),
+            (new DirectMarketplaceConnections($this->db,$this->directStore))->listing(4)] as $stores){
+            foreach($stores as $store){
+                if(!$store['selected']||!$store['configured']||!empty($store['hidden'])||$store['provider']==='shopify'
+                    ||!in_array($store['name'],InventoryCatalogPage::LABELS,true))continue;
+                $providers[$store['name']]=['name'=>$store['name'],'ready'=>false,'checkedAt'=>null,'complete'=>false];
+            }
+        }
+        $rows=$this->warehouseRows($snapshot['rows'],$query,$availability,$sort,$brand);
+        $total=count($rows);
+        $page=max(0,min($page,(int)ceil($total/$pageSize)-1));
+        $rows=array_slice($rows,$page*$pageSize,$pageSize,true);
+        $links=$rows?FiestaParasutInventory::links($this->db,$snapshot,array_keys($providers),array_keys($rows)):[];
+        [$prices,$orders]=$this->warehouseOrders($rows);
+        $items=[];
+        foreach($rows as $key=>$row){
+            $markets=$codes=[];
+            foreach($providers as $name=>$provider){
+                $match=$links[$key][$name]??null;
+                $markets[$name]=['status'=>$match?'code_matched':'unmatched','listed'=>false]
+                    +($prices[$key][$name]??['priceCents'=>null,'priceSource'=>null]);
+                if($showIdentifiers&&$match)$codes[]=['provider'=>$name,'sku'=>$match['sku'],'barcode'=>null,'ean'=>null,'gtin'=>null,'catalogId'=>null];
+            }
+            $items[]=['key'=>$key,'name'=>$row['title'],'sku'=>$row['sku'],'barcode'=>$row['barcode'],'imageUrl'=>'',
+                'warehouseQuantity'=>$row['quantity'],'markets'=>$markets,'latestOrderNumber'=>$orders[$key]??null,
+                ...($showIdentifiers?['marketplaceIdentifiers'=>$codes]:[]),
+                ...($showPurchasePrice?['purchasePriceCents'=>$snapshot['prices'][$key]['purchaseCents']??null]:[])];
+        }
+        return $base+['aged'=>false,'page'=>$page,'total'=>$total,'items'=>$items,'providers'=>array_values($providers)];
+    }
+
+    private function warehouseRows(array $cards,string $query,string $availability,string $sort,string $brand):array
+    {
+        $index=FiestaParasutInventory::skuIndex($cards);
+        $hidden=FileCenterSchema::available($this->db,FileCenterSchema::HIDDEN_PRODUCTS)
+            ?array_fill_keys(array_column($this->db->all('SELECT product_key FROM file_center_hidden_products WHERE company_id=4'),'product_key'),true):[];
+        $query=mb_strtoupper(trim($query));
+        $rows=[];
+        foreach($cards as $key=>$card){
+            if(isset($hidden[$key])||($index[$card['sku']]??null)!==$key||$key!==$card['key'])continue;
+            if($brand!==''&&$brand!==InventoryProductBrands::UNKNOWN)continue;
+            if($query!==''&&!str_contains(mb_strtoupper(implode(' ',[$card['sku'],$card['title'],$card['barcode']])),$query))continue;
+            $quantity=$card['inWarehouse']&&is_int($card['quantity'])?$card['quantity']:null;
+            $stocked=$quantity>0;
+            if($availability!=='all'&&$stocked!==($availability==='stocked'))continue;
+            $rows[$key]=['quantity'=>$quantity,'stocked'=>$stocked]+$card;
+        }
+        uasort($rows,static function(array $a,array $b)use($sort):int{
+            if($a['stocked']!==$b['stocked'])return $b['stocked']<=>$a['stocked'];
+            if(in_array($sort,['name_asc','name_desc'],true)&&($byName=strnatcasecmp($a['title'],$b['title']))!==0)
+                return $sort==='name_desc'?-$byName:$byName;
+            return strnatcasecmp($a['sku'],$b['sku'])?:strcmp($a['key'],$b['key']);
+        });
+        return $rows;
+    }
+
+    /** Historical identities may supply an order number and paid unit price only. */
+    private function warehouseOrders(array $rows):array
+    {
+        if(!$rows)return [[],[]];
+        $skus=array_column($rows,'key','sku');
+        $bySku=[];
+        foreach($this->db->all('SELECT product_key,sku FROM inventory_products WHERE company_id=4 AND sku IN ('.self::placeholders($skus).')',
+            array_keys($skus)) as $row){
+            if(isset($skus[$row['sku']])&&!isset($rows[$row['product_key']]))$bySku[$row['sku']][]=$row['product_key'];
+        }
+        $keys=array_keys($rows);
+        $legacy=[];
+        foreach($bySku as $sku=>$matches)if(count($matches)===1)$keys[]=$legacy[$skus[$sku]]=$matches[0];
+        $sources=InventoryStockCard::sourceKeys(CustomerSetupSelection::profile($this->db,4),$keys);
+        $prices=$this->lastPrices(4,$keys,$sources);
+        $orders=$this->latestOrderNumbers(4,$keys,$sources);
+        foreach($legacy as $key=>$prior){
+            $prices[$key]=($prices[$key]??[])+($prices[$prior]??[]);
+            $orders[$key]??=$orders[$prior]??null;
+        }
+        return [$prices,$orders];
     }
 
     private function coverage(int $company, int $now, array $cutoffs): array

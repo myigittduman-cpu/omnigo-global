@@ -17,6 +17,10 @@ final class InventoryRead
         array_push($params,...$primaryParams);
         $where.=$filter==='legacy'?" AND TRIM(p.sku)=''":" AND TRIM(p.sku)<>''";
         $settings=(new InventorySettings($this->db))->preferences($company,$profile);
+        if(FiestaParasutCards::protectedStock($this->db,$company)){
+            $settings['mode']='store';
+            if(in_array($filter,['removed','legacy','catalog-removed'],true))$where.=' AND 1=0';
+        }
         $visibilityFilter=trim($provider)!==''&&in_array($filter,['stocked','depleted'],true)?'all':$filter;
         $cutoffs=in_array($visibilityFilter,['stocked','depleted','all','catalog-removed'],true)&&($fileCenter||$settings['mode']!=='store')
             ?($fileCenter&&$fileCenterCutoffs!==null?$fileCenterCutoffs:InventoryMarketplaceFilter::cutoffs($this->db,$company,InventoryCatalogPage::LABELS)):[];

@@ -15,7 +15,7 @@ final class InventoryRoutes
         $policy=new CustomerPermissions($this->db,$company);$policy->require($user,'inventory');
         if($method!=='GET'&&$policy->inventoryViewOnly($user))Http::fail(403,'Bu mağazada Stok Kartları yalnızca görüntülenebilir.');
         if($method!=='GET'&&in_array($match[1]??'',['products','commands','product-stock','visibility','matching','start'],true)
-            &&FiestaParasutCards::trial($company))Http::fail(409,'Fiesta stok kartları Paraşüt ana deposundan yönetiliyor.');
+            &&FiestaParasutCards::protectedStock($this->db,$company))Http::fail(409,'Fiesta stok kartları Paraşüt ana deposundan yönetiliyor.');
         $operator=($user['role']??'')==='admin'||CustomerPermissions::storeOperator($this->db,$user,$company);
         try{
             if(($match[1]??'')==='marketplace-products'){
@@ -70,6 +70,8 @@ final class InventoryRoutes
             }
             if(($match[1]??'')==='product'&&$method==='GET'){
                 if(!is_string($_GET['productKey']??null))throw new \InvalidArgumentException('Ürün kimliğini kontrol edin.');
+                if(FiestaParasutCards::protectedStock($this->db,$company)&&(new InventoryVisibility($this->db))->removed($company,$_GET['productKey']))
+                    Http::fail(404,'Stok kartı bulunamadı.');
                 Http::json((new InventoryProductWorkspace($this->db))->read($company,$_GET['productKey'],$user));
             }
             if(($match[1]??'')==='price-preview'){
@@ -99,6 +101,9 @@ final class InventoryRoutes
                 Http::json((new InventoryActivation($this->db,new IntegrationVault($this->db,dirname(__DIR__).'/storage/backup.key')))->start($company,(int)$user['id'],$input['profileVersion']),202);
             }
             if($method==='GET'&&!isset($match[1])){
+                $parasutReady=$company===4&&FiestaParasutBridge::installed($company)&&FiestaPaytrPayouts::matches($this->db,$company);
+                if(!$parasutReady&&FiestaParasutCards::protectedStock($this->db,$company))
+                    Http::fail(503,'Paraşüt bağlantısı doğrulanamadı. Stok kartları geçici olarak kullanılamıyor.');
                 if(($_GET['detail']??'')==='profit-estimate'){
                     Security::admin($user);
                     Http::json((new InventoryProfitEstimate($this->db))->listing($company,$_GET));
@@ -109,7 +114,7 @@ final class InventoryRoutes
                 $filter=(string)($_GET['filter']??'stocked');
                 if(!$operator&&$filter==='removed')Security::admin($user);
                 $flags=CustomerSensitiveVisibility::flags($this->db,$user,$company,'inventory');
-                if($company===4&&FiestaParasutBridge::installed($company)&&FiestaPaytrPayouts::matches($this->db,$company)){
+                if($parasutReady){
                     $source=FiestaParasutInventory::local();
                     $request=$_GET;
                     // The common controller starts with "stocked". Open the entire ERP catalog first.
@@ -182,7 +187,7 @@ final class InventoryRoutes
                 $through=($_GET['to']??'')!==''?Validation::date($_GET['to']):null;
                 $flags=CustomerSensitiveVisibility::flags($this->db,$user,$company,'inventory',$through);
                 $history=(new InventoryHistory($this->db))->listing($company,(string)($_GET['productKey']??''),(string)($_GET['from']??''),(string)($_GET['to']??''),(string)($_GET['before']??''),$flags,$marketplace,isset($_GET['page'])?(int)$_GET['page']:null,(int)($_GET['pageSize']??50));
-                Http::json([...$history,'marketplaceManagement'=>$marketplace&&$stockPolicy->enabled($company)]);
+                Http::json([...$history,'marketplaceManagement'=>$marketplace&&!FiestaParasutCards::protectedStock($this->db,$company)&&$stockPolicy->enabled($company)]);
             }
             Http::fail(405,'Bu stok işlemi desteklenmiyor.');
         }catch(\InvalidArgumentException $e){Http::fail(400,$e->getMessage());}

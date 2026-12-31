@@ -31,6 +31,8 @@ final class ConnectionHealth
         }
         if(IntegrationImportSchema::tableAvailable($this->db,'marketplace_stock_requests','receipt_id')){
             $visible="(state IN ('failed','uncertain','queued','sending','accepted') OR (state='succeeded' AND NULLIF(receipt_id,'') IS NOT NULL))";
+            $cutoff=FiestaParasutCards::migrationCutoff($this->db,$company);
+            if($cutoff!==null)$visible.=$cutoff===0?' AND 1=0':" AND created>='".gmdate('Y-m-d\TH:i:s',$cutoff)."'";
             foreach(MarketplaceStockJob::CHANNELS as $provider=>$label){
                 $filter=$provider==='hepsiburada'?"(request_id LIKE ? OR request_id NOT LIKE 'pilot:%')":"request_id LIKE ?";
                 $args=[$company,'pilot:'.$provider.':%'];
@@ -401,7 +403,8 @@ final class ConnectionHealth
             unset($item);
         }
         if (!$observeOnly&&$selectedCompany!==null&&IntegrationImportSchema::tableAvailable($this->db,'inventory_change_events','event_key')) {
-            if((new UpcomingPayoutStore($this->db))->fiesta()===$selectedCompany){
+            if((new UpcomingPayoutStore($this->db))->fiesta()===$selectedCompany
+                &&!FiestaParasutCards::protectedStock($this->db,$selectedCompany)){
                 $count=$this->db->one("SELECT COUNT(*) AS total FROM inventory_change_events WHERE company_id=? AND state='listing_stock'",[$selectedCompany]);
                 $pendingListings=(int)$count['total'];
             }

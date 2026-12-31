@@ -7,6 +7,7 @@ import {documentOutputActions} from './document-output-actions.js';
 import {tableCopyButton,tableCopyLine} from './table-copy-button.js';
 
 const statuses={
+ code_matched:'Ürün kodu eşleşti',
  active:'Satışa açık',closed:'Satışa kapalı',not_found:'Pazaryerinde tanımlı değil',
  unmatched:'Ürün eşleşmesi bekliyor',unknown:'Satış durumu doğrulanamadı',
  awaiting:'Katalog aktarımı bekleniyor',out_of_stock:'Stok yok',depleted:'Stok tükendi',unknown_stock:'Stok doğrulanamadı',
@@ -31,6 +32,7 @@ function pagination({page,pageSize,total}){
 }
 
 const statusMarks={
+ matched:'<path d="M6 10 10 6m-2.5-2 1-1a3 3 0 1 1 4.25 4.25l-1 1m-3.25 3.5-1 1A3 3 0 0 1 3.25 8.5l1-1"/>',
  present:'<path d="M3.5 8 6.5 11 12.5 5"/>',
  missing:'<path d="m4 4 8 8m0-8-8 8"/>',
  closed:'<path d="M8 3.25v6"/><circle cx="8" cy="12.75" r=".8" fill="currentColor" stroke="none"/>',
@@ -42,14 +44,18 @@ function marketCell(value){
  const status=value?.status;
  const listed=value?.listed===true;
  const unavailable=listed&&['closed','depleted','out_of_stock'].includes(status);
- const marker=listed&&status==='active'?'present':!listed&&status==='not_found'?'missing':'unverified';
- const label=listed||['not_found','unmatched','awaiting'].includes(status)?statusLabel(status):t('Katalog kaydı doğrulanmadı');
+ const marker=status==='code_matched'?'matched':listed&&status==='active'?'present':!listed&&status==='not_found'?'missing':'unverified';
+ const label=listed||['code_matched','not_found','unmatched','awaiting'].includes(status)?statusLabel(status):t('Katalog kaydı doğrulanmadı');
  const marks=unavailable?statusMark('present',t('Katalogda var'))+statusMark('closed',label):statusMark(marker,label);
  return html`<td class="file-market-cell"><span class="file-market-state" data-listed="${listed}" role="img" aria-label="${esc(label)}" title="${esc(label)}">${marks}</span></td>`;
 }
 
-function marketLegend(){
+function marketLegend(warehouse){
  const entry=(marks,text)=>html`<span>${marks.map(mark=>statusMark(mark,t(text))).join('')}${esc(t(text))}</span>`;
+ if(warehouse)return html`<div class="file-market-legend">
+  ${entry(['matched'],'Ürün kodu eşleşti')}${entry(['unverified'],'Ürün eşleşmesi bekliyor')}
+  <span>Eşleşme, ilanın satışa açık olduğunu göstermez.</span>
+ </div>`;
  return html`<div class="file-market-legend">
   ${entry(['present'],'Stoklu ve satışa açık')}
   ${entry(['present','closed'],'Satışa kapalı veya stok yok')}
@@ -76,18 +82,21 @@ function productTitle(item,allowIdentifiers){
 export function fileCenterProducts(data,{allowIdentifiers=false}={}){
  const providers=data.providers||[];
  const showPurchasePrice=data.showPurchasePrice===true;
- const waiting=providers.filter(provider=>!provider.ready);
+ const warehouse=data.parasut===true;
+ const waiting=warehouse?[]:providers.filter(provider=>!provider.ready);
  const notes=waiting.length?html`<p class="file-center-coverage">Katalog kontrolü bekleniyor · ${esc(waiting.map(x=>x.name).join(', '))}</p>`:'';
- const fallback=t('Seçili filtrelere uygun ürün bulunamadı.');
- return html`${notes}${providers.length&&data.items.length?marketLegend():''}<div class="corporate-table-viewport file-center-table" tabindex="0" aria-label="Pazaryeri ürünleri">
+ const fallback=t(warehouse&&data.aged?'Paraşüt Ana Depo verisi güncel değil.':'Seçili filtrelere uygun ürün bulunamadı.');
+ return html`${notes}${providers.length&&data.items.length?marketLegend(warehouse):''}<div class="corporate-table-viewport file-center-table" tabindex="0" aria-label="Pazaryeri ürünleri">
   <table class="corporate-table" data-copyable-table><thead><tr>${selectionHeader()}<th scope="col" class="file-center-product-column">Ürün</th>
-   ${showPurchasePrice?html`<th scope="col" class="file-center-purchase-price">Alış fiyatı (KDV dahil)</th>`:''}
+   ${showPurchasePrice?html`<th scope="col" class="file-center-purchase-price">${t(warehouse?'Alış fiyatı (Paraşüt)':'Alış fiyatı (KDV dahil)')}</th>`:''}
    ${providers.map(provider=>html`<th scope="col" class="file-market-cell"><span class="file-market-title">${platform(provider.name)}</span></th>`).join('')}
   </tr></thead><tbody>${data.items.map(item=>html`<tr data-file-center-product="${esc(item.key)}">${selectionCell(item.key,item.sku||item.name)}<td>
    <div class="file-product">
     ${item.imageUrl?html`<img src="${esc(item.imageUrl)}" alt="" loading="lazy" decoding="async" fetchpriority="low" width="52" height="52">`:
      html`<span class="file-product-empty-photo" title="Görsel bekleniyor">${icon('inventory')}</span>`}
-    <div class="file-product-details">${productTitle(item,allowIdentifiers)}${productCode(item)}</div>
+    <div class="file-product-details">${productTitle(item,allowIdentifiers)}${productCode(item)}
+     ${warehouse?html`<small>Ana Depo · Fiziksel stok · ${esc(item.warehouseQuantity??'—')}</small>`:''}
+    </div>
    </div>
   </td>${showPurchasePrice?html`<td class="file-center-purchase-price">${item.purchasePriceCents==null?'—':esc(money(item.purchasePriceCents))}</td>`:''}
   ${providers.map(provider=>marketCell(item.markets?.[provider.name])).join('')}</tr>`).join('')||

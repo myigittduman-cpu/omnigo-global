@@ -218,6 +218,22 @@ try{
     $db->run("UPDATE inventory_listings SET observed_at='2022-01-01' WHERE provider='Hepsiburada'");
     $states=array_column($sync->targets($stock['rows'],[11=>24],[],'123'),'state','provider');
     checkOrder($states['trendyol']==='busy'&&$states['n11']==='ambiguous'&&$states['hepsiburada']==='stale','listings');
+    $lookup=new Omnigo\FiestaParasutStockSync($db,static function(string $p)use($gateway){
+        $gateway->provider=$p;
+        return [$gateway,['enabled'=>true]];
+    },true);
+    $destinations=array_column($lookup->targets($stock['rows'],[11=>24],[],'124'),null,'provider');
+    $destination=$destinations['hepsiburada'];
+    checkOrder($destination['state']==='ready'&&$destinations['n11']['state']==='ambiguous'&&$destinations['trendyol']['state']==='busy','destination checks');
+    $gateway->lose=false;
+    $gateway->quantity=24;
+    checkOrder($lookup->advance($destination,$checkpoint,time()+20)['state']==='verified'&&$gateway->writes===12,'duplicate absolute write');
+    $gateway->quantity=15;
+    checkOrder($lookup->advance($destination,$checkpoint,time()+20)['state']==='blocked'&&$gateway->writes===12,'changed destination');
+    $gateway->quantity=26;
+    $accepted=$lookup->advance($destination,$checkpoint,time()+20);
+    checkOrder($accepted['state']==='accepted'&&$gateway->quantity===24&&$gateway->writes===13,'confirmed destination');
+    checkOrder($lookup->advance($accepted,$checkpoint,time()+20)['state']==='verified'&&$gateway->writes===13,'readback');
     echo "PASS fiscal preflight, explicit consent, lost response, held stock, 11 simulated channel submissions and readbacks, blocked stale, duplicate and uncertain listings\n";
 
     echo "PASS 13 source adapters, price projection, encrypted billing, cutoff, holds, cancellation, deduplication, manual drafts and local approval\n";

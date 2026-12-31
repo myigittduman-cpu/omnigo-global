@@ -8,6 +8,14 @@ final class MarketplaceListingTransfers
     public const TABLE='marketplace_listing_transfers';
     public function __construct(private Database $db,private ?IntegrationVault $vault=null){}
 
+    /** Transfer timestamps are microseconds. Never expose or replay a pre-migration transfer. */
+    private function visibleTransfers(int $company):string
+    {
+        $cutoff=FiestaParasutCards::migrationCutoff($this->db,$company);
+        if($cutoff===null)return '';
+        return $cutoff===0?' AND 1=0':' AND t.created>='.($cutoff*1000000);
+    }
+
     public function latest(int $company,string $card,?string $id=null,?array $fallbackLines=null): array
     {
         if(!preg_match('/^[a-f0-9]{64}$/D',$card))throw new \InvalidArgumentException('Stok kartı geçersiz.');
@@ -15,7 +23,7 @@ final class MarketplaceListingTransfers
         if($this->installed()){
             $key=InventoryStockCard::productKeySql($this->db,'t','card_key');
             $card=InventoryStockCard::primaryKey($this->db,$company,$card);
-            $row=$this->db->one("SELECT t.* FROM marketplace_listing_transfers t WHERE t.company_id=? AND $key=?"
+            $row=$this->db->one("SELECT t.* FROM marketplace_listing_transfers t WHERE t.company_id=? AND $key=?".$this->visibleTransfers($company)
                 .($id===null?' ORDER BY t.created DESC LIMIT 1':' AND t.request_id=?'),$id===null?[$company,$card]:[$company,$card,$id]);
         }
         if($row)return $this->result($row);
@@ -33,7 +41,7 @@ final class MarketplaceListingTransfers
         };
         $empty=['pending'=>0,'page'=>0,'pages'=>1,'items'=>[]];
         if(!$this->installed())return $empty;
-        $where='t.company_id=?';
+        $where='t.company_id=?'.$this->visibleTransfers($company);
         $params=[$company];
         if($card!==null){
             if(!preg_match('/^[a-f0-9]{64}$/D',$card))throw new \InvalidArgumentException('Stok kartı geçersiz.');
@@ -119,7 +127,7 @@ final class MarketplaceListingTransfers
             throw new \InvalidArgumentException('Tekrar gönderim onayı veya işlem numarası geçersiz.');
         if(!$this->installed()||!MarketplaceStockJob::allowed($this->db,MarketplaceStockPilot::load(),$company))
             throw new \DomainException('Bu mağazada pazaryeri gönderimi etkin değil.');
-        $row=$this->db->one('SELECT * FROM marketplace_listing_transfers WHERE company_id=? AND request_id=?',[$company,$previousId]);
+        $row=$this->db->one('SELECT t.* FROM marketplace_listing_transfers t WHERE t.company_id=? AND t.request_id=?'.$this->visibleTransfers($company),[$company,$previousId]);
         if(!$row)throw new \OutOfBoundsException('Tamamlanmış aktarım bulunamadı.');
         $prior=json_decode($row['payload'],true,64,JSON_THROW_ON_ERROR);
         $readback=$prior['readbackRetry']??[];
@@ -137,7 +145,7 @@ final class MarketplaceListingTransfers
         return TransactionRetry::run($this->db,function()use($company,$card,$id,$provider,$previousId,$user,$verifyOnly){
             $this->db->one('SELECT id FROM companies WHERE id=?'.$this->db->lock(),[$company]);
             (new InventoryVisibility($this->db))->requireVisible($company,$card);
-            $row=$this->db->one('SELECT * FROM marketplace_listing_transfers WHERE company_id=? AND request_id=?'.$this->db->lock(),[$company,$previousId]);
+            $row=$this->db->one('SELECT t.* FROM marketplace_listing_transfers t WHERE t.company_id=? AND t.request_id=?'.$this->visibleTransfers($company).$this->db->lock(),[$company,$previousId]);
             if(!$row)throw new \OutOfBoundsException('Aktarım kaydı bulunamadı.');
             $prior=json_decode($row['payload'],true,64,JSON_THROW_ON_ERROR);
             if(($prior['readbackRetry']??[])===['id'=>$id,'actor'=>(int)$user['id'],'provider'=>$provider])
@@ -170,6 +178,7 @@ final class MarketplaceListingTransfers
                 if(in_array($detail['state']??null,['failed','rejected'],true)&&in_array($detail['kind']??null,['stock','price'],true))
                     $errors[$detail['sku']][$detail['kind']]=true;
             }
+            if(array_column($errors,'stock'))FiestaParasutCards::requireLegacyWrites($this->db,$company);
             $targets=[];$kinds=[];$current=array_column($this->plan($company,$card)['targets'][$provider]??[],null,'key');
             foreach($prior['targets'][$provider]??[] as $target){
                 $failed=$errors[$target['sku']]??[];
@@ -320,13 +329,15 @@ final class MarketplaceListingTransfers
                 'sourceVersion'=>$totals['sourceVersion']??null,'storeQuantity'=>$totals['storeQuantity'],
                 'marketplaceStockDifferent'=>$totals['marketplaceStockDifferent']??false],
             'lines'=>$lines,'latest'=>$this->latest($company,$card,fallbackLines:$plan['lines']),
-            'pending'=>$this->installed()?array_map(fn(array $row)=>$this->result($row),$this->pending($company,$card)):[]];
+            'pending'=>$this->installed()?array_map(fn(array $row)=>$this->result($row),$this->pending($company,$card,true)):[]];
     }
 
-    private function pending(int $company,string $card):array
+    private function pending(int $company,string $card,bool $visibleOnly=false):array
     {
-        return $this->db->all('SELECT request_id,done,payload,created FROM marketplace_listing_transfers
-            WHERE company_id=? AND card_key=? AND done=0 ORDER BY created,request_id',[$company,$card]);
+        // The editor omits archived rows. Dispatch still accounts for every unresolved request.
+        $visible=$visibleOnly?$this->visibleTransfers($company):'';
+        return $this->db->all("SELECT request_id,done,payload,created FROM marketplace_listing_transfers t
+            WHERE company_id=? AND card_key=? AND done=0 $visible ORDER BY created,request_id",[$company,$card]);
     }
 
     private static function chainStock(array &$plan,array $pending):void
@@ -430,6 +441,7 @@ final class MarketplaceListingTransfers
                 ||$sharedStock!==null||$commonRevision!==null||$openingKey!==null||!preg_match('/^[a-f0-9]{64}$/D',$pazaramaZeroKey)))
                 throw new \DomainException('Pazarama stok sıfırlama kapsamı geçersiz.');
             $stockChange=$quantity!==null||array_filter($changes??[],static fn(array $change):bool=>$change['quantity']!==null);
+            if($stockChange)FiestaParasutCards::requireLegacyWrites($this->db,$company);
             $stock=null;
             if($stockChange&&$common->enabled($company)){
                 if($commonRevision===null&&!$commonEdit)throw new \DomainException(InventoryCommonStock::COMMON_EDITOR);

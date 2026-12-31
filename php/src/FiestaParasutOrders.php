@@ -74,7 +74,7 @@ final class FiestaParasutOrders
 
     private function fresh():bool
     {
-        return $this->stock['time']>time()-9000&&$this->stock['time']<=time()+60;
+        return FiestaParasutInventory::current($this->stock,time());
     }
 
     /** The CLI is the only entry point that can initialize or dispatch an order. */

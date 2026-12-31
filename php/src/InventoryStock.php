@@ -9,6 +9,7 @@ final class InventoryStock
 
     public function change(int $company,string $product,string $request,int $version,string $mode,int $amount,int $actor,string $note,?string $lease=null,?string $sourceVersion=null): array
     {
+        FiestaParasutCards::requireLegacyWrites($this->db,$company);
         if((new InventoryCommonStock($this->db))->enabled($company))throw new \DomainException(InventoryCommonStock::COMMON_EDITOR);
         if(!in_array($mode,['initialize','set','add','subtract','store_sale','store_return'],true)||abs($amount)>100000000||($amount<0&&in_array($mode,['add','subtract'],true))||(in_array($mode,['store_sale','store_return'],true)&&$amount<1)||strlen(trim($note))<3||strlen($note)>500||!preg_match('/^[a-zA-Z0-9-]{16,80}$/D',$request))throw new \InvalidArgumentException('Stok işlemini ve açıklamayı kontrol edin.');
         if((new InventorySettings($this->db))->preferences($company)['mode']==='horoz')return (new InventoryHorozStock($this->db))->change($company,$product,$request,$version,$mode,$amount,$actor,$note,$lease,$sourceVersion);
@@ -55,6 +56,7 @@ final class InventoryStock
     }
     public function write(int $company,array $product,string $event,string $kind,int $delta,int $next,string $hash,?int $actor,string $note): void
     {
+        FiestaParasutCards::requireLegacyWrites($this->db,$company);
         if(abs($next)>1000000000)throw new \DomainException('Stok miktarı izin verilen aralığın dışında.');
         $now=(new \DateTimeImmutable('now',new \DateTimeZone('UTC')))->format('Y-m-d\TH:i:s.u\Z');
         $this->db->run('INSERT INTO inventory_ledger(company_id,event_key,product_key,kind,delta,quantity_after,request_hash,actor_id,note,created) VALUES(?,?,?,?,?,?,?,?,?,?)',[$company,$event,$product['product_key'],$kind,$delta,$next,$hash,$actor,$note,$now]);

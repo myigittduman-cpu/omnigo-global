@@ -24,6 +24,7 @@ final class DirectMarketplaceSyncAdapter implements ScheduledReadAdapter
     public function syncReadOnly(int $companyId,int $deadline): void
     {
         $this->delay=900;
+        if(in_array($this->type,['stock','workspaceCatalog'],true)&&FiestaParasutCards::protectedStock($this->db,$companyId))return;
         if($this->type==='stock'&&!DirectMarketplaceTransfers::readsCatalog($this->provider))return;
         $record=$this->store->read($companyId,$this->provider);
         $config=$record['fields']??[];

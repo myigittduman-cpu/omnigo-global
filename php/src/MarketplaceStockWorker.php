@@ -62,8 +62,8 @@ final class MarketplaceStockWorker
             // The listing key hashes only the remote ID, which may be shared across marketplaces.
             $sameProvider=self::providerSql('newer').'='.self::providerSql('q');
             // Reconcile due receipts before opening the next cooldown on a throttled channel.
-            $trial=FiestaParasutCards::trial(4)?"AND (q.company_id<>4 OR q.state<>'queued')":'';
-            $job=$this->db->one("SELECT q.*$extra FROM marketplace_stock_requests q $join WHERE q.next_run<=? AND q.lease_until<=? $providerReady $trial
+            $protected=FiestaParasutCards::protectedStock($this->db,4)?"AND (q.company_id<>4 OR q.state<>'queued')":'';
+            $job=$this->db->one("SELECT q.*$extra FROM marketplace_stock_requests q $join WHERE q.next_run<=? AND q.lease_until<=? $providerReady $protected
                 AND NOT EXISTS (SELECT 1 FROM marketplace_stock_requests busy
                     WHERE busy.company_id=q.company_id AND busy.lease_until>$now)
                 AND (q.state IN ('queued','sending','accepted') OR
@@ -123,7 +123,7 @@ final class MarketplaceStockWorker
                     if(!IdefixStockGrant::approved($this->db,$company))throw new \DomainException('İdefix stok gönderim yetkisi doğrulanamadı.');
                     $configuration['_idefixWriteApproved']=true;
                 }
-                FiestaParasutCards::requireLegacyWrites($company);
+                FiestaParasutCards::requireLegacyWrites($this->db,$company);
                 $this->update($job,['state'=>'sending','submitted_at'=>time(),'error'=>null]);$state='sending';
                 $posting=true;$receipt=$gateway->submit($configuration,$listing,(int)$job['quantity'],$deadline);$posting=false;
                 $this->update($job,['state'=>'accepted','receipt_id'=>$receipt,'next_run'=>time()+(match($provider){'ciceksepeti'=>600,'mediamarkt'=>60,default=>5}),'attempts'=>0,'error'=>null]);return true;

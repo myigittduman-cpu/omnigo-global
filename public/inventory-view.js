@@ -106,8 +106,8 @@ function parasutInventory(model) {
   <div class="inventory-footer"><strong>Paraşüt · ${esc(parasut.warehouse)}</strong>
    <span class="muted">${count(stats.total)} kart · ${count(stats.matchedLevels)} depo kaydı · ${count(stats.positive)} pozitif · ${count(stats.zero)} sıfır · ${count(stats.negative)} negatif · ${count(stats.missing)} miktarı bilinmiyor</span></div>
   ${stats.archived?`<p class="muted">Paraşüt’te arşivli ${count(stats.archived)} kart listede yer alır. Bu kartlarda görünen ${count(stats.archivedUnits)} pozitif adet satışa kapalıdır.</p>`:''}
-  <p class="muted">Son okuma ${esc(updated)} (TSİ) · İki saatte bir yenilenir. Bu listeden satış kanallarına stok gönderilmiyor.</p>
-  ${aged?'<p role="alert" class="inventory-warning">Güncelleme gecikti. Son doğrulanan miktarlar gösteriliyor.</p>':''}
+  <p class="muted">Son okuma ${esc(updated)} (TSİ) · Ürün ve miktar kaynağı Paraşüt Ana Depo. Kanal eşleşmeleri Dosya Merkezi’nde gösterilir.</p>
+  ${aged?'<p role="alert" class="inventory-warning">Güncelleme gecikti. Miktarlar doğrulanana kadar gizlenir.</p>':''}
   ${model.error?`<p role="alert" class="inventory-warning">${esc(model.error)}</p>`:''}
   <div class="inventory-toolbar"><form data-inventory-search>
    <label>Ürün ara<input name="query" value="${esc(model.query||'')}" placeholder="Ürün, kod, barkod veya kayıt no" autocomplete="off"></label>

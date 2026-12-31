@@ -12,7 +12,7 @@ final class NewRecordWorker
         $row=$db->one('SELECT payload FROM company_profiles WHERE company_id=?',[$company]);
         $profile=json_decode($row['payload']??'{}',true,64,JSON_THROW_ON_ERROR);
         $live=$profile['setupOptions']['live']??null;
-        $catalog=(new InventorySettings($db))->marketplaceEnabled($company)
+        $catalog=!FiestaParasutCards::protectedStock($db,$company)&&(new InventorySettings($db))->marketplaceEnabled($company)
             &&($live===null||array_intersect($live,['inventory','fileCenter']));
         $questions=(new InboxRepository($db))->ready()&&($live===null||in_array('inbox',$live,true));
         $finance=PazaramaCommissionStore::available($db);
@@ -43,6 +43,13 @@ final class NewRecordWorker
         if(!$lease)return false;
         $source=$lease['source'];
         [$type,$provider]=explode(':',$lease['key'],2);
+        if($type==='catalog'&&FiestaParasutCards::protectedStock($this->db,$lease['company'])){
+            // Stop old catalogue requests without advancing a table checkpoint or reporting an API failure.
+            $source['state']='skipped';
+            $source['error']=null;
+            $store->finish($lease,$source);
+            return true;
+        }
         $finished=false;
         $checkpoint=function(array $result)use($store,$lease,$source,&$finished):void{
             if(isset($source['table'])&&!CustomerSetupSelection::hasLive($this->db,$lease['company'],$source['table']))throw new SyncFailure(403);

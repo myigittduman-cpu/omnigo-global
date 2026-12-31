@@ -8,7 +8,7 @@ final class InventoryMetadataQueue
     public function __construct(private Database $db,private IntegrationVault $vault){}
     public function tick(int $company,int $deadline):void
     {
-        if(time()+6>=$deadline||!(new InventorySettings($this->db))->marketplaceEnabled($company))return;
+        if(time()+6>=$deadline||FiestaParasutCards::protectedStock($this->db,$company)||!(new InventorySettings($this->db))->marketplaceEnabled($company))return;
         if(!$this->db->one("SELECT provider FROM inventory_catalog_jobs WHERE company_id=? AND provider='hepsiburada'",[$company]))return;
         $config=$this->vault->get($company,'hepsiburada');if(empty($config['enabled']))return;
         try{
@@ -33,6 +33,7 @@ final class InventoryMetadataQueue
     {
         return $this->db->transaction(function()use($company){
             if(!$this->db->one('SELECT id FROM companies WHERE id=?'.$this->db->lock(),[$company]))return null;
+            if(FiestaParasutCards::protectedStock($this->db,$company))return null;
             $job=$this->db->one("SELECT * FROM inventory_metadata_jobs WHERE company_id=? AND provider='hepsiburada'".$this->db->lock(),[$company]);
             if(!$job){$this->db->run("INSERT INTO inventory_metadata_jobs(company_id,provider) VALUES(?,'hepsiburada')",[$company]);$job=$this->db->one("SELECT * FROM inventory_metadata_jobs WHERE company_id=? AND provider='hepsiburada'",[$company]);}
             if($job['state']==='complete'&&(new InventoryMetadataWriter($this->db))->pending($company)>0)$job['next_run']=0;
@@ -44,6 +45,7 @@ final class InventoryMetadataQueue
     public function commit(int $company,array $job,array $page):void
     {
         $this->db->transaction(function()use($company,$job,$page){
+            if(FiestaParasutCards::protectedStock($this->db,$company))return;
             $row=$this->db->one("SELECT * FROM inventory_metadata_jobs WHERE company_id=? AND provider='hepsiburada'".$this->db->lock(),[$company]);
             if(!$row||!hash_equals((string)$row['lease_token'],$job['lease_token'])||(int)$row['lease_until']<=time())throw new \DomainException('Ürün bilgisi görevi devredildi.');
             if((int)$job['page_no']>0&&$page['items']&&$row['last_fingerprint']===$page['fingerprint'])throw new \DomainException('Ürün servisi aynı sayfayı tekrarladı.');

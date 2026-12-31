@@ -212,8 +212,22 @@ final class InventoryMarketplaceStatus
         $presenceCounts=['all'=>0,'missing'=>0,'present'=>0,'review'=>0];
         if($compare)foreach($channels as $name=>$channel)$channels[$name]['listingCount']=$channel['ready']?0:null;
         $profile=CustomerSetupSelection::profile($this->db,$company);
-        $cards=$this->cards($company,$profile,$single,$includeTeknosa&&isset($channels[DirectMarketplaceTransfers::LABELS['teknosa']]));
-        [$offers,$uncertain,$matched]=$this->offers($company,$cards,$channels,$now,$query,InventoryStockCard::aliases($profile),$compare);
+        if(FiestaParasutCards::protectedStock($this->db,$company)){
+            $snapshot=FiestaParasutInventory::local()->snapshot();
+            $links=FiestaParasutInventory::links($this->db,$snapshot,array_keys($channels));
+            $cards=$offers=$uncertain=$matched=[];
+            foreach($snapshot['rows'] as $key=>$card){
+                if($card['archived']||$card['sku']===''||($single!==null&&$single!==$key))continue;
+                $cards[$key]=['product_key'=>$key,'sku'=>$card['sku'],'title'=>$card['title'],'barcode'=>$card['barcode'],'image_url'=>''];
+                foreach($links[$key]??[] as $label=>$target){
+                    $offers[$key][$label][]=['listingKey'=>$target['listing'],'sku'=>$target['sku'],'observedAt'=>null,
+                        'warehouseLink'=>true,'attached'=>true,'status'=>'unknown','quantity'=>null,'priceCents'=>null];
+                }
+            }
+        }else{
+            $cards=$this->cards($company,$profile,$single,$includeTeknosa&&isset($channels[DirectMarketplaceTransfers::LABELS['teknosa']]));
+            [$offers,$uncertain,$matched]=$this->offers($company,$cards,$channels,$now,$query,InventoryStockCard::aliases($profile),$compare);
+        }
         $keys=[];$unknown=[];
         foreach($cards as $key=>$card){
             $active=false;$closed=false;
@@ -306,6 +320,7 @@ final class InventoryMarketplaceStatus
     /** Presence is independent of sale state, stock quantity and price conflicts. */
     private static function presence(array $offers,array $channel,bool $uncertain):string
     {
+        foreach($offers as $offer)if(!empty($offer['warehouseLink']))return 'present';
         if(!$channel['ready'])return 'unknown';
         foreach($offers as $offer)if(!empty($offer['attached']))return 'present';
         if($offers||$uncertain)return 'review';

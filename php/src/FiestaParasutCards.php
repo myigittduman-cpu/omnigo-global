@@ -16,9 +16,37 @@ final class FiestaParasutCards
             &&is_file(dirname(__DIR__).'/storage/fiesta-parasut-inventory-v2.enc');
     }
 
-    public static function requireLegacyWrites(int $company):void
+    /** Loss of a local snapshot or bridge must never reverse a committed stock migration. */
+    public static function protectedStock(Database $db,int $company):bool
     {
-        if(self::trial($company))throw new \DomainException('Paraşüt denemesinde pazaryerlerine stok gönderimi kapalı.');
+        if($company!==4)return false;
+        try{
+            if(self::trial($company))return true;
+            // Only the existence of either durable marker matters, even with a damaged payload.
+            return $db->one('SELECT 1 FROM application_preferences WHERE preference_key IN (?,?) LIMIT 1',
+                [hash('sha256',self::REGISTRY),hash('sha256',self::QUEUE_ARCHIVE)])!==null;
+        }catch(\Throwable){
+            // An unverifiable source cannot authorize a second stock writer.
+            return true;
+        }
+    }
+
+    /** UTC seconds of the one-time archive. Null means unmanaged, zero means no trustworthy cutoff. */
+    public static function migrationCutoff(Database $db,int $company):?int
+    {
+        if(!self::protectedStock($db,$company))return null;
+        try{
+            $row=$db->one('SELECT updated FROM application_preferences WHERE preference_key=?',[hash('sha256',self::QUEUE_ARCHIVE)]);
+            $stamp=filter_var($row['updated']??null,FILTER_VALIDATE_INT);
+            return $stamp!==false&&$stamp>0&&$stamp<=time()?$stamp:0;
+        }catch(\Throwable){
+            return 0;
+        }
+    }
+
+    public static function requireLegacyWrites(Database $db,int $company):void
+    {
+        if(self::protectedStock($db,$company))throw new \DomainException('Fiesta stok kartları Paraşüt ana deposundan yönetiliyor.');
     }
 
     private function record(string $scope,bool $lock=false):?array
@@ -69,8 +97,7 @@ final class FiestaParasutCards
     public function synchronize(array $snapshot,bool $initialize=false):array
     {
         $stamp=$snapshot['time']??null;
-        if(($snapshot['company']??null)!==4||empty($snapshot['rows'])||!is_int($stamp)||$stamp<time()-9000||$stamp>time()+60
-           ||count($snapshot['rows'])!==($snapshot['stats']['total']??null))throw new CommerceFailure('Güncel ve tam bir ana depo okuması gerekiyor.');
+        if(!FiestaParasutInventory::current($snapshot,time()))throw new CommerceFailure('Güncel ve tam bir ana depo okuması gerekiyor.');
         $warehouse=FiestaParasutCatalogPlan::id($snapshot['warehouse']??null);
         try{
             return $this->db->transaction(function()use($snapshot,$stamp,$warehouse,$initialize):array{

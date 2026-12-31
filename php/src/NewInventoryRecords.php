@@ -80,6 +80,7 @@ final class NewInventoryRecords
 
     private function scope(int $company,string $provider,string $label): array
     {
+        if(FiestaParasutCards::protectedStock($this->db,$company))throw new SyncFailure(403);
         $stock=new InventorySettings($this->db);
         if(!$stock->marketplaceEnabled($company))throw new SyncFailure(403);
         $credential=$this->db->one('SELECT id,version FROM records WHERE company_id=? AND kind=?',[$company,'integration_'.$provider]);

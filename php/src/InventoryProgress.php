@@ -10,6 +10,7 @@ final class InventoryProgress
     public function __construct(private Database $db){}
     public function ensure(int $company,string $provider):void
     {
+        if(FiestaParasutCards::protectedStock($this->db,$company))return;
         if(!$this->db->one('SELECT provider FROM inventory_catalog_jobs WHERE company_id=? AND provider=?',[$company,$provider]))
             $this->db->run('INSERT INTO inventory_catalog_jobs(company_id,provider) VALUES(?,?)',[$company,$provider]);
         if(!$this->db->one('SELECT provider FROM inventory_catalog_progress WHERE company_id=? AND provider=?',[$company,$provider]))
@@ -17,6 +18,7 @@ final class InventoryProgress
     }
     public function claim(int $company,string $provider):?array
     {
+        if(FiestaParasutCards::protectedStock($this->db,$company))return null;
         return $this->db->transaction(function()use($company,$provider){
             $run=$this->db->one('SELECT * FROM inventory_catalog_progress WHERE company_id=? AND provider=?'.$this->db->lock(),[$company,$provider]);
             $job=$this->db->one('SELECT * FROM inventory_catalog_jobs WHERE company_id=? AND provider=?',[$company,$provider]);
@@ -47,6 +49,7 @@ final class InventoryProgress
             $run=$this->db->one('SELECT * FROM inventory_catalog_progress WHERE company_id=? AND provider=?'.$this->db->lock(),[$company,$provider]);
             if(!$run||!hash_equals((string)$run['lease_token'],$job['token'])||(int)$run['lease_until']<=time())throw new \DomainException('Aktarım görevi başka işlem tarafından devralındı.');
             $this->db->one('SELECT id FROM companies WHERE id=?'.$this->db->lock(),[$company]);
+            if(FiestaParasutCards::protectedStock($this->db,$company))return;
             $sourceIds=$page['sourceIds']??array_column($page['items'],'id');
             $fingerprint=hash('sha256',json_encode($sourceIds,JSON_THROW_ON_ERROR));
             if((int)$job['page_no']===0)$this->db->run('DELETE FROM inventory_catalog_pages WHERE company_id=? AND provider=? AND partition_no=?',[$company,$provider,$job['partition_no']]);

@@ -11,6 +11,16 @@ final class InventoryHistory
     {
         $pageSize=TablePageSize::resolve($pageSize,50);
         $where=['l.company_id=?'];$params=[$company];
+        $cutoff=FiestaParasutCards::migrationCutoff($this->db,$company);
+        if($cutoff!==null){
+            // The initial ERP snapshot may have been observed before the migration committed.
+            $where[]="NOT EXISTS (SELECT 1 FROM inventory_removed_products r WHERE r.company_id=l.company_id AND r.product_key=l.product_key)";
+            if($cutoff===0)$where[]="l.kind='parasut_snapshot'";
+            else{
+                $where[]="(l.kind='parasut_snapshot' OR l.created>=?)";
+                $params[]=gmdate('Y-m-d\TH:i:s',$cutoff);
+            }
+        }
         if($visibility!==null){
             if(!$visibility['returns'])$where[]="l.kind NOT IN ('store_return','horoz_return')";
             if(!$visibility['returns']||!$visibility['cancellations'])$where[]="l.kind<>'order_restore'";

@@ -16,7 +16,7 @@ final class InventoryActivationRequest
             if((int)($row['version']??0)!==$version)Http::fail(409,'Stok ayarları değişti. Son kontrolü yenileyin.');
             $profile=json_decode($row['payload']??'{}',true,64,JSON_THROW_ON_ERROR);
             $policy=$profile['workspacePolicy']??[];
-            if(!CustomerSetupSelection::catalogEnabled($profile))return 'disabled';
+            if(FiestaParasutCards::protectedStock($this->db,$company)||!CustomerSetupSelection::catalogEnabled($profile))return 'disabled';
             $settings=new InventorySettings($this->db);
             if(($policy['inventory']['mode']??'marketplace')==='store')return 'manual';
             if($settings->marketplaceEnabled($company))return 'active';
@@ -32,6 +32,7 @@ final class InventoryActivationRequest
 
     public function process(int $company,InventoryActivation $activation): void
     {
+        if(FiestaParasutCards::protectedStock($this->db,$company))return;
         $row=$this->db->one('SELECT version,payload FROM company_profiles WHERE company_id=?',[$company]);
         $request=json_decode($row['payload']??'{}',true,64,JSON_THROW_ON_ERROR)[self::KEY]??null;
         if(!$request||$request['version']!==(int)$row['version']||$request['providers']!==$this->selectedProviders($company))return;

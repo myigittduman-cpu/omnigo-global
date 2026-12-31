@@ -11,7 +11,8 @@ final class InventoryAlerts
         (new InventoryChangeEvents($this->db))->publish($company,$this->cipher);
         (new InventoryTotalMonitor($this->db))->refresh($company);
         return $this->db->transaction(function()use($company){
-            $rows=$this->db->all("SELECT * FROM inventory_alerts WHERE company_id=? AND state='pending' ORDER BY created LIMIT 30".$this->db->lock(),[$company]);$count=0;
+            $current=StockNotificationScope::currentOutbox(FiestaParasutCards::migrationCutoff($this->db,$company));
+            $rows=$this->db->all("SELECT * FROM inventory_alerts e WHERE company_id=? AND state='pending' AND $current ORDER BY created LIMIT 30".$this->db->lock(),[$company]);$count=0;
             $muted=$rows&&StockNotificationScope::muted($this->db,$company);
             foreach($rows as $row){
                 $product=$this->db->one('SELECT title,sku,quantity FROM inventory_products WHERE company_id=? AND product_key=?',[$company,$row['product_key']]);

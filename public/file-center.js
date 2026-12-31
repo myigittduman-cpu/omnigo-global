@@ -161,6 +161,10 @@ export function bindFileCenter(app,state){
  }
  function renderTable(){
   if(!isArchive()){
+   const warehouse=model.data.parasut===true;
+   const stocked=availability.querySelector('option[value="stocked"]');
+   stocked.textContent=t(warehouse?'Ana Depo’da stoklu':availabilityOptions.stocked);
+   brand.hidden=warehouse&&!model.data.brands?.length;
    const options=[{value:'',label:t('Tüm markalar')},...(model.data.brands??[])];
    if(model.brand&&!options.some(option=>option.value===model.brand)){
     options.push({value:model.brand,label:brand.selectedOptions[0]?.value===model.brand

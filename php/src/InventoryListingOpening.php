@@ -10,6 +10,7 @@ final class InventoryListingOpening
     public function cancel(int $company,string $provider,string $listing): void
     {
         if(!$this->db->pdo->inTransaction())throw new \LogicException('Catalogue lock required');
+        if(FiestaParasutCards::protectedStock($this->db,$company))return;
         $event=hash('sha256',"opening\0".$provider."\0".$listing);
         $this->db->run("DELETE FROM inventory_change_events WHERE company_id=? AND event_key=? AND state='listing_stock'",[$company,$event]);
     }
@@ -58,7 +59,9 @@ final class InventoryListingOpening
     public function dispatch(MarketplaceListingTransfers $transfers,callable $actor): bool
     {
         $company=(new UpcomingPayoutStore($this->db))->fiesta();
-        if(!$company||!IntegrationImportSchema::tableAvailable($this->db,'inventory_change_events','event_key'))return false;
+        // This legacy queue derives quantities from other channels. Never claim or expire it for ERP stock.
+        if(!$company||FiestaParasutCards::protectedStock($this->db,$company)
+            ||!IntegrationImportSchema::tableAvailable($this->db,'inventory_change_events','event_key'))return false;
         $event=$this->db->one("SELECT * FROM inventory_change_events WHERE company_id=? AND state='listing_stock' AND created<=?
             ORDER BY created,event_key LIMIT 1",[$company,gmdate('c')]);
         if(!$event)return false;
@@ -97,7 +100,8 @@ final class InventoryListingOpening
                         commonEdit:true,openingKey:$event['event_key']);
                 }
             }
-            $this->db->run("DELETE FROM inventory_change_events WHERE $match",$params);
+            if(!FiestaParasutCards::protectedStock($this->db,$company))
+                $this->db->run("DELETE FROM inventory_change_events WHERE $match",$params);
         }catch(\DomainException|\InvalidArgumentException|\OutOfBoundsException $error){
             return $defer('transfer_'.get_class($error));
         }
@@ -106,7 +110,8 @@ final class InventoryListingOpening
 
     private function enabled(int $company): bool
     {
-        return (new UpcomingPayoutStore($this->db))->fiesta()===$company
+        return !FiestaParasutCards::protectedStock($this->db,$company)
+            &&(new UpcomingPayoutStore($this->db))->fiesta()===$company
             &&(new InventoryCommonStock($this->db))->enabled($company)
             &&MarketplaceStockJob::allowed($this->db,MarketplaceStockPilot::load(),$company);
     }

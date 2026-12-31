@@ -5,7 +5,7 @@ namespace Omnigo;
 /** Invoice-specific absolute quantities. No legacy card or stock queue is reactivated. */
 final class FiestaParasutStockSync
 {
-    public function __construct(private Database $db,private ?\Closure $transport=null){}
+    public function __construct(private Database $db,private ?\Closure $transport=null,private bool $addressOnly=false){}
 
     public static function local(Database $db,int $attempt):self
     {
@@ -23,7 +23,7 @@ final class FiestaParasutStockSync
             if(!$cfg)throw new \DomainException();
             if($provider==='idefix')$cfg['_idefixWriteApproved']=true;
             return [MarketplaceStockJob::gateway($provider,$db,4),$cfg];
-        });
+        },true);
     }
 
     public function enabled():bool{return $this->transport!==null;}
@@ -36,9 +36,11 @@ final class FiestaParasutStockSync
     public function targets(array $cards,array $balances,array $otherHolds,string $invoice):array
     {
         $index=array_column($cards,null,'parasutId');$codes=[];
+        $identities=FiestaParasutInventory::skuIndex($cards);
         foreach($balances as $id=>$q){
             $card=$index[$id]??null;
-            if(!$card||!$card['inWarehouse']||$card['archived']||$card['reasons']||!is_int($q)||$card['quantity']!==$q||
+            if(!$card||!isset($identities[$card['sku']])||!is_int($q)||$card['quantity']!==$q||
+               !is_int($otherHolds[$id]??0)||FiestaParasutInventory::freeUnits($card,$otherHolds[$id]??0)===null||
                trim($card['sku'])===''||isset($codes[$card['sku']])||($otherHolds[$id]??0)>$q)
                 throw new CommerceFailure('Ana depo ve rezervasyonlar doğrulanamadı.');
             $codes[$card['sku']]=(string)$id;
@@ -54,18 +56,18 @@ final class FiestaParasutStockSync
         $plans=[];
         foreach($codes as $sku=>$id){
             $card=$index[$id];$sku=(string)$sku;
-            $quantity=$balances[$id]-($otherHolds[$id]??0);
+            $quantity=FiestaParasutInventory::freeUnits($card,$otherHolds[$id]??0);
             foreach(self::channels() as $provider=>$label){
                 $matches=$groups[$sku][$label]??[];
                 $target=['provider'=>$provider,'product'=>$id,'sku'=>$sku,'quantity'=>$quantity,'state'=>'missing'];
                 if(count($matches)>1)$target['state']='ambiguous';
                 if(count($matches)===1){
                     $row=$matches[0];
-                    $target['state']=self::eligibility($row,$card,$provider);
+                    $target['state']=self::eligibility($row,$card,$provider,$this->addressOnly);
                     if($target['state']==='ready'){
                         $target+=['listing'=>$row['listing_key'],'remote'=>$row['remote_id'],'from'=>(int)$row['source_quantity'],
                             'id'=>hash('sha256',CommerceTransport::json([4,$invoice,$id,$provider,$row['listing_key']]))];
-                        if($target['from']===$quantity)$target['state']='equal';
+                        if(!$this->addressOnly&&$target['from']===$quantity)$target['state']='equal';
                     }
                 }
                 $plans[]=$target;
@@ -74,11 +76,12 @@ final class FiestaParasutStockSync
         return $plans;
     }
 
-    private static function eligibility(array $row,array $card,string $provider):string
+    private static function eligibility(array $row,array $card,string $provider,bool $addressOnly):string
     {
         if($row['busy'])return 'busy';
         $at=strtotime((string)$row['observed_at']);
-        if(!$at||$at>time()+60||$at<time()-86400)return 'stale';
+        // After import retirement only the destination survives. advance() always reads it before a write.
+        if(!$at||$at>time()+60||(!$addressOnly&&$at<time()-86400))return 'stale';
         if(!$row['listing_key']||!trim($row['remote_id'])||$card['sku']!==$row['sku']||ActiveMarketplaceListings::quantity($row)===null)return 'identity';
         try{$e=json_decode((string)$row['evidence'],true,48,JSON_THROW_ON_ERROR);}
         catch(\Throwable){return 'identity';}
@@ -86,6 +89,7 @@ final class FiestaParasutStockSync
         foreach(['barcode','sourceBarcode'] as $key){
             if(!empty($card['barcode'])&&!empty($e[$key])&&trim((string)$e[$key])!==trim($card['barcode']))return 'barcode';
         }
+        if(!FiestaParasutInventory::matchesOffer($card,$row,$e))return 'identity';
         if(!in_array($e['saleActive']??null,[true,1],true)||
             !in_array($e['stockWriteEligible']??($provider!=='amazontr'),[true,1],true))return 'inactive';
         return 'ready';

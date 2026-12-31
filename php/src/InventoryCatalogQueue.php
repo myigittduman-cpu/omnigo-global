@@ -9,6 +9,13 @@ final class InventoryCatalogQueue
     public function tick(int $company,int $deadline):void
     {
         if(!(new InventorySettings($this->db))->marketplaceEnabled($company))return;
+        if(!FiestaParasutCards::protectedStock($this->db,$company))$this->catalogues($company,$deadline);
+        try{(new IntegrationImportReconciler($this->db))->check($company);}
+        catch(\Throwable $noticeError){error_log('Omnigo katalog aktarım raporu: '.get_class($noticeError));}
+    }
+
+    private function catalogues(int $company,int $deadline):void
+    {
         $enrollment=new InventoryCatalogEnrollment($this->db);
         foreach(InventoryCatalogPage::SUPPORTED as $provider){
             try{
@@ -29,8 +36,6 @@ final class InventoryCatalogQueue
             catch(\Throwable $error){error_log('Omnigo katalog isteği: '.get_class($error));}
         }
         (new InventoryMetadataQueue($this->db,$this->vault))->tick($company,$deadline);
-        try{(new IntegrationImportReconciler($this->db))->check($company);}
-        catch(\Throwable $noticeError){error_log('Omnigo katalog aktarım raporu: '.get_class($noticeError));}
     }
 
     private function read(int $company,string $provider,int $deadline,InventoryProgress $progress): void
@@ -68,6 +73,7 @@ final class InventoryCatalogQueue
                     $page['items']=array_values(array_filter($page['items'],static fn(array $item):bool=>!isset($raw['_omnigoUnverifiedInventory'][$item['id']])));
                 }
             }
+            if(FiestaParasutCards::protectedStock($this->db,$company))return;
             if($trendyol){if(!$trendyol->commit($company,$job,$page,(string)($access['revision']??'')))return;}
             else $progress->commit($company,$job,$page,$pazarama?->checkpoint($job,$page));
             try{

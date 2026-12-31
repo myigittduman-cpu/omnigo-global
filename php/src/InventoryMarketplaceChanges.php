@@ -28,6 +28,8 @@ final class InventoryMarketplaceChanges
         $labels=(new InventoryStatusCoverage($this->db,$this->directStore))->homeConnected($company);
         if($provider!==''&&!in_array($provider,$labels,true))throw new \InvalidArgumentException('Bağlı ve görünür bir pazaryeri seçin.');
         if($provider!=='')$labels=[$provider];
+        // Catalogue observations belong to the retired import, never to the ERP ledger.
+        if(FiestaParasutCards::protectedStock($this->db,$company))return ['items'=>[],'page'=>0,'hasMore'=>false];
         $ids=$key===null?null:$this->identifiers($company,$key);
         $actions=[];
         foreach($labels as $label){

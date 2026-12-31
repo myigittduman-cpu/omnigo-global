@@ -23,6 +23,7 @@ final class TrendyolCatalogProgress
     {
         return TransactionRetry::run($this->db,function()use($company,$job,$page,$revision):bool{
             $this->db->one('SELECT id FROM companies WHERE id=?'.$this->db->lock(),[$company]);
+            if(FiestaParasutCards::protectedStock($this->db,$company))return false;
             $run=$this->db->one("SELECT * FROM inventory_catalog_progress WHERE company_id=? AND provider='trendyol'".$this->db->lock(),[$company]);
             if(!$run||!hash_equals((string)$run['lease_token'],(string)$job['token'])||(int)$run['lease_until']<=time())throw new SyncFailure(409);
             $access=$this->vault->get($company,'trendyol');

@@ -15,6 +15,7 @@ final class InventoryCatalogEnrollment
         if($label===null)return false;
         $write=function()use($company,$provider,$label):bool{
             if(!$this->db->one('SELECT id FROM companies WHERE id=?'.$this->db->lock(),[$company]))return false;
+            if(FiestaParasutCards::protectedStock($this->db,$company))return false;
             if(!(new InventorySettings($this->db))->marketplaceEnabled($company))return false;
             if(!$this->db->one('SELECT id FROM records WHERE company_id=? AND kind=?',[$company,'integration_'.$provider]))return false;
             $selected=false;
