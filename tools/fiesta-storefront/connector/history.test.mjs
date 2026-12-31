@@ -42,8 +42,8 @@ const invoice={issue_date:'2026-12-31',due_date:'2027-01-15',archived:false,invo
   description:'HIDDEN',tax_number:'HIDDEN',billing_address:'HIDDEN',order_no:'HIDDEN'};
 
 test('signed input selects exactly one bounded read, newest documents first',async()=>{
-  for(const [resource,path,include] of [['sales','sales_invoices','payments'],['purchases','purchase_bills','payments'],
-    ['offers','sales_offers',null],['movements','stock_movements','product']]){
+  for(const [resource,path,include] of [['sales','sales_invoices','payments,contact'],['purchases','purchase_bills','payments,pay_to'],
+    ['offers','sales_offers','contact'],['movements','stock_movements','product']]){
     const {calls,read}=harness(fixture([],[],{current_page:'2',total_pages:'3',total_count:'61'}));
     const result=await read({resource,page:2,...(resource==='movements'?{}:{archived:false})});
     assert.deepEqual(result,{resource,page:2,pages:3,total:61,rows:[]});
@@ -74,7 +74,7 @@ test('sale projects only safe fields, with payments linked to this invoice, newe
   const {read}=harness(fixture([sale],included));
   const result=await read();
   assert.deepEqual(result.rows,[{number:'FA20260000000007',date:'2026-12-31',dueDate:'2027-01-15',kind:'invoice',
-    status:'partially_paid',currency:'TRY',totalCents:100001,remainingCents:5000,archived:false,
+    status:'partially_paid',currency:'TRY',totalCents:100001,remainingCents:5000,archived:false,companyName:null,
     payments:[{date:'2026-12-31',currency:'TRY',amountCents:125},{date:'2026-12-30',currency:'TRY',amountCents:3000}]}]);
   assert.doesNotMatch(JSON.stringify(result),/HIDDEN|81220|5555555|test-only|unused-|67890/);
 });
@@ -85,7 +85,7 @@ test('archived bill preserves exact zeros, negatives and sequence, ignoring free
   const result=await read({resource:'purchases',archived:true});
   assert.equal(calls[0].url.searchParams.get('filter[archived]'),'true');
   assert.deepEqual(result.rows,[{date:invoice.issue_date,dueDate:invoice.due_date,number:'T0007',kind:'refund',
-    status:'paid',currency:'EUR',totalCents:-268,remainingCents:0,archived:true,payments:[]}]);
+    status:'paid',currency:'EUR',totalCents:-268,remainingCents:0,archived:true,payments:[],companyName:null}]);
   await assert.rejects(read({resource:'purchases',archived:false}),failure(502));
 });
 test('offers never expose text, contact fields, hidden IDs or invoice details',async()=>{
@@ -93,7 +93,7 @@ test('offers never expose text, contact fields, hidden IDs or invoice details',a
   const {read}=harness(fixture([offer]));
   const {rows}=await read({resource:'offers'});
   assert.deepEqual(rows,[{number:'OFF-334',kind:'offer',date:invoice.issue_date,dueDate:invoice.due_date,
-    status:'accepted',currency:'TRY',totalCents:100001,remainingCents:null,archived:false,payments:null}]);
+    status:'accepted',currency:'TRY',totalCents:100001,remainingCents:null,archived:false,payments:null,companyName:null}]);
 });
 test('unknown values retain null, with no currency conversion or zero substitution',async()=>{
   for(const number of ['+90 555 111 11 11','5551112233','11111111111','TR'+'1'.repeat(24),'name@example.test','Buyer 123','a'.repeat(96)]){
@@ -147,4 +147,44 @@ test('metadata, archive mismatches, duplicate records, and invalid types fail cl
 test('quota errors propagate and unexpected transport details stay private',async()=>{
   await assert.rejects(harness(new Upstream(429)).read(),failure(429));
   await assert.rejects(harness(new Error('HIDDEN')).read(),failure(503));
+});
+
+const company=(id,name,contact_type='company')=>row('contacts',id,{name,contact_type,
+  short_name:'PRIVATE',email:'PRIVATE',phone:'PRIVATE',tax_number:'PRIVATE',iban:'PRIVATE',address:'PRIVATE'});
+test('company titles are joined by the exact relationship, never by row position or owner of the account',async()=>{
+  for(const [resource,path] of [['sales','sales_invoices'],['offers','sales_offers']]){
+    const data=['35671','7783','35671','7790'].map((id,i)=>row(path,String(100+i),invoice,{contact:ref('contacts',id)}));
+    const {read,calls}=harness(fixture(data,[company('7783','Örnek & Kardeşler A.Ş.'),
+      company('35671','  Deney  Mobilya Ltd. Şti.  '),company('7790','PRIVATE','person'),company('5000','PRIVATE')]));
+    const result=await read({resource});
+    assert.deepEqual(result.rows.map(r=>r.companyName),['Deney Mobilya Ltd. Şti.','Örnek & Kardeşler A.Ş.','Deney Mobilya Ltd. Şti.',null]);
+    assert.doesNotMatch(JSON.stringify(result),/PRIVATE|35671|7783|7790|5555555/);
+    assert.equal(calls.length,1);
+  }
+});
+test('a purchase only takes the supplier title, never an unrelated payee, spender or employee',async()=>{
+  const supplier=ref('contacts','70'),other=ref('contacts','71'),employee=ref('employees','70');
+  const data=[{supplier,pay_to:supplier},{supplier,pay_to:other},{supplier,pay_to:employee},
+    {pay_to:other},{spender:supplier},{supplier:employee},{supplier}].map((links,i)=>
+      row('purchase_bills',String(i+1),{...invoice,item_type:'purchase_bill'},links));
+  const {read,calls}=harness(fixture(data,[company('71','PRIVATE'),row('employees','70',{name:'PRIVATE'}),
+    company('70','Atölye 42 Sanayi A.Ş.')]));
+  const result=await read({resource:'purchases'});
+  assert.deepEqual(result.rows.map(r=>r.companyName),['Atölye 42 Sanayi A.Ş.',null,null,null,null,null,'Atölye 42 Sanayi A.Ş.']);
+  assert.doesNotMatch(JSON.stringify(result),/PRIVATE/);
+  assert.equal(calls.length,1);
+});
+test('unknown party, ambiguous identifiers, unsafe text and out-of-scope fields are suppressed',async()=>{
+  const sale=row('sales_invoices','11',{...invoice,archived:true},{contact:ref('contacts','888')});
+  for(const children of [[],[company('123','PRIVATE')],[company('888','PRIVATE'),company('888','PRIVATE')],
+    [company('888','PRIVATE','person')],[company('888','PRIVATE','unknown')],[company('888','PRIVATE'.repeat(40))],
+    [company('888','PRIVATE@example.test')],[company('888','PRIVATE\u0000')],[company('888','<b>PRIVATE</b>')],
+    [company('888','PRIVATE +90 (000) 555-11-11')],[company('888','PRIVATE TR00 0000 0000 0000 0000 0000 00')]]){
+    const result=await harness(fixture([sale],children)).read({archived:true});
+    assert.equal(result.rows[0].companyName,null);
+    assert.doesNotMatch(JSON.stringify(result),/PRIVATE/);
+  }
+  const blocked=harness(fixture([sale]));
+  await assert.rejects(blocked.read({companyName:'PRIVATE'}),failure(400));
+  assert.equal(blocked.calls.length,0);
 });

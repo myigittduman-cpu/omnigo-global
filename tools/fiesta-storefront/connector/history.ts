@@ -54,6 +54,34 @@ function historyRelated(included:unknown,type:'payments'|'products'):Map<string,
   }
   return byId;
 }
+// A supplier is not necessarily the payee. Never use an employee or the first included contact.
+function historyCompanies(included:unknown):Map<string,string|null>{
+  const names=new Map<string,string|null>();
+  if(!Array.isArray(included))return names;
+  for(const item of included){
+    if(!isObj(item)||item.type!=='contacts'||!digits(item.id))continue;
+    const unique=!names.has(item.id);
+    names.set(item.id,null);
+    if(!unique||!isObj(item.attributes)||item.attributes.contact_type!=='company')continue;
+    const raw=item.attributes.name;
+    if(typeof raw!=='string'||raw.length>200||!/\p{L}/u.test(raw)||
+       !/^[\p{L}\p{M}\p{N} .,'’&()+/\-]+$/u.test(raw)||
+       /(?:\d{7}|[\da-f]{24})/iu.test(raw.replace(/[ +()./\-]/g,''))||
+       /(?:www\.|\.(?:com|net|org|tr)\b)/iu.test(raw))continue;
+    names.set(item.id,raw.trim().replace(/ +/g,' '));
+  }
+  return names;
+}
+function historyCompanyName(row:Fields,companies:Map<string,string|null>):string|null{
+  const purchase=row.type==='purchase_bills';
+  const party=historyLink(row,purchase?'supplier':'contact');
+  if(!isObj(party)||party.type!=='contacts'||!digits(party.id))return null;
+  if(purchase){
+    const payee=historyLink(row,'pay_to');
+    if(payee!==undefined&&payee!==null&&(!isObj(payee)||payee.type!=='contacts'||payee.id!==party.id))return null;
+  }
+  return companies.get(party.id)??null;
+}
 function historyPayments(row:Fields,children:Map<string,Fields>,seen:Set<string>){
   const refs=historyLink(row,'payments');
   // Missing or incomplete linkage is different from a verified empty payment list.
@@ -104,7 +132,7 @@ async function historyPage(c:SiteConfig,p:Profile,input:Fields){
   const path=historyPaths[resource],movement=resource==='movements';
   const query=new URLSearchParams({'page[number]':String(page),'page[size]':'25',sort:movement?'-id':'-issue_date'});
   if(archived!==undefined)query.set('filter[archived]',String(archived));
-  if(resource!=='offers')query.set('include',movement?'product':'payments');
+  query.set('include',movement?'product':resource==='offers'?'contact':resource==='purchases'?'payments,pay_to':'payments,contact');
   const url=baseUrl+c.company+'/'+path+'?'+query;
   const response=await authorized(c,p,async grant=>{
     try{
@@ -119,6 +147,7 @@ async function historyPage(c:SiteConfig,p:Profile,input:Fields){
      (meta.current_page!==undefined&&integerValue(meta.current_page)!==page)||
      (total!==null&&(total<response.data.length||total>pages*25)))throw new Upstream(502);
   const children=historyRelated(response.included,movement?'products':'payments');
+  const companies=historyCompanies(movement?undefined:response.included);
   const ids=new Set<string>(),paymentIds=new Set<string>();
   const rows=response.data.map((row:unknown)=>{
     if(!isObj(row)||row.type!==path||!digits(row.id)||!isObj(row.attributes)||ids.has(row.id))throw new Upstream(502);
@@ -126,7 +155,8 @@ async function historyPage(c:SiteConfig,p:Profile,input:Fields){
     const a=row.attributes;
     // Never relabel current invoices if the supplier ignored an archive filter.
     if(archived!==undefined&&a.archived!==archived)throw new Upstream(502);
-    return movement?historyMovement(row,a,children,p.primary):historyDocument(row,a,resource,children,paymentIds);
+    return movement?historyMovement(row,a,children,p.primary):
+      {...historyDocument(row,a,resource,children,paymentIds),companyName:historyCompanyName(row,companies)};
   });
   return {resource,page,pages,total,rows};
 }
