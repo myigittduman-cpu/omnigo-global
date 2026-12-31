@@ -29,22 +29,24 @@ function bindOutputResources(root){
 
 export function bindDocumentDownloadMenu(root){
  bindOutputResources(root);
+ const edge=8,gap=6,shortcutHeight=88;
  let active;
  const position=()=>{
   if(!active)return;
-  const {trigger,panel}=active;
+  const {trigger,panel,sellerPanel}=active;
   if(!trigger.isConnected){close();return;}
-  const rect=trigger.getBoundingClientRect(),edge=8,gap=6;
+  const rect=trigger.getBoundingClientRect();
   const viewport=root.documentElement;
   const left=Math.max(edge,Math.min(rect.left,viewport.clientWidth-panel.offsetWidth-edge));
   const below=viewport.clientHeight-rect.bottom-edge-gap,above=rect.top-edge-gap;
+  if(sellerPanel&&(above<=0||rect.top>=viewport.clientHeight)){close();return;}
   const shortcut=trigger.hasAttribute('data-workspace-shortcut-toggle');
   if(shortcut){
    const look=root.defaultView.getComputedStyle(trigger.querySelector('.menu-copy')??trigger);
    Object.assign(panel.style,{fontFamily:look.fontFamily,fontSize:look.fontSize,fontWeight:look.fontWeight,lineHeight:look.lineHeight});
   }
-  const minimumBelow=shortcut?Math.min(88,panel.scrollHeight):panel.scrollHeight;
-  const opensAbove=below<minimumBelow&&above>below;
+  const minimumBelow=shortcut?Math.min(shortcutHeight,panel.scrollHeight):panel.scrollHeight;
+  const opensAbove=sellerPanel||(below<minimumBelow&&above>below);
   panel.style.maxBlockSize=`${Math.max(0,opensAbove?above:below)}px`;
   panel.style.left=`${left}px`;
   panel.style.top=`${opensAbove?rect.top-gap-panel.offsetHeight:rect.bottom+gap}px`;
@@ -75,10 +77,21 @@ export function bindDocumentDownloadMenu(root){
   if(!trigger)return;
   const panel=trigger.hasAttribute('data-workspace-shortcut-toggle')?root.getElementById(trigger.getAttribute('aria-controls')):trigger.nextElementSibling;
   if(!panel)return;
-  active={trigger,panel};panel.hidden=false;trigger.setAttribute('aria-expanded','true');
+  const sellerPanel=panel.id==='workspace-shortcuts-marketplaces';
+  // Reveal only the missing space above the button, including in nested scroll containers.
+  const requiredTop=edge+gap+shortcutHeight;
+  if(sellerPanel&&trigger.getBoundingClientRect().top<requiredTop){
+   const margin=trigger.style.scrollMarginTop;
+   trigger.style.scrollMarginTop=requiredTop+'px';
+   try{trigger.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});}
+   finally{trigger.style.scrollMarginTop=margin;}
+  }
+  active={trigger,panel,sellerPanel};panel.hidden=false;trigger.setAttribute('aria-expanded','true');
   const nativePopover=typeof panel.showPopover==='function';
   if(nativePopover)panel.showPopover();
+  if(sellerPanel)panel.scrollTop=0;
   position();
+  if(!active)return;
   if(nativePopover)panel.ontoggle=()=>{
    if(active?.panel===panel&&!panel.matches(':popover-open'))close();
   };
