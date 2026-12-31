@@ -8,6 +8,7 @@ import {t as i18nT,text as i18nText,html as i18nHtml} from './i18n.js';
 import {esc,platform} from './ui.js';
 import {healthActionButtons} from './connection-health-actions.js';
 import {commerceHealthCards} from './commerce-health-card.js';
+import {withWarehouse,warehousePanel} from './warehouse-health.js';
 const labels=localizedLabels({no_records:'Hakediş kaydı yok',not_configured:'Bağlantı bekliyor',error:'Kontrol gerekli',missing_queue:'Kuyruk eksik',idle:'Aktarım başlatılmadı',unverified:'API kapsamı doğrulanmadı',seller_panel:'Satıcı panelinde',waiting:'İlk aktarım bekleniyor',running:'Aktarılıyor',retry:'Yeniden deneme bekliyor',stale:'Güncel değil',probe:'Kısmi kapsam',ready:'Aktarım sağlıklı',manual:'Manuel',on_demand:'İstek üzerine',inbox_open:'Sekme açıldığında',scan_queued:'Sırada',inactive:'Pasif'});
 const controlTime=last=>last&&Number.isFinite(Date.parse(last))?new Date(last).toLocaleString(currentLocale(),{timeZone:'Europe/Istanbul',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}):'';
 const timestamp=value=>value&&Number.isFinite(new Date(value).getTime())?new Date(value).toLocaleString(currentLocale(),{timeZone:'Europe/Istanbul'}):'—';
@@ -137,14 +138,16 @@ function systemHealth(items,company,showStockUpdates){
   ${notes.join('')}</section>`;
 }
 
-function healthChart(items,checkedAt,showStockUpdates,admin){
- const services = {orders:'Sipariş ve mutabakat',catalog:'Ürün ve katalog',updates:'Stok ve fiyat güncelleme',questions:'Müşteri iletişimi',requests:'İptal ve iade',payouts:'Finans ve hakediş'};
+function healthChart(items,checkedAt,showStockUpdates,admin,warehouse){
+ const stock=warehouse?{catalog:'Ürün eşleştirme',updates:'Stok gönderimi',price:'Fiyat işlemi'}:{catalog:'Ürün ve katalog',updates:'Stok ve fiyat güncelleme'};
+ const services = {orders:'Sipariş ve mutabakat',...stock,questions:'Müşteri iletişimi',requests:'İptal ve iade',payouts:'Finans ve hakediş'};
  if(!showStockUpdates)delete services.updates;
  const rows = items.map(item=>{
   const awaitingApi = /^f[iİı]esta ankastre$/iu.test(item.companyName?.trim()??'')
    && ['PTT AVM','idefix'].includes(item.channel)
    && /(?:^|\D)(?:401|403)(?:\D|$)/.test(item.catalogRead?.error??'');
   const cells = Object.entries(services).map(([key,title])=>{
+   const diagnostic=item.warehouse?.[key];
    const status = key === 'orders' ? (item.active ? item.status : 'inactive') : item.services?.[key]?.status;
    // Direct checks require confirmed matches; legacy rows retain their transfer status.
    const checked = item.reconciliation?.directCheck ? ['healthy','empty'].includes(item.reconciliation.state) : item.reconciliation?.state!=='issue';
@@ -161,7 +164,7 @@ function healthChart(items,checkedAt,showStockUpdates,admin){
     symbol=i18nT('Teslimat telefonu bekleniyor');
     hint=i18nT('Sipariş okundu. Teslimat telefonu pazaryerinden yeniden kontrol ediliyor. Telefon geldiğinde eksik sevkiyat satırı otomatik oluşturulur.');
    }
-   if(key === 'updates'){
+   if(key === 'updates'&&!diagnostic){
     const enabled=item.updatesEnabled!==false;
     failed=enabled && item.updateResult==='error';
     symbol=!enabled?'Kullanılmıyor':failed?'✕':item.updateResult==='ready'?'✓':
@@ -204,7 +207,7 @@ function healthChart(items,checkedAt,showStockUpdates,admin){
     }
    }
    if(key==='catalog'&&item.direct)hint=item.services?.catalog?.error||hint;
-   if(key==='catalog'&&!item.direct){
+   if(key==='catalog'&&!item.direct&&!diagnostic){
     const read = item.catalogRead || {};
     const attempts=Number(read.attempts);
     failed = Boolean(read.error) && attempts>=failureLimit;
@@ -225,7 +228,7 @@ function healthChart(items,checkedAt,showStockUpdates,admin){
     symbol='✓';
     if(!payout?.verified)hint=[labels.probe,hint].join(' · ');
    }
-   const grace=status==='no_records'?null:item.healthGrace?.[key];
+   const grace=diagnostic||status==='no_records'?null:item.healthGrace?.[key];
    const holding=Number.isFinite(grace?.until)&&Date.parse(checkedAt)<grace.until*1000;
    if(holding){
     symbol='✓';
@@ -235,11 +238,16 @@ function healthChart(items,checkedAt,showStockUpdates,admin){
     symbol='✕';
     failed=true;
    }
-   const last=key==='orders'?item.lastSuccessAt:key==='catalog'?(item.catalogRead?.last_success??service?.lastSuccessAt):key==='updates'?item.marketplaceReadAt:payout?payout.last:service?.lastSuccessAt;
+   if(diagnostic){
+    failed=diagnostic.tone==='error';
+    symbol=diagnostic.label;
+    hint=diagnostic.hint;
+   }
+   const last=diagnostic?diagnostic.at:key==='orders'?item.lastSuccessAt:key==='catalog'?(item.catalogRead?.last_success??service?.lastSuccessAt):key==='updates'?item.marketplaceReadAt:payout?payout.last:service?.lastSuccessAt;
    const time=controlTime(last);
-   const label=i18nT(key==='updates'?'Son pazaryeri okuması':'Son başarılı kontrol');
+   const label=i18nT(diagnostic?.caption??(key==='updates'?'Son pazaryeri okuması':'Son başarılı kontrol'));
    const description=label+' · '+(time||i18nT('Henüz doğrulanmış okuma yok.'));
-   const next=key==='orders'?item.nextRunAt:service?.nextRunAt;
+   const next=diagnostic?null:key==='orders'?item.nextRunAt:service?.nextRunAt;
    const state=holding?i18nT('Yeniden kontrol ediliyor'):symbol==='✓'?i18nT('Doğrulandı'):symbol==='✕'?i18nT('Kontrol gerekli'):symbol;
    const headline=i18nText`${item.channel} · ${title}`;
    const shopifyInbox=admin&&!item.readOnly&&item.active&&item.channel==='Shopify'&&key==='questions'&&status==='seller_panel'
@@ -247,7 +255,7 @@ function healthChart(items,checkedAt,showStockUpdates,admin){
    const amazonAction=!item.readOnly&&item.channel==='Amazon Türkiye'&&['questions','requests'].includes(key)
     ?i18nHtml`<p class="report-note">${i18nT(key==='questions'?'Seller Central → Alıcı-satıcı mesajları':'Seller Central → Siparişler → İadeleri yönet')} <a href="https://sellercentral.amazon.com.tr/" target="_blank" rel="noopener noreferrer">Seller Central’ı aç</a></p>`:'';
    return i18nHtml`<td><small class="health-mobile-label">${i18nT(title)}</small>
-    <button type="button" class="health-matrix-cell" data-health-matrix-cell="${esc(item.channel+':'+key)}" aria-pressed="false" aria-controls="health-matrix-detail" aria-label="${esc([headline,state,description].filter(Boolean).join(' · '))}"><span title="${esc(hint)}" aria-label="${esc(hint)}" class="${symbol==='✓'?'health-result is-healthy':failed?'health-result needs-check':'health-neutral'}">${esc(symbol)}</span> <small title="${esc(description)}">${esc(time||'—')}</small></button>
+    <button type="button" class="health-matrix-cell" data-health-matrix-cell="${esc(item.channel+':'+key)}" aria-pressed="false" aria-controls="health-matrix-detail" aria-label="${esc([headline,state,description].filter(Boolean).join(' · '))}"><span ${diagnostic?`data-tone="${diagnostic.tone}"`:''} title="${esc(hint)}" aria-label="${esc(hint)}" class="${symbol==='✓'?'health-result is-healthy':failed?'health-result needs-check':'health-neutral'}">${esc(symbol)}</span> <small title="${esc(description)}">${esc(time||'—')}</small></button>
     <template><header class="health-matrix-detail-head"><h3>${esc(headline)}</h3><span class="health-badge ${symbol==='✓'?'ready':failed?'error':'waiting'}">${esc(state)}</span></header>
      ${recoveryAction(item,key,admin)}
      <dl><div><dt>${esc(label)}</dt><dd>${timestamp(last)}</dd></div><div><dt>Kaynak durumu</dt><dd>${esc(hint)}</dd></div><div><dt>Sonraki deneme</dt><dd>${timestamp(next)}</dd></div>
@@ -317,9 +325,15 @@ export function selectHealthMatrixCell(root,key,{reveal=false}={}){
   }
  },{signal:listeners.signal});
 }
-function serviceList(services={}){
-
- return i18nHtml`<ul class="health-services">${Object.keys(serviceLabels).map(key=>{
+function serviceList(services={},warehouse){
+ const stock=warehouse?Object.entries({catalog:'Ürün eşleştirme',updates:'Stok gönderimi',price:'Fiyat işlemi'}).map(([key,title])=>{
+  const {label,tone,hint,at}=warehouse[key];
+  return i18nHtml`<li data-service="${key}"><div class="health-detail-heading"><strong>${i18nT(title)}</strong>
+   <span class="health-badge ${esc(tone)}">${esc(label)}</span></div>
+   <small>${esc(controlTime(at)||'—')}</small>${key==='updates'?i18nHtml`<p class="report-note">${esc(hint)}</p>`:''}</li>`;
+ }).join(''):'';
+ return i18nHtml`<ul class="health-services">${stock}${Object.keys(serviceLabels).map(key=>{
+ if(warehouse&&key==='catalog')return '';
  const service=services[key];
  if(!service)return i18nHtml`<li data-service="${esc(key)}"><div class="health-detail-heading"><strong>${i18nT(serviceLabels[key])}</strong><span>—</span></div></li>`;
  const payout=key==='payouts'?payoutInfo(service):null;
@@ -530,10 +544,12 @@ function webHealthCard(report,q,shopify,admin){
 export function healthResult(report,search='',options={}){
  const {admin=Boolean(report.commerce),section='marketplaces',shopify=false}=options;
  if(!report.company?.id)return i18nHtml('<p class="report-empty">Bağlantıları görmek için müşteri seçin.</p>');
+ const warehouse=admin&&!report.readOnly&&!shopify?report.mainWarehouse:null;
  const q=search.toLocaleLowerCase('tr-TR'),web=webHealthCard(report,q,shopify,admin),items=report.items.filter(i=>(String(i.channel).toLowerCase()==='shopify')===shopify&&Number(i.companyId)===Number(report.company.id)&&(i.channel+' '+i.storeName).toLocaleLowerCase('tr-TR').includes(q))
-  .map(item=>connectionPresentation(report.readOnly?{...item,readOnly:true,message:labels[item.status]??''}:item,report.checkedAt));
+  .map(item=>connectionPresentation(report.readOnly?{...item,readOnly:true,message:labels[item.status]??''}:item,report.checkedAt))
+  .map(item=>warehouse?withWarehouse(warehouse,item):item);
  const showStockUpdates=!/^v[iİı]zyona$/iu.test(report.company.name?.trim()??'');
- const summary=items.length?healthChart(items,report.checkedAt,showStockUpdates,admin):web?'':i18nHtml('<p class="report-empty">Bu sayfada eşleşen bağlantı bulunmuyor.</p>');
+ const summary=items.length?healthChart(items,report.checkedAt,showStockUpdates,admin,warehouse):web?'':i18nHtml('<p class="report-empty">Bu sayfada eşleşen bağlantı bulunmuyor.</p>');
  const cards=items.map(i=>i18nHtml`<article class="health-card"><div class="health-card-body">
    ${marketplaceCardHead(i)}
    <span class="health-badge ${i.active?esc(i.status):'inactive'}" data-health-order-channel="${esc(i.channel)}" data-health-order-status="${i.active?esc(i.status):'inactive'}">${esc(labels[i.active?i.status:'inactive'])}</span>
@@ -542,7 +558,7 @@ export function healthResult(report,search='',options={}){
    <div><dt>Son başarılı sipariş kontrolü</dt><dd>${timestamp(i.lastSuccessAt)}</dd></div>
    <div><dt>Veri başlangıcı</dt><dd>${timestamp(i.coverageFrom)}</dd></div></dl>
    ${admin&&!report.readOnly?panelControl(i,report.checkedAt):''}
-   ${serviceList(i.services)}${reconciliationStatus(i.reconciliation)}
+   ${serviceList(i.services,i.warehouse)}${reconciliationStatus(i.reconciliation)}
    <div class="health-catalog-notices">${catalogNoticeButton(i.catalogChanges,i.channel)}</div></div>${admin&&!report.readOnly?healthActionButtons(i):''}
   </article>`).join('')+web;
  const note=i18nHtml`<p class="report-note">${esc(report.company.name)} · Son kontrol ${timestamp(report.checkedAt)}</p>`;
@@ -551,7 +567,7 @@ export function healthResult(report,search='',options={}){
  return i18nHtml`${note}
   <div class="health-section-picker" role="group" aria-label="Bağlantı bölümleri">${sections.map(([key,label])=>i18nHtml`<button type="button" class="btn" data-health-section-button="${key}" aria-pressed="${key===section}" aria-controls="health-section-${key}">${i18nT(label)}</button>`).join('')}</div>
   ${sections.map(([key,label])=>i18nHtml`<section id="health-section-${key}" data-health-section-panel="${key}" aria-label="${esc(i18nT(label))}" ${key===section?'':'hidden'}>
-   ${key==='marketplaces'?(items.length?systemHealth(items,report.company,showStockUpdates):'')+summary:''}
+   ${key==='marketplaces'?(warehouse?warehousePanel(warehouse,items,report.fiestaWeb):items.length?systemHealth(items,report.company,showStockUpdates):'')+summary:''}
    <div class="health-grid health-provider-grid ${key==='marketplaces'?'health-marketplace-grid':''}">${key==='marketplaces'?cards:commerceHealthCards(report.commerce,key)}</div>
   </section>`).join('')}`;
 }

@@ -258,6 +258,10 @@ body table > thead[data-portal-table-head-pinned] {
 }
 body table > thead[data-portal-table-head] > tr > th {top:auto!important}
 @media screen {
+ /* Keep the header above positioned cell contents after the mobile table reset. */
+ body table > thead[data-portal-table-head]:not([data-portal-table-head-native]) {
+  position:relative!important;
+ }
  /* Keep rounded table edges without creating an idle scroll container above the header. */
  body .corporate-table-viewport[data-portal-table-fits] {overflow:clip!important}
  body .panel.file-center {overflow:clip}

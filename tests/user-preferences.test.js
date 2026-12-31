@@ -2,6 +2,19 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {applyPreferences,loadSetupTheme,preferenceDefaults,themeLabels} from '../public/user-preferences.js';
+
+test('the assigned web palette is cleared on account switch and cannot be enabled by a URL',()=>{
+ const values=Object.freeze({...preferenceDefaults(),theme:'omnigo-web-light'});
+ const location={search:'?onizleme=omnigo-web-acik'};
+ const root={dataset:{},ownerDocument:{location},toggleAttribute(name,value){this[name]=value;}};
+ applyPreferences(values,root);
+ assert.equal(root.dataset.theme,'light');
+ assert.equal(root['data-omnigo-web-light'],true);
+ assert.equal(values.theme,'omnigo-web-light');
+ applyPreferences({...values,theme:'omnigo-web'},root);
+ assert.equal(root['data-omnigo-web-light'],false);
+ assert.equal(root.dataset.theme,'omnigo-web');
+});
 import {settingsContent,settingsSections} from '../public/settings-view.js';
 import {menuStyles} from '../public/menu-appearance.js';
 

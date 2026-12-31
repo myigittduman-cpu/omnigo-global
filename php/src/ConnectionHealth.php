@@ -7,7 +7,7 @@ final class ConnectionHealth
     private const PRICE_CANCELLED_BY_USER='Kullanıcı isteğiyle fiyat gönderimi durduruldu.';
 
     public function __construct(private Database $db,private ?DeliveryCipher $cipher=null,private ?InventoryMarketplaceStatus $inventory=null) {}
-    private function latestUpdates(int $company,array &$operations=[]): array
+    private function latestUpdates(int $company,array &$operations=[],array &$priceTimes=[]): array
     {
         $latest=[];$jobs=[];
         $record=static function(string $provider,string $operation,int $created,string $state) use (&$latest):void {
@@ -47,6 +47,8 @@ final class ConnectionHealth
         }
         $result=[];
         foreach($latest as $provider=>$entry){
+            $at=$entry['price']['created']??0;
+            if($at>0&&$at<=time()+60)$priceTimes[$provider]=$at;
             $stock=array_values(array_unique($entry['stock']['states']??[]));
             $price=array_values(array_unique($entry['price']['states']??[]));
             foreach(['stock'=>$stock,'price'=>$price] as $operation=>$outcomes){
@@ -155,7 +157,8 @@ final class ConnectionHealth
     public function report(array $user,int $page=0,?int $selectedCompany=null): array
     {
         Security::admin($user);
-        $report=$this->collect($user,$page,$selectedCompany,false);
+        $priceTimes=[];
+        $report=$this->collect($user,$page,$selectedCompany,false,false,$priceTimes);
         if($selectedCompany===1&&(new UpcomingPayoutStore($this->db))->pilot()===$selectedCompany){
             $health=(new VizyonaWebSync($this->db,dirname(__DIR__).'/storage'))->health();
             $report['vizyonaWeb']=array_intersect_key($health,array_flip(['configured','sourceState','attemptedAt']));
@@ -163,6 +166,16 @@ final class ConnectionHealth
         if($selectedCompany!==null&&empty($user['websiteOnly'])&&FiestaWebOrders::matches($selectedCompany,FiestaWebOrders::PROJECT)){
             $web=(new FiestaWebHealth($this->db))->report($selectedCompany);
             if($web!==null)$report['fiestaWeb']=$web;
+            $warehouse=(new FiestaWarehouseHealth($this->db))->report($selectedCompany,array_column($report['items'],'channel'),$web['stock']??null);
+            if($warehouse!==null){
+                $report['mainWarehouse']=$warehouse;
+                $providers=array_flip(MarketplaceStockJob::CHANNELS);
+                foreach($report['items'] as &$item){
+                    if(isset($providers[$item['channel']]))$item['provider']??=$providers[$item['channel']];
+                    $item['priceOperationAt']=$priceTimes[$item['provider']??'']??null;
+                }
+                unset($item);
+            }
         }
         return $report;
     }
@@ -210,7 +223,7 @@ final class ConnectionHealth
         return count($companies)===10?$cursor:0;
     }
 
-    private function collect(array $user,int $page,?int $selectedCompany,bool $observeOnly,bool $readOnly=false):array
+    private function collect(array $user,int $page,?int $selectedCompany,bool $observeOnly,bool $readOnly=false,array &$priceTimes=[]):array
     {
         if($page<0||$page>10000)Http::fail(400,'Sayfa numarası geçersiz.');
         $offset=$page*20;$companies=$selectedCompany===null?$this->db->all('SELECT id,name FROM companies ORDER BY id LIMIT 21 OFFSET '.$offset):$this->db->all('SELECT id,name FROM companies WHERE id=?',[$selectedCompany]);
@@ -236,8 +249,8 @@ final class ConnectionHealth
             }
             $pilot=MarketplaceStockPilot::load();
             $updatesEnabled=MarketplaceStockJob::allowed($this->db,$pilot,$id);
-            $operations=[];
-            $latestUpdates=$updatesEnabled?$this->latestUpdates($id,$operations):[];
+            $operations=$priceTimes=[];
+            $latestUpdates=$updatesEnabled?$this->latestUpdates($id,$operations,$priceTimes):[];
             $incidentRow=$this->db->one("SELECT payload FROM records WHERE company_id=? AND kind='integration_health'",[$id]);
             $incidents=json_decode($incidentRow['payload']??'{}',true)??[];
             $serviceHealth=new MarketplaceServiceHealth($this->db);

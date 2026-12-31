@@ -34,7 +34,14 @@ html body #app[data-workspace-tabs] [data-home-hub]>.topbar:has(.portal-chat[dat
  }
  html:root body #app[data-workspace-tabs] .workspace > .main > .workspace-content-actions > [data-workspace-heading],
  html:root body:has(#app[data-workspace-tabs]) dialog:is(#dialog,[data-workspace-page])[data-workspace-page=root][open] > [data-workspace-heading]:is(.dialog-head,header){
-  position:relative!important;top:auto!important;min-height:0!important;padding-block:8px!important;
+  position:sticky!important;top:0!important;min-height:0!important;
+  padding-block:calc(8px - var(--heading-shrink,0px) / 2)!important;
+ }
+ html:root body #app[data-workspace-tabs] .workspace > .main > .workspace-content-actions > [data-workspace-heading]{
+  top:calc(var(--workspace-mast-height,0px) + var(--workspace-tab-height,0px))!important;
+  @media (max-width:760px),(max-height:600px){
+   top:var(--workspace-tab-height,0px)!important;
+  }
  }
  html:root body #app[data-workspace-tabs] .workspace > .main > .workspace-content-actions > [data-workspace-heading] > [data-workspace-home-exit],
  html:root body:has(#app[data-workspace-tabs]) dialog:is(#dialog,[data-workspace-page])[data-workspace-page=root][open] > [data-workspace-heading] > [data-workspace-home-exit]{
@@ -52,6 +59,9 @@ html body #app[data-workspace-tabs] [data-home-hub]>.topbar:has(.portal-chat[dat
   --workspace-back-gap:5px;
   --workspace-back-size:13px;
   --heading-button-zoom:1;
+  &[data-compact]{
+   --heading-shrink:8px;--heading-title-zoom:.93;--heading-button-zoom:.94;
+  }
   @media (pointer:coarse){--workspace-back-height:38px}
   & > :is([data-workspace-page-back],[data-full-page-back]):not([hidden]){
    display:inline-flex!important;

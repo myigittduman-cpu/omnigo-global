@@ -24,7 +24,7 @@ export function settingsContent(section,user,values,company,shipmentLabel=i18nT(
  if(section==='sessions'||section==='history'&&user.role==='admin')return settingsActivityView(section==='history'?'history':'sessions');
  if(section==='theme')return i18nHtml`<form class="settings-home-appearance" ${canManageAppearance?'data-theme-preference':''}>
   <div class="settings-home-fields">
-   ${select('theme','Tema seçimi',sharedHelp,themeLabels,themeFor(values.theme),canManageAppearance)}
+   ${select('theme','Tema seçimi',sharedHelp,values.theme==='omnigo-web-light'?{...themeLabels,'omnigo-web-light':'Omnigo Web · Açık'}:themeLabels,themeFor(values.theme),canManageAppearance)}
    ${select('menuStyle','Ana ekran kartları','Kartların ve bölüm başlıklarının vurgusunu belirler.',menuStyles,menuStyleFor(values.menuStyle),canManageAppearance)}
   </div>
   <div data-home-preview hidden><h3>Ana ekran önizlemesi</h3></div>

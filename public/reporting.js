@@ -110,6 +110,27 @@ export function bindReporting(app,state,{navigate}={}){
  let upcomingPeriod='';
  const exportSelection={editing:false,excluded:new Set(),selectedMonths:[]};
  const valid=()=>root.isConnected&&sameWorkspace(state,token)&&state.view===(shopify?'shopify':view);
+ let healthTimer;
+ function scheduleHealthCheck(){
+  clearTimeout(healthTimer);
+  if(view!=='connections'||!report?.mainWarehouse||!valid()||shopify||state.user.role!=='admin')return;
+  healthTimer=setTimeout(()=>{
+   if(!valid())return;
+   if(document.hidden||!navigator.onLine||busy||root.querySelector('[aria-busy="true"]')||document.querySelector('dialog[open]')){
+    if(!navigator.onLine)showHealthWarning();
+    scheduleHealthCheck();
+    return;
+   }
+   void refresh();
+  },30000);
+ }
+ function showHealthWarning(){
+  const note=root.querySelector('[data-warehouse-status]');
+  if(note){
+   note.classList.add('form-error');
+   note.textContent=i18nT('Yenileme yapılamadı. Son alınan sonuç gösteriliyor. Bağlantıyı kontrol edip durumu yenileyin.');
+  }
+ }
  const webPaymentsSelected=()=>paymentChannel===webChannel(state.data?.company)?.label;
  const canExportUpcoming=()=>!webPaymentsSelected()&&customerCan(state,'payments');
  const exportUpcomingCurrent=()=>valid()&&canExportUpcoming();
@@ -199,9 +220,14 @@ export function bindReporting(app,state,{navigate}={}){
    target.dataset.reportHasContent='true';
    const expanded=new Set([...target.querySelectorAll('[data-health-detail][open]')].map(el=>el.dataset.healthDetail));
    const selected=target.querySelector('[data-health-matrix-cell][aria-pressed="true"]')?.dataset.healthMatrixCell;
+   const controls='summary,button,a';
+   const focus=target.contains(document.activeElement)?[...target.querySelectorAll(controls)].indexOf(document.activeElement):-1;
+   const identity=focus>=0?document.activeElement.outerHTML:null;
    if(paintContent(target,healthResult(report,'',{shopify,admin:state.user.role==='admin',section:root.dataset.healthSection}))){
     for(const el of target.querySelectorAll('[data-health-detail]'))el.open=expanded.has(el.dataset.healthDetail);
     if(selected)selectHealthMatrixCell(target,selected);
+    const next=focus>=0?target.querySelectorAll(controls)[focus]:null;
+    if(next&&next.outerHTML===identity)next.focus({preventScroll:true});
    }
   }
  };
@@ -232,13 +258,14 @@ export function bindReporting(app,state,{navigate}={}){
    snapshot.save({report});display();
    if(manager)void manager.update(report,manual);
   }catch(e){
+   if(valid()&&revision===seq&&view==='connections'&&report?.mainWarehouse)showHealthWarning();
    if(valid()&&revision===seq&&!report){
     report=null;analyticsActionsHost.querySelector('.report-downloads')?.remove();
     paintContent(target,error(e.message));
    }
    if(manual)throw e;
   }
-  finally{if(valid()&&revision===seq)target.removeAttribute('aria-busy');}
+  finally{if(valid()&&revision===seq){target.removeAttribute('aria-busy');scheduleHealthCheck();}}
  }
  async function changePaymentChannel(channel){
   if(shopify||view!=='payments'||changingPaymentChannel||!valid()||!report||channel===paymentChannel)return;
@@ -343,6 +370,19 @@ export function bindReporting(app,state,{navigate}={}){
   return commerce;
  }});
  const handleAction=async event=>{
+  const inspect=event.target.closest('[data-warehouse-card],[data-warehouse-account]');
+  if(inspect&&valid()&&view==='connections'&&state.user.role==='admin'&&report?.mainWarehouse){
+   const account=inspect.hasAttribute('data-warehouse-account');
+   if(account)root.querySelector('[data-health-section-button="accounting"]')?.click();
+   const destination=account?root.querySelector('[data-health-section-panel="accounting"],.commerce-health-card'):
+    [...root.querySelectorAll('[data-health-order-channel]')].find(el=>el.dataset.healthOrderChannel===inspect.dataset.warehouseCard)?.closest('.health-card');
+   if(destination){
+    destination.tabIndex=-1;
+    destination.focus({preventScroll:true});
+    destination.scrollIntoView({block:'start',behavior:'instant'});
+   }
+   return;
+  }
   const catalogNotices=event.target.closest('[data-catalog-notice]');
   if(catalogNotices&&view==='connections'&&valid()){openCatalogNotices(catalogNotices);return;}
   const healthCell=event.target.closest('[data-health-matrix-cell]');

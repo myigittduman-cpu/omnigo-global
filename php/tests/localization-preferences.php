@@ -90,6 +90,13 @@ foreach([$manager,$admin,$user,$other] as $account){
     check($shared->sharedAppearance($account)['theme']==='omnigo-web','Omnigo Web iki rolde ve tüm mağazalarda ortak olmalıdır.');
 }
 check($shared->sharedAppearance($user)['shipmentLayouts']===[1=>'grouped'],'Tema değişikliği mağaza kapsamını korur.');
+$current=$service->read($user);
+$personal=$service->save($user,['version'=>$current['version'],'preferences'=>[...$current['preferences'],'theme'=>'omnigo-web-light']]);
+check($shared->account($user)['preferences']['theme']==='omnigo-web-light','Açık palet kişisel olmalıdır.');
+check($shared->sharedAppearance($user)['theme']==='omnigo-web-light','Otomatik görünüm yenilemesi kişisel paleti korur.');
+check($shared->sharedAppearance($other)['theme']==='omnigo-web'&&$shared->sharedAppearance($manager)['theme']==='omnigo-web','Başka kullanıcıların ortak paleti korunur.');
+$shared->account($user,['version'=>$personal['version'],'preferences'=>[...$personal['preferences'],'theme'=>'light','language'=>'tr']]);
+check($shared->sharedAppearance($user)['theme']==='omnigo-web-light','Kişisel dil güncellemesi atanan rengi değiştirmez.');
 $shared->account($owner,['version'=>$web['version'],'preferences'=>$previous['preferences']]);
 check($shared->sharedAppearance($user)['theme']==='burgundy','Önceki ortak temaya geri dönülebilir.');
 echo "Dil, kişisel tercih izolasyonu ve ortak görünümün yönetici/müşteri kapsamı geçti.\n";

@@ -17,7 +17,7 @@ final class SharedWorkspacePreferences
         if($canManage&&!$isOwner&&$owner!==null)return $this->managerAccount($preferences,$user,$owner,$update);
         $saved=$update===null?$preferences->read($user):$preferences->save($user,$update,preserveAppearance:!$isOwner);
         if(!$isOwner){
-            $saved['preferences']=array_replace($saved['preferences'],$this->appearance($user,$owner));
+            $saved['preferences']=array_replace($saved['preferences'],$this->appearance($user,$owner,$saved['preferences']));
         }
         return [...$saved,'canManageApplication'=>$canManage];
     }
@@ -51,12 +51,17 @@ final class SharedWorkspacePreferences
         return $this->appearance($user,AdminLoginProfiles::applicationOwner($this->db));
     }
 
-    private function appearance(array $user,?array $owner): array
+    private function appearance(array $user,?array $owner,?array $personal=null): array
     {
         $values=$owner===null?UserPreferences::defaults():((new UserPreferences($this->db))->read($owner))['preferences'];
         if($user['role']!=='admin'){
             $company=(int)($user['company_id']??$user['companyId']??0);
             $values['shipmentLayouts']=array_intersect_key($values['shipmentLayouts'],[$company=>true]);
+            // Only an explicitly assigned web palette overrides the shared color scheme.
+            if($user['role']==='client'&&$company>0&&empty($user['websiteOnly'])&&$values['theme']==='omnigo-web'){
+                $personal??=(new UserPreferences($this->db))->read($user+['operatorName'=>$user['name']])['preferences'];
+                if($personal['theme']==='omnigo-web-light')$values['theme']='omnigo-web-light';
+            }
         }
         return array_intersect_key($values,self::APPEARANCE_KEYS);
     }

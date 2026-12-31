@@ -10,24 +10,30 @@ export const themeLabels=Object.freeze({
  'graphite-copper':'Grafit ve Bakır'
 });
 export const preferenceDefaults=()=>({theme:'classic-navy',fontSize:'standard',fontFamily:'system',density:'comfortable',reducedMotion:false,language:'tr',shipmentLayouts:{},menuStyle:'modern'});
-export const themeFor=value=>Object.hasOwn(themeLabels,value)?value:preferenceDefaults().theme;
+export const themeFor=value=>value==='omnigo-web-light'||Object.hasOwn(themeLabels,value)?value:preferenceDefaults().theme;
 // Standalone setup windows have no portal shell. Keep their native fallback on failure.
 export async function loadSetupTheme(doc=document,request=api){
  try{
   const {preferences}=await request('/account/preferences');
-  if(themeFor(preferences?.theme)!=='omnigo-web')return;
+  const theme=themeFor(preferences?.theme);
+  if(!['omnigo-web','omnigo-web-light'].includes(theme))return;
   const sheet=doc.createElement('link');
   sheet.rel='stylesheet';
-  sheet.href='/omnigo-web.css';
-  sheet.onload=()=>{doc.documentElement.dataset.theme='omnigo-web';};
+  sheet.href=theme==='omnigo-web-light'?'/light-theme.css':'/omnigo-web.css';
+  sheet.onload=()=>applyPalette(doc.documentElement,theme);
   doc.head.append(sheet);
  }catch{
   // Preferences must never block authorization or provider setup.
  }
 }
+function applyPalette(root,theme){
+ const light=theme==='omnigo-web-light';
+ root.toggleAttribute?.('data-omnigo-web-light',light);
+ root.dataset.theme=light?'light':theme;
+}
 export function applyPreferences(values={...preferenceDefaults(),language:currentLanguage()},root=document.documentElement){
  const defaults=preferenceDefaults();
- root.dataset.theme=themeFor(values.theme);
+ applyPalette(root,themeFor(values.theme));
  applyMenuAppearance(values.menuStyle,root);
  for(const key of ['fontSize','fontFamily','density'])root.dataset[key]=defaults[key];
  root.dataset.reducedMotion=String(values.reducedMotion===true);

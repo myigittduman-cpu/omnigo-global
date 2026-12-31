@@ -1,7 +1,14 @@
 export function createWorkspaceGlobe(canvas){
   const output=canvas.getContext('2d');
   if(!output)return null;
-  const radius=87,size=radius*2;
+  // Only the small portal masthead uses a reduced backing store. Keep enough
+  // pixels for the device scale and both orientations without per-frame layout.
+  if(canvas.closest('.home-brand')&&matchMedia('(pointer:coarse)').matches){
+    const width=Math.min(480,Math.max(192,Math.ceil(96*window.devicePixelRatio/16)*16));
+    canvas.width=width;canvas.height=width*9/16;
+  }
+  const {width,height}=canvas;
+  const radius=Math.ceil(87*width/480),size=radius*2;
   const globe=document.createElement('canvas');
   globe.width=globe.height=size;
   const context=globe.getContext('2d');
@@ -31,13 +38,20 @@ export function createWorkspaceGlobe(canvas){
   const landTones=[[97,46,0],[170,92,1],[232,167,51],[252,211,94],[251,237,163]];
   const gridTones=[[88,35,4],[166,88,10],[221,158,85],[250,202,125],[254,231,201]];
   const clamp=(value,min=0,max=1)=>Math.max(min,Math.min(max,value));
-  function colorAt(palette,light){
+  function colorAt(palette,light,index){
     const value=clamp(light)*(palette.length-1);
-    const index=Math.min(palette.length-2,Math.floor(value));
-    const fraction=value-index;
-    return palette[index].map((channel,i)=>channel+(palette[index+1][i]-channel)*fraction);
+    const stop=Math.min(palette.length-2,Math.floor(value));
+    const fraction=value-stop;
+    const left=palette[stop],right=palette[stop+1];
+    for(let i=0;i<3;i++)colors[index+i]=left[i]+(right[i]-left[i])*fraction;
   }
-  const field=[];
+  // Geometry, latitude lines, edge alpha and shaded colors are independent
+  // of rotation. Store them contiguously instead of allocating per-pixel objects.
+  const capacity=size*size;
+  const pixels=new Uint32Array(capacity),rows=new Uint32Array(capacity);
+  const longitudes=new Float64Array(capacity),latLines=new Float64Array(capacity);
+  const colors=new Float64Array(capacity*9);
+  let count=0;
   for(let y=0;y<size;y++)for(let x=0;x<size;x++){
     const u=(x-radius+.5)/radius,v=(y-radius+.5)/radius;
     if(u*u+v*v>=1)continue;
@@ -48,13 +62,17 @@ export function createWorkspaceGlobe(canvas){
     const cobaltRim=Math.exp(-11*(1-v))*clamp(1.15-Math.abs(u));
     const shade=clamp(.13+.24*z+.65*crown+.76*cobaltRim);
     const grain=.024*(Math.sin(x*1.7+y*.52)+Math.cos(y*1.31-x*.31));
-    field.push({
-      index:(y*size+x)*4,longitude,latitude,
-      ocean:colorAt(oceanTones,shade+grain),
-      land:colorAt(landTones,shade+.17+grain),
-      grid:colorAt(gridTones,shade+.13+grain),
-      edge:Math.round(255*clamp((1-Math.hypot(u,v))*55))
-    });
+    const index=(y*size+x)*4;
+    pixels[count]=index;
+    longitudes[count]=longitude;
+    rows[count]=Math.max(0,Math.min(179,Math.round(90-latitude)))*360*4+3;
+    const latitudeLine=(latitude+90)%30;
+    latLines[count]=Math.min(latitudeLine,30-latitudeLine);
+    colorAt(oceanTones,shade+grain,count*9);
+    colorAt(landTones,shade+.17+grain,count*9+3);
+    colorAt(gridTones,shade+.13+grain,count*9+6);
+    image.data[index+3]=Math.round(255*clamp((1-Math.hypot(u,v))*55));
+    count++;
   }
 
   // Yollar, 1672 × 941 kaynak logodaki iç çemberi ve sabit altın okun kenarlarını izler.
@@ -76,24 +94,25 @@ export function createWorkspaceGlobe(canvas){
   const sphere = {x:847, y:356, rx:308, ry:302};
 
   function paint(angle){
-    for(const {index,longitude,latitude,ocean,land,grid,edge} of field){
-      const meridian=(longitude+angle+540)%360;
-      const row=Math.max(0,Math.min(179,Math.round(90-latitude)));
-      const ground=terrain[(row*360+Math.floor(meridian))*4+3]/255;
-      const longitudeLine=meridian%30,latitudeLine=(latitude+90)%30;
-      const distance=Math.min(longitudeLine,30-longitudeLine,latitudeLine,30-latitudeLine);
+    const data=image.data;
+    for(let i=0;i<count;i++){
+      const meridian=(longitudes[i]+angle+540)%360;
+      const ground=terrain[rows[i]+Math.floor(meridian)*4]/255;
+      const longitudeLine=meridian%30;
+      const distance=Math.min(longitudeLine,30-longitudeLine,latLines[i]);
       const line=clamp((1.15-distance)*1.35);
+      const index=pixels[i];
       for(let channel=0;channel<3;channel++){
-        const surface=ocean[channel]+(land[channel]-ocean[channel])*ground;
-        image.data[index+channel]=Math.round(surface+(grid[channel]-surface)*line);
+        const k=i*9+channel;
+        const surface=colors[k]+(colors[k+3]-colors[k])*ground;
+        data[index+channel]=Math.round(surface+(colors[k+6]-surface)*line);
       }
-      image.data[index+3]=edge;
     }
     context.putImageData(image,0,0);
-    output.clearRect(0,0,480,270);
+    output.clearRect(0,0,width,height);
 
     output.save();
-    output.scale(480/1672,270/941);
+    output.scale(width/1672,height/941);
     output.clip(surface);
     output.drawImage(globe,sphere.x-sphere.rx,sphere.y-sphere.ry,sphere.rx*2,sphere.ry*2);
     output.restore();

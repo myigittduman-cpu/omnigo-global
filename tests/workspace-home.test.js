@@ -263,7 +263,8 @@ test('one sales card per selected store follows menu groups and respects amount 
   view.data.homeMonth={month:calendarToday().slice(0,7),showAmounts:true,channels:[{channel:'n11',orders:3,turnoverCents:98765}]};
   const html=render(view);
   assert.equal(html.match(/class="home-sales-summary"/g)?.length,1);
-  assert.equal(html.match(/pathLength="1000"/g)?.length,1);
+  assert.equal(html.match(/class="home-daily-rim"/g)?.length,1);
+  assert.doesNotMatch(html,/stroke-dasharray|stroke-dashoffset/);
   assert.ok(html.indexOf('home-sections')<html.indexOf('home-sales-summary'));
   assert.match(html,/987,65/);
   view.data.sensitiveVisibility={turnover:false};

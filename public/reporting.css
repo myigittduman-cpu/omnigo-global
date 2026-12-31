@@ -526,3 +526,43 @@ html[data-reduced-motion=true] .health-transfer-flow[data-flow-active]::before{a
   }
   .report-metrics .payment-received-card > strong {justify-self:end}
 }
+
+/* The warehouse summary follows the existing portal palette and table viewport. */
+.warehouse-health {
+ --warehouse-line:color-mix(in srgb,currentColor 17%,transparent);
+ --warehouse-tint:color-mix(in srgb,currentColor 4%,transparent);
+ display:grid;gap:12px;min-width:0;
+ & header {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}
+ & :is(h2,p){margin:0}
+ & h2{font-size:1.12rem}
+ & .warehouse-stats{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}
+ & .warehouse-stat{display:grid;align-content:space-between;gap:6px;min-width:0;border:1px solid var(--warehouse-line);border-radius:10px;padding:14px;background:var(--warehouse-tint)}
+ & .warehouse-stat strong{font-size:1.12rem;font-variant-numeric:tabular-nums}
+ & .warehouse-stat[data-tone=waiting]{border-inline-start:3px solid #d2ac68}
+ & .warehouse-stat :is(span,small){font-size:.86rem}
+ & .warehouse-actions{border-block-start:1px solid var(--warehouse-line);padding-block-start:8px}
+ & summary{cursor:pointer;font-weight:600;padding-block:6px}
+ & summary b{display:inline-block;margin-inline-start:6px;border-radius:20px;padding:2px 9px;background:#e2c487;color:#18263a}
+ & .warehouse-step{display:grid;grid-template-columns:minmax(150px,1fr) minmax(0,3fr) minmax(165px,auto);align-items:center;gap:16px;padding-block:10px;border-top:1px solid var(--warehouse-line)}
+ & .warehouse-step span{line-height:1.45}
+ & .btn{white-space:nowrap}
+ @media(max-width:1250px){& .warehouse-stats{grid-template-columns:repeat(3,minmax(0,1fr))}}
+ @media(max-width:760px){
+  & .warehouse-stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+  & .warehouse-step{grid-template-columns:minmax(0,1fr);gap:8px}
+  & .warehouse-stat{padding:10px}
+  & .warehouse-stat :is(span,small){font-size:13px}
+  & .warehouse-stat strong{font-size:15px}
+ }
+ @media(max-width:360px){& .warehouse-stats{grid-template-columns:minmax(0,1fr)}}
+}
+.warehouse-health ~ .health-overview .report-table-scroll{overflow-x:auto}
+.reporting[data-reporting=connections] :is(.health-card,[data-health-section-panel]):focus{scroll-margin-top:calc(var(--workspace-tab-height,0px) + var(--workspace-mast-height,0px) + 70px);outline:2px solid var(--gold,#d7b873)}
+.warehouse-health ~ .health-overview .health-matrix{min-width:1150px}
+.warehouse-health ~ .health-overview .health-matrix-cell [data-tone]{font-size:14px;line-height:1.4;overflow-wrap:normal}
+.warehouse-health ~ .health-overview .health-matrix-cell [data-tone=error]{color:#fa908e}
+.warehouse-health ~ .health-overview .health-matrix-cell [data-tone=waiting]{color:#efc581}
+.warehouse-health ~ .health-overview .health-matrix-cell [data-tone=ready]{color:#85d4ad}
+:root[data-theme=light] .warehouse-health ~ .health-overview .health-matrix-cell [data-tone=error]{color:#942337}
+:root[data-theme=light] .warehouse-health ~ .health-overview .health-matrix-cell [data-tone=waiting]{color:#80541a}
+:root[data-theme=light] .warehouse-health ~ .health-overview .health-matrix-cell [data-tone=ready]{color:#146044}

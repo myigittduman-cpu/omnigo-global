@@ -38,8 +38,18 @@ export function scrollTableStart(root, selector = 'table', viewport = globalThis
  if (!table) return;
  const document=root.ownerDocument,body=document?.body,dialog=table.closest?.('dialog[open]');
  const scrollable=node=>/(auto|scroll|overlay)/.test(viewport.getComputedStyle(node).overflowY)&&node.scrollHeight>node.clientHeight+1;
- const header=dialog?.querySelector('.dialog-head')||root.closest?.('.workspace')?.querySelector('.workspace-navigation-header,.admin-navigation-header');
- const offset=(origin,container)=>header&&(!container||container.contains?.(header))&&['sticky','fixed'].includes(viewport.getComputedStyle(header).position)?Math.max(0,header.getBoundingClientRect().bottom-origin):0;
+ const workspace=dialog?null:root.closest?.('.workspace');
+ const header=dialog?.querySelector(':scope > [data-workspace-heading],.dialog-head')||
+  workspace?.querySelector(':scope > .main > .workspace-content-actions > [data-workspace-heading]')||
+  workspace?.querySelector('.workspace-navigation-header,.admin-navigation-header');
+ const offset=(origin,container)=>{
+  if(!header||(container&&!container.contains?.(header)))return 0;
+  const style=viewport.getComputedStyle(header);
+  if(!['sticky','fixed'].includes(style.position))return 0;
+  const rect=header.getBoundingClientRect();
+  const inset=parseFloat(style.top);
+  return Math.max(0,style.position==='sticky'&&Number.isFinite(inset)?inset+rect.height:rect.bottom-origin);
+ };
  // A bounded table viewport must return to its first row as well as the outer page.
  if(scrollable(table))table.scrollTo({top:0,behavior:'instant'});
  let anchor=table;

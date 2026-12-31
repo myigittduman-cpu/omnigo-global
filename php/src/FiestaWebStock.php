@@ -7,6 +7,7 @@ final class FiestaWebStock
 {
     private array $cards=[];
     private array $held=[];
+    public readonly int $orderCheckedAt;
 
     public static function locked(\Closure $place):array
     {
@@ -54,10 +55,17 @@ final class FiestaWebStock
             }
         }
         if(!is_int($checked)||$checked<time()-600||$checked>time()+60)throw new \RuntimeException('Order sync unavailable.');
+        $this->orderCheckedAt=$checked;
         foreach($pending as $units)foreach($units as $id=>$qty){
             if(!is_int($qty)||$qty<1)throw new \RuntimeException('Invalid reservation.');
             $this->held[$id]=($this->held[$id]??0)+$qty;
         }
+    }
+
+    /** Reuse the checkout calculation without exposing order identifiers. */
+    public function reservations(?string $product=null):int
+    {
+        return $product===null?array_sum($this->held):($this->held[$product]??0);
     }
 
     private function resolve(string $sku):array

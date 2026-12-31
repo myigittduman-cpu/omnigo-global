@@ -47,19 +47,27 @@ export function bindOrders(app,state){
   finally{if(request.finish())paint();}
   return loaded&&request.active();
  }
+ function scrollAfterPageChange(loaded){
+  if(!loaded||!current()||model.error)return;
+  const data=model.data;
+  // The output toolbar joins the filters on the next frame, changing their height on mobile.
+  requestAnimationFrame(()=>{
+   if(current()&&!model.loading&&!model.error&&model.data===data)scrollTableStart(root,'.orders-table-wrap');
+  });
+ }
  const applyFilters=(form,commitSearch=false)=>{if(!current()||model.busy)return;const fields=readSearchFilters(form,model,{commitSearch});if(fields.from>fields.to){form.elements.to.setCustomValidity(i18nT('Bitiş tarihi başlangıçtan önce olamaz.'));form.elements.to.reportValidity();return;}Object.assign(model,fields,{history:model.history&&fields.from===model.from&&fields.to===model.to,page:0,data:null});void refresh();};
  root.addEventListener('submit',event=>{if(!event.target.matches('[data-order-filters]'))return;event.preventDefault();applyFilters(event.target,true);});
  root.addEventListener('change',event=>{
   if(event.target.matches('select[data-table-size]')){
    const pageSize=Number(event.target.value);event.target.value=String(model.pageSize);
-   void refresh({page:0,pageSize}).then(loaded=>{if(loaded&&current())scrollTableStart(root,'.orders-table-wrap');});return;
+   void refresh({page:0,pageSize}).then(scrollAfterPageChange);return;
   }
   if(['provider','status'].includes(event.target.name)&&event.target.form?.matches('[data-order-filters]'))applyFilters(event.target.form);});
  root.addEventListener('input',event=>{if(['from','to'].includes(event.target.name))event.target.form.elements.to.setCustomValidity('');});
  root.addEventListener('click',event=>{if(event.target.closest('.shipment-sku-cell'))return;const row=event.target.closest('[data-order-id]');if(row&&!event.target.closest('a,input,select')&&!window.getSelection()?.toString()){void openOrderDetail(state,row.dataset.orderId);return;}const button=event.target.closest('button');if(!button||button.disabled||model.busy)return;if(button.hasAttribute('data-orders-history')){
    Object.assign(model,analysisPeriodRange('history',now(),state.data?.marketplaceSales?.historyStart),{history:true,page:0});
    void refresh();return;
-  }if(button.hasAttribute('data-orders-page')){const page=Number(button.dataset.ordersPage);void refresh({page}).then(loaded=>{if(loaded&&current()&&!model.error)scrollTableStart(root,'.orders-table-wrap');});}else if(button.hasAttribute('data-orders-refresh'))void refresh();});
+  }if(button.hasAttribute('data-orders-page')){const page=Number(button.dataset.ordersPage);void refresh({page}).then(scrollAfterPageChange);}else if(button.hasAttribute('data-orders-refresh'))void refresh();});
  root.ordersRefresh=()=>{if(model.loading)return;const form=root.querySelector('form');if(document.querySelector('.order-detail-dialog[open]')||root.querySelector('details[data-shipment-product-name][open]')||!form||(root.contains(document.activeElement)&&document.activeElement?.matches('input,textarea,select,[contenteditable="true"]'))||['provider','status','query','from','to'].some(field=>form.elements[field].value!==model[field]))return;return refresh();};
  root.pageRefresh=async()=>{
   if(model.busy)throw new Error(i18nT('Siparişler yükleniyor. Lütfen tamamlanmasını bekleyin.'));

@@ -64,9 +64,16 @@ export function createWorkspaceTabs(app,state,{pageHistory,showHome,allowed,noti
   }
  });
  function alignDialog(){
+  if(!bar.isConnected)return;
+  const rect=bar.getBoundingClientRect();
+  const mastHeight=masthead?.getBoundingClientRect().height||0;
+  // Measure the tab stack only on resize or docking, never on scroll.
+  for(const [key,size] of [['--workspace-tab-height',rect.height],['--workspace-mast-height',mastHeight]]){
+   if(app.style.getPropertyValue(key)!==size+'px')app.style.setProperty(key,size+'px');
+  }
   const dialog=dialogs.active()?.dialog;
-  if(!dialog||!bar.isConnected)return;
-  const top=Math.max(0,bar.getBoundingClientRect().bottom)+'px';
+  if(!dialog)return;
+  const top=Math.max(0,rect.bottom)+'px';
   if(dialog.style.getPropertyValue('--workspace-page-top')!==top)dialog.style.setProperty('--workspace-page-top',top);
  }
  const sizes=new ResizeObserver(alignDialog);

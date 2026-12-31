@@ -70,14 +70,15 @@ test('menu shortcuts keep their lift and use four static gold corners',()=>{
 });
 
 test('home heading and daily highlights respect both motion settings',()=>{
- for(const name of ['daily-rim-orbit','home-heading-glint']){
+ for(const name of ['daily-rim-pulse','home-heading-glint']){
   const rule=home.slice(0,home.indexOf('animation:'+name)).split('@media').at(-1);
   assert.match(rule,/prefers-reduced-motion:no-preference/);
   assert.match(rule,/forced-colors:none/);
   assert.match(rule,/not\(\[data-reduced-motion=true\]\)/);
  }
  assert.match(home,/\.home-daily-rim\{display:none\}/);
- assert.match(home,/pointer-events:none;[^}]*animation:daily-rim-orbit 12s linear infinite/);
+ assert.match(home,/pointer-events:none;[^}]*animation:daily-rim-pulse [\d.]+s ease-in-out infinite/);
+ assert.doesNotMatch(home,/daily-rim-orbit|stroke-dashoffset/);
  assert.match(home,/animation:home-heading-glint 10s linear infinite/);
 });
 

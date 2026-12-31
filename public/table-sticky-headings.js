@@ -87,7 +87,9 @@ export function observeTableHeadings(root){
     intersection.observe(table);resize.observe(table);
    }
    item.parents=clippingParents(head,doc,view);
-   item.header=(table.closest('dialog')||table.closest('.workspace'))?.querySelector('.dialog-head,.workspace-navigation-header,.admin-navigation-header');
+   const surface=table.closest('dialog')||table.closest('.workspace');
+   item.header=surface?.querySelector(':scope > [data-workspace-heading],:scope > .main > .workspace-content-actions > [data-workspace-heading]')||
+    surface?.querySelector('.dialog-head,.workspace-navigation-header,.admin-navigation-header');
    const containers=item.parents.filter(parent=>parent.overflow!=='clip');
    const vertical=containers.find(({el,overflow})=>scrollable.test(overflow)&&el.scrollHeight>el.clientHeight+1);
    item.scroller=vertical?.el;
@@ -108,7 +110,8 @@ export function observeTableHeadings(root){
   timelineSources.clear();
   for(const source of nextSources)timelineSources.add(source);
   for(const node of layoutNodes)if(!nextLayout.has(node))resize.unobserve(node);
-  for(const node of nextLayout)if(!layoutNodes.has(node))resize.observe(node);
+  // Compact headings change padding while their content box stays the same.
+  for(const node of nextLayout)if(!layoutNodes.has(node))resize.observe(node,{box:'border-box'});
   layoutNodes.clear();
   for(const node of nextLayout)layoutNodes.add(node);
  }

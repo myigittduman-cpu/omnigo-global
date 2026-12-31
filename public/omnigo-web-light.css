@@ -1,0 +1,403 @@
+/* Isolated porcelain preview. Shared shell geometry remains unchanged. */
+@layer light-appearance {
+ @media screen and (forced-colors:none) {
+  html:root[data-theme=light][data-omnigo-web-light] {
+   --light-canvas:#f2f5f9!important;
+   --light-paper:#fff!important;
+   --light-soft:#edf2f8!important;
+   --light-hover:#e4edf6!important;
+   --light-ink:#142941!important;
+   --light-muted:#475f79!important;
+   --light-line:#cfd9e5!important;
+   --light-accent:#76521b!important;
+   --light-accent-line:#b99554!important;
+   --light-selected:#f9efd9!important;
+   --web-night:var(--light-canvas);
+   --web-navy:#f3f6fa;
+   --web-panel:var(--light-paper);
+   --web-soft:#f7f9fc;
+   --web-line:var(--light-line);
+   --web-ink:var(--light-ink);
+   --web-muted:var(--light-muted);
+   --web-gold:var(--light-accent);
+   --web-brass:#bb9755;
+   --web-rule:#c8ac766e;
+   --web-mast:linear-gradient(108deg,#fff,#f7f9fc 72%,#f1f5fa);
+   --web-horizon:radial-gradient(ellipse at 78% 0,#fcfdff 0,transparent 66%),var(--web-night);
+   --web-action:linear-gradient(110deg,#dfc387,#f5e6c2 52%,#e2c48a);
+   --surface:var(--web-panel)!important;
+   --bg:var(--web-night)!important;
+   --panel:var(--web-panel)!important;
+   --line:var(--web-line)!important;
+   --muted:var(--web-muted)!important;
+   --text:var(--web-ink)!important;
+   --accent:var(--web-gold)!important;
+   --gold:var(--web-gold)!important;
+   background-color:var(--web-night)!important;
+   color:var(--web-ink)!important;
+
+   & body, & #app, & .workspace, & [data-home-hub] {
+    background:var(--web-horizon)!important;
+    color:var(--web-ink)!important;
+   }
+   & :is([data-home-hub],.top-actions) {
+    --home-hover-lift:0px!important;
+   }
+   /* Preserve distinct state colors on porcelain surfaces. */
+   & :is(.order-detail-totals>span,.order-detail-overview>section,.order-pricing-section,.order-detail-products article,.order-detail-package-grid>section,.inventory-image,.support-message,.support-live) {
+    background:var(--web-soft)!important;
+    border-color:var(--web-line)!important;
+    color:var(--web-ink)!important;
+   }
+   & :is(.support-message-team,.support-live) {
+    border-color:var(--web-brass)!important;
+    background:var(--web-mast)!important;
+   }
+   & :is(.table-size-control,.table-size-control>span,.return-source small,.support-card-meta,.support-intro,.support-card>time,.support-message time,.order-detail-meta,.order-pricing-note,.inventory-image small) {
+    color:var(--web-muted)!important;
+   }
+   & :is(.order-detail-fields dd,.order-detail-products article strong,.support-open,.support-open strong,.support-message p) {
+    color:var(--web-ink)!important;
+   }
+   & :is(.order-detail-products article>p,.order-detail-totals strong,.order-detail-package-grid h4,.order-detail-package summary,.support-open>span,.support-message header,.order-pricing-result dd,.return-source-warning span) {
+    color:var(--web-gold)!important;
+   }
+   & :is(.return-source:not(.return-source-warning) span) {color:var(--light-positive)!important}
+   & :is(.return-status.pending,.support-status:not(.open,.answered,.closed)) {color:var(--web-gold)!important;background:#fbf1db!important}
+   & :is(.return-status.approved,.return-status.refunded,.support-status.closed,.support-live .support-whatsapp) {color:var(--light-positive)!important;background:#e6f1e9!important}
+   & :is(.return-status.rejected,.return-status.cancelled,.support-status.open,.support-status.answered) {color:var(--light-negative)!important;background:#f7e6e4!important}
+   & :is(.chat-panel,.notification-panel) {box-shadow:0 12px 36px #112c4a29,0 1px 6px #112c4a15!important}
+   & .sales-map-tooltip {
+    background:var(--web-panel)!important;
+    color:var(--web-ink)!important;
+    border-color:var(--web-brass)!important;
+    box-shadow:0 6px 18px #112c4a29!important;
+    & .sales-map-tooltip-name {color:var(--web-gold)!important}
+    & ul {border-color:var(--web-line)!important}
+   }
+   & dialog#dialog.settings-dialog [data-home-preview] h3 {color:var(--sample-text,inherit)!important}
+   & dialog#dialog.settings-dialog [data-home-preview][data-preview-theme=light] {
+    --sample-bg:var(--light-soft)!important;
+    --sample-panel:var(--web-panel)!important;
+    --sample-text:var(--web-ink)!important;
+    --sample-accent:var(--web-gold)!important;
+   }
+   & dialog#dialog[data-workspace-page][open] [data-workspace-heading]>[data-workspace-page-back] {
+    background:var(--web-action)!important;
+    color:var(--web-ink)!important;
+    border-color:#d8bb84!important;
+   }
+   & .balanced-sales-plot {
+    background:radial-gradient(ellipse at center,#fff 32%,var(--web-soft))!important;
+    color:var(--web-ink)!important;
+   }
+   & aside.omnigo-ai {
+    background:var(--web-panel)!important;
+    border-color:var(--web-brass)!important;
+    color:var(--web-ink)!important;
+    box-shadow:0 16px 52px #09244333,0 3px 10px #09244318!important;
+    & :is(h2,.ai-text,.ai-text p,.ai-metric b,.ai-bar strong,[data-ai-company]) {color:var(--web-ink)!important}
+    & :is(header strong,.ai-companies p,.ai-panel>small) {color:var(--web-muted)!important}
+    & :is(.ai-text h3,.ai-period) {color:var(--light-positive)!important}
+    & :is(.ai-text strong,.ai-speaker svg,.ai-thinking,.ai-thinking svg,.ai-companies h3,.ai-switch,.ai-day-total,.ai-day-total b) {color:var(--web-gold)!important}
+    & :is(.ai-bars,.ai-panel>small,.ai-panel form,.ai-companies [data-ai-company]) {
+     background:var(--web-soft)!important;
+     border-color:var(--web-line)!important;
+    }
+    & .ai-log article>strong {background:var(--light-soft)!important;border-color:var(--web-line)!important;color:var(--web-ink)!important}
+    & .ai-panel form:focus-within {border-color:var(--web-brass)!important}
+    & .ai-panel form button {background:var(--web-action)!important;color:var(--web-ink)!important}
+    & .ai-bar i {background:#dce4ef!important}
+    & .ai-bar i>b {background:#a77223!important}
+    & .ai-bar:nth-child(3n+2) i>b {background:#376a9c!important}
+    & .ai-bar:nth-child(3n+3) i>b {background:#2d7c70!important}
+    & .ai-metric {border-color:var(--web-line)!important}
+    & .ai-companies [data-ai-company]::after {color:var(--web-gold)!important}
+    & .ai-panel button:enabled:hover {filter:none!important;border-color:var(--web-brass)!important}
+   }
+   & .balanced-sales-center {
+    container-type:inline-size;
+    inset-inline:21%!important;
+    & > strong[data-sales-center-value] {
+     font-size:clamp(12px,10.5cqi,18px)!important;
+     white-space:nowrap!important;
+    }
+   }
+   & :is(.workspace>.topbar,[data-home-hub]>.topbar,.workspace-navigation-header,nav.workspace-tabbar,.desktop-titlebar) {
+    background:var(--web-mast)!important;
+    border-color:var(--web-rule)!important;
+   }
+   & :is(.workspace-company,.home-clock,.entry-search,.home-daily-orders,.home-sellers) {
+    color:var(--web-ink)!important;
+    border-color:var(--web-rule)!important;
+    background:#fff!important;
+   }
+   & nav.workspace-tabbar {
+    --tab-line:var(--web-line);
+    --tab-gold:var(--web-gold);
+    --tab-ink:var(--web-ink);
+    --tab-surface:var(--web-navy);
+    box-shadow:inset 0 -1px var(--web-rule)!important;
+    & .workspace-tab {
+     background:transparent!important;
+     border-color:transparent!important;
+     color:var(--web-ink)!important;
+    }
+    & .workspace-tab:is(:hover,:focus-within,[data-active]:not([data-active=false])) {
+     background:#ffffffca!important;
+     border-color:var(--web-line)!important;
+     box-shadow:none!important;
+    }
+    & .workspace-tab[data-active]:not([data-active=false])>button {
+     color:var(--web-gold)!important;
+     -webkit-text-fill-color:currentColor!important;
+    }
+    /* The selected link on the website has a small diamond over a fine rule. */
+    & .workspace-tab[data-active]:not([data-active=false])::before {
+     content:"";
+     position:absolute;
+     inset:auto 10% 1px!important;
+     height:5px;
+     pointer-events:none;
+     background:linear-gradient(var(--web-gold) 0 0) center/100% 1px no-repeat!important;
+     animation:none!important;
+    }
+    & .workspace-tab[data-active]:not([data-active=false])::after {
+     content:"";
+     position:absolute;
+     inset:auto calc(50% - 3px) 0!important;
+     width:6px;
+     height:6px;
+     pointer-events:none;
+     background:var(--web-gold)!important;
+     clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%);
+    }
+   }
+
+   & #workspace-directory {
+    & :is(.home-group,.home-sales-summary,.home-market-heading)>h2::after {
+     animation:none!important;
+     background:linear-gradient(90deg,var(--web-brass),var(--web-rule),transparent)!important;
+    }
+    & .home-card:not([data-home-featured]) {
+     color:var(--web-ink)!important;
+     background:linear-gradient(125deg,var(--web-soft),var(--web-panel) 65%)!important;
+     border-color:var(--web-line)!important;
+     box-shadow:inset 0 1px #ffffffca,0 4px 12px #1b375310!important;
+    }
+    & .home-card[data-home-item=overview] {
+     background:radial-gradient(ellipse at 57% 38%,#fff,#e6eef7 60%,#dbe6f2)!important;
+     border-color:var(--web-rule)!important;
+     color:var(--web-gold)!important;
+    }
+    & .home-card:not([data-home-featured],[data-home-item=overview]) .home-symbol {
+     color:var(--web-gold)!important;
+    }
+    /* Allocate the available width by caption for densely populated finance rows. */
+    & [data-menu-group=finance] {
+     container:finance / inline-size;
+     @container finance (width < 1050px) {
+      & .home-tiles:has(>.home-card:nth-child(4)):not(:has(>.home-card:nth-child(6))) .home-card {
+       flex-direction:column!important;
+       align-items:flex-start!important;
+       justify-content:center!important;
+       padding-inline:var(--finance-gutter,6px)!important;
+      }
+     }
+     @container finance (410px <= width < 1050px) {
+      & .home-tiles:has(>.home-card:nth-child(4):last-child,>.home-card:nth-child(5):last-child) {
+       grid-auto-columns:auto!important;
+      }
+     }
+     @container finance (410px <= width < 550px) {
+      & .home-tiles:has(>.home-card:nth-child(4):last-child,>.home-card:nth-child(5):last-child) {
+       column-gap:4px!important;
+       --finance-gutter:4px;
+      }
+      & .home-tiles:has(>.home-card:nth-child(5):last-child) {
+       --finance-gutter:3px;
+       column-gap:3px!important;
+      }
+      & .home-tiles:has(>.home-card:nth-child(3):last-child,>.home-card:nth-child(6)) .home-card {
+       flex-direction:column!important;
+       align-items:flex-start!important;
+       justify-content:center!important;
+       padding-inline:6px!important;
+      }
+     }
+    }
+    /* Match the ivory service cards below the website hero. */
+    & :is([data-menu-group=finance],[data-menu-group=system]) .home-card:not([data-home-featured]) {
+     background:linear-gradient(112deg,#fff,#f4f6f9)!important;
+     border-color:#dbe1e9!important;
+     border-top-color:var(--web-brass)!important;
+     box-shadow:inset 0 1px var(--web-brass),0 4px 14px #1a365515!important;
+     color:#122136!important;
+     & .home-caption, & .home-caption span {
+      color:inherit!important;
+      -webkit-text-fill-color:currentColor!important;
+     }
+     & .home-symbol {
+      color:#87642a!important;
+     }
+    }
+    & .home-card:enabled:is(:hover,:focus-visible) {
+     border-color:var(--web-gold)!important;
+     box-shadow:inset 0 0 0 1px var(--web-rule),0 5px 14px #1833521e!important;
+    }
+    & :is(.home-sales-summary,.home-group:has(.home-markets)) {
+     background:var(--web-navy)!important;
+     border-color:var(--web-line)!important;
+    }
+    & .home-daily {
+     background:var(--web-mast)!important;
+     border-color:var(--web-rule)!important;
+     box-shadow:inset 2px 0 var(--web-brass)!important;
+    }
+   }
+
+   /* Reserve enough space before the first paint. Horizontal scrolling stays on the table. */
+   & .management-orders-scroll .management-orders-table {
+    min-inline-size:1300px!important;
+   }
+   & .shipment-scroll.shipment-layout-invoice:has(.shipment-head-orderIdentity) table.corporate-table {
+    min-inline-size:1660px!important;
+   }
+   & .web-orders table {
+    min-inline-size:920px!important;
+    & [data-order] {white-space:nowrap!important}
+   }
+   & .inventory-selection-actions [data-table-page-output=share] {
+    padding-inline:4px!important;
+    gap:4px!important;
+    & >span {white-space:nowrap!important}
+   }
+   & .support-toolbar:has(>[data-support=market])>.btn {
+    flex:1 1 max-content!important;
+   }
+   @media (max-width:650px) {
+    & [data-home-hub]>.topbar:has(.home-brand) {
+     grid-template-columns:max-content minmax(0,1fr)!important;
+     & .home-profile {
+      max-inline-size:100%!important;
+      min-inline-size:0!important;
+      & > :not(.avatar,svg) {
+       min-inline-size:0;
+       white-space:nowrap;
+       overflow:hidden;
+       text-overflow:ellipsis;
+      }
+     }
+    }
+    & .shipment-status-legend {
+     grid-template-columns:repeat(2,minmax(0,1fr))!important;
+     grid-auto-flow:row!important;
+    }
+   }
+   @media (max-width:760px), (max-width:1024px) and (pointer:coarse) {
+    /* The customer form has two submit actions. Give each its own grid cells
+       instead of positioning both on the same fixed toolbar column. */
+    & .orders-filters:has(>[data-orders-history]):has(>.document-output-actions:not([hidden])) {
+     grid-template-columns:repeat(6,minmax(0,1fr))!important;
+     & >button {grid-area:auto / span 3!important;min-block-size:44px!important}
+     & >.document-output-actions>:is(.document-download,.btn) {
+      grid-area:auto / span 2!important;
+      inline-size:100%!important;
+     }
+    }
+   }
+   @media (max-width:1024px) {
+    & .upcoming-payments-actions>.document-output-actions:has(>[data-upcoming-share]) {
+     grid-template-columns:minmax(0,1fr) minmax(0,1fr) max-content!important;
+     & >[data-upcoming-share] {
+      inline-size:auto!important;
+      & >span {white-space:nowrap!important}
+     }
+    }
+   }
+   @media (760px < width < 940px) {
+    & .settings-card-grid>.customer-action {padding-inline:9px!important}
+   }
+   /* Shared inner palette also covers dynamically added pages and nested dialogs. */
+   & :is(.workspace>.main,dialog:not(#webUpdateDialog,.mandatory-update-dialog),aside.omnigo-ai,.commerce-setup,.parasut-return) {
+    --inner-canvas:var(--web-night)!important;
+    --inner-header:var(--web-navy)!important;
+    --inner-card:var(--web-panel)!important;
+    --inner-shine:var(--web-soft)!important;
+    --inner-line:var(--web-line)!important;
+    --inner-text:var(--web-ink)!important;
+    --inner-muted:var(--web-muted)!important;
+    --inner-gold:var(--web-gold)!important;
+    --fa-gold:var(--web-gold)!important;
+    --fa-muted:var(--web-muted)!important;
+    --fa-rule:var(--web-line)!important;
+    color:var(--web-ink);
+    & :is(.dialog-head,[data-workspace-heading],.page-heading,.fa-brand,.commerce-heading,.ai-panel>header) {
+     background:var(--web-mast)!important;
+     border-color:var(--web-rule)!important;
+    }
+    & :is(.settings-overview .customer-action,.stock-operation:not([data-marketplace-status]),.settings-account-card):not(.danger,.error,[aria-pressed=true]) {
+     border-color:var(--web-line)!important;
+     box-shadow:inset 0 2px var(--web-rule)!important;
+     &:is(:hover,:focus-visible) {border-color:var(--web-gold)!important}
+    }
+    & :is(.fa-metrics>article,.parasut-return>section,.commerce-setup>section,.ai-panel) {
+     background:var(--web-panel)!important;
+     border-color:var(--web-line)!important;
+    }
+    & :is(.ai-speaker,.settings-section-heading,.workspace-page-title) {
+     color:var(--web-gold)!important;
+    }
+    & :is(input:not([type=checkbox],[type=radio],[type=range],[type=color],[type=file],[type=hidden]),select,textarea):not([aria-invalid=true],:disabled,.workspace-company-select):focus-visible {
+     outline-color:var(--web-gold)!important;
+     border-color:var(--web-gold)!important;
+    }
+    & thead th:not([class],[style],[data-status],[aria-sort]) {
+     background-color:var(--web-navy)!important;
+     border-color:var(--web-line)!important;
+     color:var(--web-gold)!important;
+    }
+   }
+   & .account-page {
+    --account-gold:var(--web-gold);
+    --account-ink:var(--web-ink);
+    --account-muted:var(--web-muted);
+    & main {background:var(--web-panel)!important;border-color:var(--web-rule)!important}
+   }
+   & .web-builder-bar:has([data-web-orders-brand]) {
+    background:var(--web-mast)!important;
+    color:var(--web-ink)!important;
+    border-color:var(--web-rule)!important;
+   }
+   & :is(.web-orders,.web-orders table,.web-order-details) {
+    color:var(--web-ink)!important;
+    background-color:var(--web-panel)!important;
+    border-color:var(--web-line)!important;
+    & thead th {background:var(--web-navy)!important;color:var(--web-gold)!important}
+    & tbody td:not([data-status],[style]) {
+     background:var(--web-panel)!important;
+     border-color:var(--web-line)!important;
+     color:var(--web-ink)!important;
+    }
+    & tbody tr:hover td:not([data-status],[style]) {background:var(--web-soft)!important}
+    & .table-size-control, & .table-size-control>span {color:var(--web-muted)!important}
+   }
+   & :is(.web-orders,.order-filters,.commerce-setup) .btn:not(.primary,.danger,.error) {
+    background:var(--web-navy)!important;
+    border-color:var(--web-rule)!important;
+    color:var(--web-gold)!important;
+    &:enabled:hover {border-color:var(--web-gold)!important}
+   }
+   & :is(.chat-panel,.notification-panel,.portal-calendar,.period-calendar,.parasut-return,.commerce-setup) {
+    color:var(--web-ink)!important;
+    background:var(--web-navy)!important;
+    border-color:var(--web-line)!important;
+   }
+   & :is([data-omnigo-ai],button.ai-restore,.btn.primary,[data-full-page-back]):not(.danger,.warning,.error,.success,[data-status],[aria-invalid=true]) {
+    background:var(--web-action)!important;
+    color:#111b29!important;
+    border-color:#d8bb84!important;
+   }
+  }
+ }
+}

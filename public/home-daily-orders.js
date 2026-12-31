@@ -9,9 +9,9 @@ import {esc,money} from './ui.js';
 import {sameWorkspace,workspaceToken} from './workspace-context.js';
 
 const minute=60_000;
-// Normalized lengths keep the highlight moving evenly around wide and narrow cards.
+// Keep the entire rim stationary. Only its opacity changes.
 const dailyRim='<svg class="home-daily-rim" aria-hidden="true" focusable="false" fill="none">'+
- '<rect width="100%" height="100%" rx="11.5" pathLength="1000" stroke="#f1ce83" stroke-dasharray="55 945"/>'+
+ '<rect width="100%" height="100%" rx="11.5" stroke="#edc776"/>'+
  '</svg>';
 export function dailyOrdersSection(web=''){
  return '<section class="home-daily" aria-labelledby="home-daily-title">'+dailyRim+'<h2 id="home-daily-title">'+esc(t('Günün özeti'))+'</h2>'+

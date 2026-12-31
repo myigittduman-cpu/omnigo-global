@@ -249,13 +249,13 @@ html body #app [data-home-hub] .topbar .top-actions :is(.home-header-mail,.chat-
 @media(forced-colors:active){#app [data-home-hub] button{border:1px solid ButtonText!important}#app [data-home-hub] :is(button,select):focus-visible{outline-color:Highlight!important}}
 
 #app #workspace-directory.home-directory:has(.home-daily){grid-template-rows:minmax(min-content,1fr) auto auto;align-content:start}
-@keyframes daily-rim-orbit{from{stroke-dashoffset:0}to{stroke-dashoffset:-1000}}
+@keyframes daily-rim-pulse{0%,100%{opacity:.07}50%{opacity:.58}}
 #workspace-directory .home-daily-rim{display:none}
 @media screen and (prefers-reduced-motion:no-preference) and (forced-colors:none){
  html:not([data-reduced-motion=true]) #workspace-directory .home-daily-rim{
   display:block;position:absolute;inset:-.5px auto auto -.5px;width:calc(100% + 1px);height:calc(100% + 1px);
   overflow:visible;pointer-events:none;stroke-width:1px;stroke-linecap:round;
-  animation:daily-rim-orbit 12s linear infinite
+  animation:daily-rim-pulse 5.6s ease-in-out infinite
  }
 }
 #workspace-directory .home-daily{position:relative;display:flex;align-items:center;gap:clamp(6px,1vw,16px);min-width:0;min-height:52px;padding:8px 12px 8px 16px;background:var(--home-surface);border:1px solid var(--home-line);border-radius:12px;
@@ -505,3 +505,21 @@ html body #app [data-home-hub] .topbar .top-actions :is(.home-header-mail,.chat-
 #app #workspace-directory [data-web-today]{cursor:pointer}
 #app #workspace-directory [data-web-today]:is(:hover,:focus-visible){text-decoration:underline;text-decoration-color:var(--home-gold);text-underline-offset:3px}
 #app #workspace-directory [data-web-month]{--sales-color:#d7b471}
+
+/* Balance the daily summary using the number of channels visible to this user. */
+@media (min-width:651px) and (max-width:1480px){
+ #app #workspace-directory .home-daily-flow:has(>span:nth-of-type(4)):not(:has(>span:nth-of-type(7))){
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));white-space:normal;gap:6px 0;overflow:visible;
+  & > strong{grid-column:1/-1}
+  & > span{display:grid;align-content:start;gap:2px}
+ }
+}
+@media (min-width:651px) and (max-width:950px){
+ #app #workspace-directory .home-daily-flow:has(>span:nth-of-type(7)){grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+@media (min-width:901px){
+ #app #workspace-directory .home-markets:has(> :nth-child(12)){--home-count:12;--home-limit:6}
+}
+@media (min-width:1151px){
+ #app #workspace-directory .home-markets:has(> :nth-child(12)){--home-limit:12}
+}
