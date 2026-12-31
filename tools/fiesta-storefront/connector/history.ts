@@ -49,7 +49,8 @@ function historyRelated(included:unknown,type:'payments'|'products'):Map<string,
   if(!Array.isArray(included)||included.length>675)throw new Upstream(502);
   let related=0,contacts=0,documents=0;
   for(const child of included){
-    if(type==='payments'&&isObj(child)&&child.type==='e_invoices'){
+    if(type==='payments'&&isObj(child)&&
+       (child.type==='e_invoices'||child.type==='e_archives'||child.type==='e_smms')){
       if(++documents>25)throw new Upstream(502);
       continue;
     }
@@ -64,20 +65,22 @@ function historyRelated(included:unknown,type:'payments'|'products'):Map<string,
   }
   return byId;
 }
-type HistoryPartyStatus='missing'|'invalid'|'employee'|'ambiguous'|'unlinked'|'person'|'unknownType'|
+type HistoryPartyStatus='missing'|'invalid'|'employee'|'ambiguous'|'unlinked'|'person'|'unknownType'|'invalidTitle'|'unsupportedTitle'|
   'empty'|'unsafe'|'company'|'supplierAccount'|'unverifiedPayee'|'issuer'|'noIssuer'|'noIssuerType'|'unverifiedDocument'|'onlyPayee';
 type HistoryParty={companyName:string|null;partyStatus:HistoryPartyStatus};
-type HistoryContact=HistoryParty&{supplier:boolean};
+type HistoryContact=HistoryParty&{supplier:boolean;businessId?:string};
 
 function historyTitle(attributes:Fields):HistoryParty{
   if(attributes.contact_type==='person')return {companyName:null,partyStatus:'person'};
   if(attributes.contact_type!=='company')return {companyName:null,partyStatus:'unknownType'};
   const raw=attributes.name;
   if(typeof raw!=='string'||!raw.trim())return {companyName:null,partyStatus:'empty'};
-  const name=raw.normalize('NFC').replace(/\p{Zs}+/gu,' ').replace(/[‐‑–—]/gu,'-').replace(/^ +| +$/g,'');
-  if(name.length>200||!/\p{L}/u.test(name)||!/^[\p{L}\p{M}\p{N} .,'’&()+/\-]+$/u.test(name)||
-     /(?:\d{7}|[\da-f]{24})/iu.test(name.replace(/[ +()./\-]/g,''))||
-     /(?:www\.|\.(?:com|net|org|tr)\b)/iu.test(name))return {companyName:null,partyStatus:'unsafe'};
+  const name=raw.normalize('NFC').replace(/[\p{Zs}\t]+/gu,' ').replace(/[‐‑–—]/gu,'-')
+    .replace(/["“”«»]/gu,"'").replace(/^ +| +$/g,'');
+  if(name.length>200||!/\p{L}/u.test(name))return {companyName:null,partyStatus:'invalidTitle'};
+  if(/(?:\d{7}|[\da-f]{24})/iu.test(name.replace(/[ +()./'’\-]/g,''))||
+     /(?:@|www\.|\.(?:com|net|org|tr)\b)/iu.test(name))return {companyName:null,partyStatus:'unsafe'};
+  if(!/^[\p{L}\p{M}\p{N} .,'’&()+/\-]+$/u.test(name))return {companyName:null,partyStatus:'unsupportedTitle'};
   return {companyName:name,partyStatus:'company'};
 }
 function historyCompanies(included:unknown):Map<string,HistoryContact>{
@@ -89,7 +92,10 @@ function historyCompanies(included:unknown):Map<string,HistoryContact>{
       names.set(item.id,{companyName:null,partyStatus:'ambiguous',supplier:false});
       continue;
     }
-    names.set(item.id,{...historyTitle(item.attributes),supplier:item.attributes.account_type==='supplier'});
+    const a=item.attributes;
+    const businessId=a.contact_type==='company'&&typeof a.tax_number==='string'&&/^\d{10}$/.test(a.tax_number)
+      ?a.tax_number:undefined;
+    names.set(item.id,{...historyTitle(a),supplier:a.account_type==='supplier',businessId});
   }
   return names;
 }
@@ -101,20 +107,24 @@ function historyBillDocuments(included:unknown):Map<string,Fields|null>{
   }
   return documents;
 }
-// Limit this fallback to the bill's own inbound document. Never project tax or address fields.
-function historyIssuer(row:Fields,documents:Map<string,Fields|null>):HistoryParty|null{
+// Only use the document linked to this row. Business identifiers never leave the worker.
+function historyDocumentParty(row:Fields,documents:Map<string,Fields|null>,buyer?:HistoryContact):HistoryParty|null{
+  const inbound=row.type==='purchase_bills';
+  if(!inbound&&(row.type!=='sales_invoices'||!buyer?.businessId))return null;
   const link=historyLink(row,'active_e_document');
   if(!isObj(link)||link.type!=='e_invoices'||!digits(link.id))return null;
   const doc=documents.get(link.id);
   if(!doc||!isObj(doc.attributes))return {companyName:null,partyStatus:'noIssuer'};
   const owner=historyLink(doc,'invoice'),a=doc.attributes;
-  if(a.direction!=='inbound'||a.status==='failed'||(owner!==undefined&&
-     (!isObj(owner)||owner.type!=='purchase_bills'||owner.id!==row.id)))
+  if(a.direction!==(inbound?'inbound':'outbound')||a.status==='failed'||(owner!==undefined&&
+     (!isObj(owner)||owner.type!==row.type||owner.id!==row.id)))
     return {companyName:null,partyStatus:'unverifiedDocument'};
-  if(typeof a.from_vkn!=='string'||!/^\d{10}$/.test(a.from_vkn)||/^(\d)\1+$/.test(a.from_vkn))
+  const businessId=inbound?a.from_vkn:a.to_vkn;
+  if(typeof businessId!=='string'||!/^\d{10}$/.test(businessId)||/^(\d)\1+$/.test(businessId)||
+     (!inbound&&buyer?.businessId!==businessId))
     return {companyName:null,partyStatus:'noIssuerType'};
   const result=historyTitle({contact_type:'company',name:a.contact_name});
-  return result.companyName?{companyName:result.companyName,partyStatus:'issuer'}:result;
+  return result.companyName?{companyName:result.companyName,partyStatus:inbound?'issuer':'company'}:result;
 }
 function historyCompanyName(row:Fields,companies:Map<string,HistoryContact>,documents:Map<string,Fields|null>):HistoryParty{
   const purchase=row.type==='purchase_bills';
@@ -125,7 +135,7 @@ function historyCompanyName(row:Fields,companies:Map<string,HistoryContact>,docu
       !Object.hasOwn(row.relationships.supplier,'data')&&
       (isObj(row.relationships.supplier.links)||isObj(row.relationships.supplier.meta)));
   if(purchase&&primary==null){
-    const issuer=historyIssuer(row,documents);
+    const issuer=historyDocumentParty(row,documents);
     if(issuer?.companyName)return issuer;
     const payee=historyLink(row,'pay_to');
     if(!fallback||payee==null)return issuer??{companyName:null,partyStatus:payee==null?'missing':'onlyPayee'};
@@ -136,12 +146,16 @@ function historyCompanyName(row:Fields,companies:Map<string,HistoryContact>,docu
   if(!isObj(party)||party.type!=='contacts'||!digits(party.id))return {companyName:null,partyStatus:'invalid'};
   const contact=companies.get(party.id);
   if(!contact){
-    const issuer=purchase?historyIssuer(row,documents):null;
+    const issuer=purchase?historyDocumentParty(row,documents):null;
     return issuer??{companyName:null,partyStatus:'unlinked'};
   }
   if(fallback){
     if(!contact.supplier||historyLink(row,'spender')!=null)return {companyName:null,partyStatus:'unverifiedPayee'};
     if(contact.companyName)return {companyName:contact.companyName,partyStatus:'supplierAccount'};
+  }
+  if(!contact.companyName&&contact.businessId&&row.type==='sales_invoices'){
+    const alternative=historyDocumentParty(row,documents,contact);
+    if(alternative?.companyName)return alternative;
   }
   return {companyName:contact.companyName,partyStatus:contact.partyStatus};
 }
@@ -195,7 +209,9 @@ async function historyPage(c:SiteConfig,p:Profile,input:Fields){
   const path=historyPaths[resource],movement=resource==='movements';
   const query=new URLSearchParams({'page[number]':String(page),'page[size]':'25',sort:movement?'-id':'-issue_date'});
   if(archived!==undefined)query.set('filter[archived]',String(archived));
-  query.set('include',movement?'product':resource==='offers'?'contact':resource==='purchases'?'payments,pay_to,active_e_document':'payments,contact');
+  const baseInclude=movement?'product':resource==='offers'?'contact':resource==='purchases'?'payments,pay_to':'payments,contact';
+  const withDocument=resource==='sales'||resource==='purchases';
+  query.set('include',withDocument?baseInclude+',active_e_document':baseInclude);
   const response=await authorized(c,p,async grant=>{
     const read=async()=>{
       const url=baseUrl+c.company+'/'+path+'?'+query;
@@ -206,8 +222,8 @@ async function historyPage(c:SiteConfig,p:Profile,input:Fields){
     };
     try{return await read();}
     catch(error){
-      if(resource!=='purchases'||!(error instanceof Upstream)||![400,422].includes(error.status))throw error;
-      query.set('include','payments,pay_to');
+      if(!withDocument||!(error instanceof Upstream)||(![400,422].includes(error.status)&&error.reason!=='size'))throw error;
+      query.set('include',baseInclude);
       return read();
     }
   });
@@ -219,7 +235,7 @@ async function historyPage(c:SiteConfig,p:Profile,input:Fields){
      (total!==null&&(total<response.data.length||total>pages*25)))throw new Upstream(502);
   const children=historyRelated(response.included,movement?'products':'payments');
   const companies=historyCompanies(movement?undefined:response.included);
-  const documents=historyBillDocuments(resource==='purchases'?response.included:undefined);
+  const documents=historyBillDocuments(withDocument?response.included:undefined);
   const ids=new Set<string>(),paymentIds=new Set<string>();
   const rows=response.data.map((row:unknown)=>{
     if(!isObj(row)||row.type!==path||!digits(row.id)||!isObj(row.attributes)||ids.has(row.id))throw new Upstream(502);

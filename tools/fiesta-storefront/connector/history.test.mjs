@@ -42,7 +42,7 @@ const invoice={issue_date:'2026-12-31',due_date:'2027-01-15',archived:false,invo
   description:'HIDDEN',tax_number:'HIDDEN',billing_address:'HIDDEN',order_no:'HIDDEN'};
 
 test('signed input selects exactly one bounded read, newest documents first',async()=>{
-  for(const [resource,path,include] of [['sales','sales_invoices','payments,contact'],['purchases','purchase_bills','payments,pay_to,active_e_document'],
+  for(const [resource,path,include] of [['sales','sales_invoices','payments,contact,active_e_document'],['purchases','purchase_bills','payments,pay_to,active_e_document'],
     ['offers','sales_offers','contact'],['movements','stock_movements','product']]){
     const {calls,read}=harness(fixture([],[],{current_page:'2',total_pages:'3',total_count:'61'}));
     const result=await read({resource,page:2,...(resource==='movements'?{}:{archived:false})});
@@ -235,6 +235,26 @@ test('unsupported e-document includes retain the original bill list without retr
   const limited=harness(new Upstream(429));
   await assert.rejects(limited.read({resource:'purchases'}),failure(429));
   assert.equal(limited.calls.length,1);
+});
+test('an alternative sales title requires the linked outbound invoice and the same confirmed corporate buyer',async()=>{
+  const sale=row('sales_invoices','95',invoice,{contact:ref('contacts','331'),active_e_document:ref('e_invoices','736')});
+  const contact=company('331','PRIVATE@example.test');
+  contact.attributes.tax_number='1234567890';
+  const attrs={contact_name:'Örnek “Ticaret” A.Ş.',to_vkn:'1234567890',direction:'outbound',status:'successful'};
+  const doc=row('e_invoices','736',attrs,{invoice:ref('sales_invoices','95')});
+  const {read,calls}=harness(fixture([sale],[contact,doc]));
+  const response=await read();
+  assert.equal(calls.length,1);
+  assert.equal(response.rows[0].companyName,"Örnek 'Ticaret' A.Ş.");
+  assert.doesNotMatch(JSON.stringify(response),/PRIVATE|1234567890|businessId|to_vkn|contact_name/);
+  for(const change of [{to_vkn:'1234567899'},{direction:'inbound'},{status:'failed'},{contact_name:'PRIVATE@mail.test'}]){
+    const result=await harness(fixture([sale],[contact,{...doc,attributes:{...attrs,...change}}])).read();
+    assert.equal(result.rows[0].companyName,null);
+  }
+  contact.attributes.contact_type='person';
+  const individual=await harness(fixture([sale],[contact,doc])).read();
+  assert.equal(individual.rows[0].companyName,null);
+  assert.equal(individual.rows[0].partyStatus,'person');
 });
 test('unknown party, ambiguous identifiers, unsafe text and out-of-scope fields are suppressed',async()=>{
   const sale=row('sales_invoices','11',{...invoice,archived:true},{contact:ref('contacts','888')});
