@@ -52,20 +52,35 @@ const loginOrigins = new Map([
 export async function savedLoginButton(page,provider){
  const origin=loginOrigins.get(provider);
  if(!origin||new URL(page.url()).origin!==origin)return null;
+ const idefixLogin=provider==='idefix'&&new URL(page.url()).pathname==='/auth/login';
  const challenge='input[autocomplete="one-time-code"],input[name*="otp" i],input[name*="captcha" i],iframe[src*="captcha" i],iframe[src*="challenge" i],[data-sitekey]';
  const login=page.locator('form:visible').filter({has:page.locator('input[type="password"]:visible')});
  await login.first().waitFor({state:'visible',timeout:3500});
- if(await login.count()!==1||await page.locator(challenge).count())return null;
+ if(await login.count()!==1)return null;
+ if(await page.locator(challenge).count()){
+  if(idefixLogin)console.warn('seller-verification-required');
+  return null;
+ }
  const pass=login.locator('input[type="password"]:visible:enabled:-webkit-autofill');
  const user=login.locator('input:is([autocomplete="username"],[type="email"],[type="text"],[type="tel"]):visible:enabled:-webkit-autofill');
- await pass.first().waitFor({state:'visible',timeout:2500});
+ try{await pass.first().waitFor({state:'visible',timeout:idefixLogin?5000:2500});}
+ catch(error){
+  if(idefixLogin&&error.name==='TimeoutError')console.warn('seller-autofill-unavailable');
+  throw error;
+ }
  if(await pass.count()!==1||await user.count()!==1)return null;
- const button=login.getByRole('button',{name:/^(g[iİ]r[iİ]ş(?: yap)?|oturum aç|sign in|log in)$/iu});
+ // The seller login now says "Devam et". Do not allow generic continue buttons on any other page.
+ const name=idefixLogin?/^(g[iİ]r[iİ]ş(?: yap)?|oturum aç|sign in|log in|devam et)$/iu
+                       :/^(g[iİ]r[iİ]ş(?: yap)?|oturum aç|sign in|log in)$/iu;
+ const button=login.getByRole('button',{name});
  if(await button.count()!==1||!await button.isEnabled())return null;
- if(!await button.evaluate((b,expected)=>b.form && b.type==='submit' && !b.hasAttribute('formaction')
+ if(!await button.evaluate((b,{expected,idefixLogin})=>b.form && b.type==='submit' && !b.hasAttribute('formaction')
+   && !b.hasAttribute('formmethod')
+   && (!idefixLogin||(location.pathname==='/auth/login'&&b.form.querySelectorAll('input[type=email]').length===1
+     && b.form.querySelectorAll('button[type=submit]').length===1))
    && (!b.form.hasAttribute('method')||b.form.method==='post')
    && (!b.form.hasAttribute('action')||b.form.method==='post')
-   && new URL(b.form.action).origin===expected && location.origin===expected,origin))return null;
+   && new URL(b.form.action).origin===expected && location.origin===expected,{expected:origin,idefixLogin}))return null;
  if(await page.locator(challenge).count())return null;
  return button;
 }

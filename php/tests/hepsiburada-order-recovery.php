@@ -96,5 +96,54 @@ try{
     expect($offsets===[0],'Sonraki otomatik tur yenilenen akışı başlangıçtan okumadı.');
     expect((int)$db->one("SELECT COUNT(*) n FROM recent_orders WHERE company_id=1")['n']===count($wanted),'Otomatik sonraki okuma siparişi çoğalttı.');
     expect($readState(2)===$other&&!$db->one("SELECT id FROM recent_orders WHERE company_id=2"),'Diğer mağaza etkilendi.');
+    // A missing detail that is exclusively a cancellation hint must not discard a valid delivery.
+    $absent='9100000120';$active='9100000121';$code=404;$wait=0;$alsoOpen=false;$calls=[];
+    $mixed=new HepsiburadaReadClient(function($url)use($merchant,$date,&$absent,$active,&$code,&$wait,&$alsoOpen,&$calls){
+        $path=parse_url($url,PHP_URL_PATH);
+        $line=fn($n)=>['merchantId'=>$merchant,'orderNumber'=>$n];
+        $result=[];
+        if(str_ends_with($path,'/cancelled'))$result=[$line($absent)];
+        if(str_ends_with($path,'/shipped'))$result=[$line($active)];
+        if($alsoOpen&&str_ends_with($path,'/orders/merchantid/'.$merchant))$result=[$line($absent)];
+        if(str_contains($path,'/ordernumber/')){
+            $id=basename($path);$calls[]=$id;
+            if($id===$absent&&$code!==200)return ['status'=>$code,'retryAfter'=>$wait,'body'=>'{}'];
+            $result=['orderNumber'=>$id,'orderDate'=>$date,'items'=>[[
+                ...$line($id),'id'=>'line-'.$id,'name'=>'Test','merchantSKU'=>'QA','quantity'=>1,
+                'totalPrice'=>['currency'=>'TRY','amount'=>'100.00'],'lastStatusUpdateDate'=>$date,
+                'status'=>$id===$absent?'CancelledByMerchant':'Packaged',
+                'customerName'=>'Test','shippingAddress'=>['name'=>'Test','phoneNumber'=>'05000000000','address'=>'Test','city'=>'Ankara','town'=>'Çankaya'],
+            ]]];
+        }
+        return ['status'=>200,'body'=>json_encode($result,JSON_THROW_ON_ERROR)];
+    });
+    $run=function(array $state)use($db,$vault,$key,$mixed,$readState){
+        $state['nextRequestAt']=0;
+        $db->run("UPDATE records SET payload=? WHERE kind='sync_hepsiburada' AND company_id=1",[json_encode($state,JSON_THROW_ON_ERROR)]);
+        (new HepsiburadaOrderAdapter($db,$vault,new DeliveryRepository($db,new DeliveryCipher($key)),$mixed))->syncReadOnly(1,time()+50);
+        return json_decode($readState(1),true,64,JSON_THROW_ON_ERROR);
+    };
+    failsWith(fn()=>$run([]),404);
+    $db->run("UPDATE companies SET name='VİZYONA' WHERE id=1");
+    foreach([401,403,429,500] as $code)failsWith(fn()=>$run([]),$code);
+    $code=404;$wait=120;$calls=[];$start=time();
+    $paused=$run(['reconciliationSource'=>['seeded'=>true]]);
+    expect($calls===[$absent]&&$paused['nextRequestAt']>=$start+120&&isset($paused['pendingOrders'][$active]),'Bekleme süresi veya sıradaki sipariş kayboldu.');
+    $wait=0;
+    $alsoOpen=true;failsWith(fn()=>$run([]),404);$alsoOpen=false;
+    failsWith(fn()=>$run(['financial'=>['scan'=>['orders'=>[$absent=>true]]]]),404);
+    failsWith(fn()=>$run(['offsets'=>['delivered'=>10]]),404);
+    $calls=[];$saved=$run(['reconciliationSource'=>['seeded'=>true]]);
+    expect($calls===[$absent,$active]&&$saved['phase']==='live'&&empty($saved['reconciliationSource']['pending']),'İptal detayı ikinci kez okundu veya aktarım engellendi.');
+    expect($saved['cancelledDetailRetries'][$absent]>time()&&!$db->one("SELECT id FROM recent_orders WHERE external_id=?",[$absent]),'Doğrulanamayan iptal için kayıt üretildi.');
+    $calls=[];$saved=$run($saved);
+    expect(!in_array($absent,$calls,true),'Bekleme süresi korunmadı.');
+    $alsoOpen=true;failsWith(fn()=>$run($saved),404);$alsoOpen=false;
+    $saved['cancelledDetailRetries'][$absent]=1;$code=200;$saved=$run($saved);
+    expect(empty($saved['cancelledDetailRetries'])&&$db->one("SELECT id FROM recent_orders WHERE external_id=?",[$absent]),'Sonradan erişilen iptal alınmadı.');
+    $code=404;failsWith(fn()=>$run([]),404);
+    expect((int)$db->one("SELECT COUNT(*) n FROM recent_orders WHERE external_id=?",[$active])['n']===1,'Sipariş çoğaldı.');
+    expect((int)$db->one("SELECT COUNT(*) n FROM delivery_orders WHERE external_id LIKE ?",[$active.':%'])['n']===1,'Teslimat çoğaldı.');
+    expect($readState(2)===$other,'Diğer mağaza etkilendi.');
     echo "Hepsiburada kurtarma: 110/112 imleçleri, 14 bekleyen + 4 yeni, üç operasyon tablosu, tekrar okuma ve mağaza izolasyonu geçti.\n";
 }finally{unlink($key);}

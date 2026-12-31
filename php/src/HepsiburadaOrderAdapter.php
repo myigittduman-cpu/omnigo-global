@@ -19,6 +19,9 @@ final class HepsiburadaOrderAdapter implements FixedCadenceReadAdapter
         $labels=$this->deliveries->hepsiburadaShippingLabels($companyId,$credentials->merchantId,$state);
         // Persistent per-feed cursors: an interrupted initial import resumes instead of restarting.
         $feeds=HepsiburadaOrderDiscovery::FEEDS;$position=(int)($state['feedPosition']??0);$completed=[];$requests=0;
+        $vizyona=CustomerPermissions::isVizyonaName((string)($this->db->one('SELECT name FROM companies WHERE id=?',[$companyId])['name']??''));
+        $fromStart=empty(array_filter($state['offsets']??[]));
+        $cancelled=[];$other=[];
         while(count($completed)<count($feeds)&&$requests<20){
             if(time()>=$deadline-12)break;
             $feed=$feeds[$position];
@@ -28,6 +31,12 @@ final class HepsiburadaOrderAdapter implements FixedCadenceReadAdapter
             $listStarted=time();
             $page=$reader->page($credentials,$feed,$offset,$deadline);
             $state=HepsiburadaOrderDiscovery::remember($state,$feed,$offset,$page,$credentials->merchantId);
+            if($vizyona){
+                foreach(HepsiburadaOrderDiscovery::numbers($page['items'],$credentials->merchantId) as $id){
+                    if($feed==='cancelled')$cancelled[$id]=true;
+                    else $other[$id]=true;
+                }
+            }
             if(in_array($feed,['packages','shipped'],true))$labels->rememberFeed($page['items'],$feed==='packages');
             HepsiburadaReconciliationSource::discover($state,$feed,$offset,$page,$credentials->merchantId);
             if($offset===0)$state['orderReadFeedStarted'][$feed]=$listStarted;
@@ -40,20 +49,61 @@ final class HepsiburadaOrderAdapter implements FixedCadenceReadAdapter
         if($requests===0)throw new ProviderRequestDeferred(time()+1);
         // New discoveries go first; at most five isolated IDs share this worker budget.
         $retries=0;
-        foreach((new OrderImportQueue($this->db))->pending($companyId,'hepsiburada') as $retry){
+        $isolated=(new OrderImportQueue($this->db))->pending($companyId,'hepsiburada');
+        foreach($isolated as $retry){
             if($retries>=5)break;
             if($retry['nextAttemptAt']<=time()){$state['pendingOrders'][$retry['externalId']]=true;$retries++;}
         }
         HepsiburadaPackageShipping::schedule($this->db,$companyId,$state);
         $this->scheduleMissingShipmentChecks($state);
-        $attempts=0;
+        $eligible=[];
+        if($vizyona&&($cancelled||!empty($state['cancelledDetailRetries']))){
+            // A cancellation feed is only a hint. Never infer a sale, a refund or a shipment from it.
+            foreach($isolated as $retry)$other[$retry['externalId']]=true;
+            foreach($state['reconciliationCheck']['items']??[] as $item)$other[$item['reference']??'']=true;
+            foreach([$state['fulfillmentClaims']??[],$state['financial']['refunds']??[]] as $claims){
+                foreach($claims as $claim)$other[$claim['orderNumber']??'']=true;
+            }
+            $other+=$state['financial']['scan']['orders']??[];
+            $full=$fromStart&&count($completed)===count($feeds);
+            if($full)$eligible=array_diff_key($cancelled,$other);
+            foreach($state['cancelledDetailRetries']??[] as $id=>$retryAt){
+                if(isset($other[$id])||isset($state['reconciliationSource']['orders'][ReconciliationReference::key((string)$id)])){
+                    $state['pendingOrders'][$id]=true;
+                    unset($state['cancelledDetailRetries'][$id]);
+                    continue;
+                }
+                // Repeated discovery also enqueues reconciliation. Only one queue owns a deferred detail.
+                unset($state['reconciliationSource']['pending'][$id]);
+                if($full&&$retryAt<=time()){
+                    $eligible[$id]=true;
+                    $state['pendingOrders'][$id]=true;
+                }else unset($state['pendingOrders'][$id]);
+            }
+        }
+        $attempts=0;$pauseUntil=0;
         foreach(array_keys($state['pendingOrders']??[]) as $number){
             if($attempts>=20||time()>=$deadline-8)break;
             $attempts++;
             $number=(string)$number;
-            $mapped=HepsiburadaClaimProjection::apply(HepsiburadaPackageShipping::map($reader->order($credentials,$number,$deadline),$reader,$credentials,$deadline,$state,$labels),$state['fulfillmentClaims']??[]);
+            try{
+                $detail=$reader->order($credentials,$number,$deadline);
+            }catch(SyncFailure $failure){
+                if($failure->httpStatus!==404||!isset($eligible[$number])
+                    ||$this->hasOrderEvidence($companyId,$number,$state))throw $failure;
+                $state['cancelledDetailRetries'][$number]=time()+max(3600,$failure->retryAfter);
+                unset($state['pendingOrders'][$number],$state['reconciliationSource']['pending'][$number]);
+                if($failure->retryAfter>0){
+                    // Respect a reset header even on 404 without losing already verified orders.
+                    $pauseUntil=time()+$failure->retryAfter;
+                    break;
+                }
+                continue;
+            }
+            if($vizyona&&(string)($detail['orderNumber']??'')!==$number)throw new SyncFailure(422);
+            $mapped=HepsiburadaClaimProjection::apply(HepsiburadaPackageShipping::map($detail,$reader,$credentials,$deadline,$state,$labels),$state['fulfillmentClaims']??[]);
             $orders[]=$mapped;HepsiburadaReconciliationSource::capture($state,$mapped);
-            unset($state['pendingOrders'][$number]);
+            unset($state['pendingOrders'][$number],$state['cancelledDetailRetries'][$number]);
         }
         // Existing IDs only seed discovery. Expected amounts always come from a fresh API detail.
         if(empty($state['reconciliationSource']['seeded'])){
@@ -62,13 +112,13 @@ final class HepsiburadaOrderAdapter implements FixedCadenceReadAdapter
             }
             $state['reconciliationSource']['seeded']=true;
         }
-        HepsiburadaReconciliationSource::backfill($state,$reader,$credentials,$deadline,max(0,20-$attempts));
+        if(!$pauseUntil)HepsiburadaReconciliationSource::backfill($state,$reader,$credentials,$deadline,max(0,20-$attempts));
         $labels->save($state);
         unset($state['failure'],$state['preview']);
         $complete=count($state['feedCompletedAt']??[])===count(HepsiburadaOrderDiscovery::FEEDS)&&empty($state['pendingOrders']);
         $state['phase']=$complete?'live':'syncing';$state['ordersPublished']=true;$state['sampleOnly']=false;
         $state['salesPublished']??=false;$state['refundsVerified']??=false;
-        $state['checkedAt']=gmdate('c');$state['nextRequestAt']=$started+60;
+        $state['checkedAt']=gmdate('c');$state['nextRequestAt']=max($started+60,$pauseUntil);
         if($orders)$state['deliveryLastPageAt']=gmdate('c');
         if($complete){$state['lastSuccessAt']=min($state['feedCompletedAt']);$state['watermark']=$state['lastSuccessAt'];}
         $state['recentOrders']=['lastSuccessAt'=>$state['lastSuccessAt']??null,...($complete?[]:['scan'=>true])];
@@ -79,6 +129,15 @@ final class HepsiburadaOrderAdapter implements FixedCadenceReadAdapter
         }
         IntegrationImportEvidence::completed($state,$config,$complete);
         (new HepsiburadaOrderStore($this->db,$this->vault,$this->deliveries))->commit($companyId,$config,$before,$state,$orders);
+    }
+
+    private function hasOrderEvidence(int $company,string $number,array $state):bool
+    {
+        if(isset($state['reconciliationSource']['orders'][ReconciliationReference::key($number)]))return true;
+        if($this->db->one("SELECT 1 FROM recent_orders WHERE company_id=? AND provider IN ('hepsiburada','hepsiburada_sales') AND external_id=? LIMIT 1",[$company,$number]))return true;
+        if($this->db->one("SELECT 1 FROM delivery_orders WHERE company_id=? AND provider='Hepsiburada' AND (external_id=? OR external_id LIKE ?) LIMIT 1",[$company,$number,$number.':%']))return true;
+        $id=$this->db->mysql()?"JSON_UNQUOTE(JSON_EXTRACT(payload,'$.externalId'))":"json_extract(payload,'$.externalId')";
+        return $this->db->one("SELECT 1 FROM records WHERE company_id=? AND kind='order_hepsiburada' AND $id=? LIMIT 1",[$company,$number])!==null;
     }
 
     private function scheduleMissingShipmentChecks(array &$state):void

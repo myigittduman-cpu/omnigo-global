@@ -65,6 +65,32 @@ test('Missing, unsafe, foreign or symlinked paths fail without falling back to t
  }
 });
 
+test('Idefix continue is only a submit on the exact autofilled seller login without a challenge',async()=>{
+ const {savedLoginButton}=await import('./vault-browser.mjs');
+ const origin='https://satici.idefix.com';
+ const run=async({path='/auth/login',host=origin,label='Devam et',challenge=false,autofill=true,action=host,emails=1,buttons=1}={})=>{
+  const present=n=>({count:async()=>n,first:()=>({waitFor:async()=>{}})});
+  const form={action,method:'post',hasAttribute:()=>true,querySelectorAll:selector=>({length:selector.includes('email')?emails:buttons})};
+  const button={...present(1),isEnabled:async()=>true,
+   evaluate:async(fn,arg)=>fn({type:'submit',form,hasAttribute:()=>false},arg)};
+  const login={...present(1),locator:s=>present(s.includes(':-webkit-autofill')&&autofill?1:0),
+   getByRole:(_,opts)=>opts.name.test(label)?button:present(0)};
+  const page={url:()=>host+path,locator:s=>s.startsWith('form')?{filter:()=>login}:present(challenge?1:0)};
+  const previous=globalThis.location;
+  try{
+   globalThis.location=new URL(page.url());
+   return (await savedLoginButton(page,'idefix'))===button;
+  }finally{
+   if(previous===undefined)delete globalThis.location;
+   else globalThis.location=previous;
+  }
+ };
+ assert.equal(await run(),true);
+ assert.equal(await run({label:'Giriş yap'}),true);
+ for(const options of [{host:'https://example.org'},{path:'/auth/reset'},{challenge:true},{autofill:false},
+  {action:'https://example.org'},{emails:0},{buttons:2},{label:'Onayla'}])assert.equal(await run(options),false);
+});
+
 test('A verified profile can recover once and never repeats a failed saved login',async()=>{
  const {sessionRecovery,savedLoginButton}=await import('./vault-browser.mjs');
  const {mkdtemp,rm}=await import('node:fs/promises');
