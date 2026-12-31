@@ -36,6 +36,7 @@ export function bindHomePreview(panel){
  const form=preview.closest('form');
  for(const group of doc.querySelectorAll('#workspace-directory .home-group:not([hidden])')){
   const section=doc.createElement('section'),heading=doc.createElement('strong');
+  if(group.dataset.menuGroup)section.dataset.previewGroup=group.dataset.menuGroup;
   heading.textContent=group.querySelector('h2')?.textContent.trim()||'';
   section.append(heading);
   for(const item of group.querySelectorAll(':is(.home-card,.home-stock,[data-home-market]):not([hidden]):not(:disabled)')){
@@ -46,6 +47,7 @@ export function bindHomePreview(panel){
     tile.querySelector('img').alt=market;
    }else tile.textContent=market||(item.querySelector('.home-caption')||item).textContent.trim();
    if(item.dataset.homeStock==='status')tile.className='preview-status';
+   if(item.dataset.homeFeatured!==undefined)tile.dataset.previewFeatured='';
    if(market)tile.className='preview-market';
    section.append(tile);
   }

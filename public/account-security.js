@@ -1,14 +1,16 @@
 import './static-i18n.js';
 import {t as i18nT,text as i18nText,html as i18nHtml} from './i18n.js';
 import {api,setCsrf} from './api.js';
+import {loadSetupTheme} from './user-preferences.js';
 import {completeAdminMfa} from './admin-mfa.js';
 export function mountAccountSecurity(root=document,{current=()=>true,inline=false,signal}={}){
 const form=root.querySelector('#securityForm'),status=root.querySelector('#securityStatus'),message=root.querySelector('#securityMessage'),submit=root.querySelector('#securitySubmit');
 if(!form||!status)return;
-let enabled=false,busy=false;
+let enabled=false,busy=false,themeRequested=false;
 async function refresh(){
  const session=await api('/me');if(!root.isConnected||!current())return;setCsrf(session.csrf);
  if(session.user.role!=='admin')throw new Error(i18nT('Bu sayfa yalnızca yönetici hesapları içindir.'));
+ if(!themeRequested&&root===globalThis.document){themeRequested=true;void loadSetupTheme();}
  const result=await api('/account/security');if(!root.isConnected||!current())return;enabled=result.enabled;
  status.textContent=enabled?i18nT('E-posta ile iki aşamalı doğrulama açık.'):result.available?i18nT('İki aşamalı doğrulama henüz açık değil.'):i18nT('Güvenlik kurulumu hazırlanıyor.');
  root.querySelector('#securityEmail').textContent=i18nText`Kodun gönderileceği adres: ${result.email}`;

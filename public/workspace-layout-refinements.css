@@ -549,6 +549,7 @@ dialog.inbox-detail-panel[data-workspace-page] > :is(.inbox-dialog-body,.inbox-d
   background-color:#212c3d!important;
   border-color:#3f4c60;
  }
+ html:root[data-theme=omnigo-web] body:has(#app .workspace) :is(#app .workspace > .main,dialog:not(#webUpdateDialog,.mandatory-update-dialog)),
  html:root[data-theme=classic-navy] body:has(#app .workspace) :is(#app .workspace > .main,dialog:not(#webUpdateDialog,.mandatory-update-dialog)){
   --inner-canvas:var(--workspace-background,#131a27);
   --inner-header:#212c3d;

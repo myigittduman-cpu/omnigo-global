@@ -1,10 +1,12 @@
 import './static-i18n.js';
 import {t as i18nT,text as i18nText,html as i18nHtml} from './i18n.js';
 import {api,setCsrf} from './api.js';
+import {loadSetupTheme} from './user-preferences.js';
 export async function mountAccountDeletion(root=document,{current=()=>true}={}){
 const status=root.querySelector('#requestStatus'),form=root.querySelector('#deletionForm');if(!status||!form)return;
 try {
  const session=await api('/me');if(!root.isConnected||!current())return;setCsrf(session.csrf);
+ if(root===globalThis.document)void loadSetupTheme();
  status.textContent=i18nText`Talep oluşturulacak hesap: ${session.user.email}`;form.hidden=false;
  form.onsubmit=async event=>{
   event.preventDefault();if(!current()||!form.elements.confirmed.checked)return;

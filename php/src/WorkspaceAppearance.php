@@ -7,7 +7,7 @@ final class WorkspaceAppearance
 {
     public const MENU_STYLES=['modern','inter','gold','prestige'];
     public const STANDARD=['theme'=>'classic-navy','fontSize'=>'standard','fontFamily'=>'system','density'=>'comfortable'];
-    public const THEMES=['parliament','classic-navy','navy','light','burgundy','petrol-smoke','graphite-copper'];
+    public const THEMES=['parliament','classic-navy','omnigo-web','navy','light','burgundy','petrol-smoke','graphite-copper'];
 
     public static function defaultTheme(array $user=[]):string
     {

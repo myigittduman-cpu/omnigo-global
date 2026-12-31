@@ -75,6 +75,7 @@ root.addEventListener('click',async event=>{
 try{
  if(!Number.isSafeInteger(company)||company<1||!/^[a-f0-9]{32}$/.test(site||''))throw Error('Geçerli bir site bağlantısı kullanın.');
  session=await websiteSession(company);const me=await session.me();setCsrf(me.csrf);
+ if(session.required===false&&!session.panel)void import('./user-preferences.js').then(({loadSetupTheme})=>loadSetupTheme()).catch(()=>{/* Retain the standalone palette if the theme module is unavailable. */});
  const data=await session.request('/websites'+scope);
  document.querySelector('[data-web-orders-brand]').textContent=data.site.brand||'İsimsiz site';
  document.querySelector('[data-web-orders-back]').href=websiteManagementHref(company,site);

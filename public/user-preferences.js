@@ -3,6 +3,7 @@ import {applyMenuAppearance} from './menu-appearance.js';
 import {currentLanguage,setLanguage} from './i18n.js';
 export const themeLabels=Object.freeze({
  'classic-navy':'Omnigo Klasik Lacivert (varsayılan)',
+ 'omnigo-web':'Omnigo Web',
  light:'Fildişi (açık)',
  burgundy:'Bordo ve Porselen',
  'petrol-smoke':'Petrol ve Duman',
@@ -10,6 +11,20 @@ export const themeLabels=Object.freeze({
 });
 export const preferenceDefaults=()=>({theme:'classic-navy',fontSize:'standard',fontFamily:'system',density:'comfortable',reducedMotion:false,language:'tr',shipmentLayouts:{},menuStyle:'modern'});
 export const themeFor=value=>Object.hasOwn(themeLabels,value)?value:preferenceDefaults().theme;
+// Standalone setup windows have no portal shell. Keep their native fallback on failure.
+export async function loadSetupTheme(doc=document,request=api){
+ try{
+  const {preferences}=await request('/account/preferences');
+  if(themeFor(preferences?.theme)!=='omnigo-web')return;
+  const sheet=doc.createElement('link');
+  sheet.rel='stylesheet';
+  sheet.href='/omnigo-web.css';
+  sheet.onload=()=>{doc.documentElement.dataset.theme='omnigo-web';};
+  doc.head.append(sheet);
+ }catch{
+  // Preferences must never block authorization or provider setup.
+ }
+}
 export function applyPreferences(values={...preferenceDefaults(),language:currentLanguage()},root=document.documentElement){
  const defaults=preferenceDefaults();
  root.dataset.theme=themeFor(values.theme);

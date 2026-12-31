@@ -27,7 +27,7 @@ check($service->read($other)['preferences']['theme']==='classic-navy','Diğer m�
 $classic=$service->save($user,['preferences'=>[...$white['preferences'],'theme'=>'classic-navy'],'version'=>4]);
 check($service->read($user)==$classic&&$classic['preferences']['theme']==='classic-navy','Klasik laciverte geri dönülebilir');
 $current=$classic;
-foreach(['burgundy','petrol-smoke','graphite-copper'] as $theme){
+foreach(['burgundy','petrol-smoke','graphite-copper','omnigo-web'] as $theme){
     $current=$service->save($user,['preferences'=>[...$current['preferences'],'theme'=>$theme],'version'=>$current['version']]);
     $reloaded=$service->read($user);
     check($current['preferences']['theme']===$theme&&$reloaded['preferences']['theme']===$theme&&$reloaded['version']===$current['version'],'Tema hesapta kalıcıdır: '.$theme);
@@ -84,4 +84,12 @@ $ownerSettings=$shared->account($owner);
 $shared->account($owner,['version'=>$ownerSettings['version'],'preferences'=>[...$ownerSettings['preferences'],'theme'=>'burgundy']]);
 denied(fn()=>$shared->account($manager,['version'=>$changed['version'],'preferences'=>$changed['preferences']]),409);
 check($shared->account($manager)['preferences']['theme']==='burgundy','Eski yönetici oturumu yeni ortak ayarın üzerine yazamaz.');
+$previous=$shared->account($owner);
+$web=$shared->account($owner,['version'=>$previous['version'],'preferences'=>[...$previous['preferences'],'theme'=>'omnigo-web']]);
+foreach([$manager,$admin,$user,$other] as $account){
+    check($shared->sharedAppearance($account)['theme']==='omnigo-web','Omnigo Web iki rolde ve tüm mağazalarda ortak olmalıdır.');
+}
+check($shared->sharedAppearance($user)['shipmentLayouts']===[1=>'grouped'],'Tema değişikliği mağaza kapsamını korur.');
+$shared->account($owner,['version'=>$web['version'],'preferences'=>$previous['preferences']]);
+check($shared->sharedAppearance($user)['theme']==='burgundy','Önceki ortak temaya geri dönülebilir.');
 echo "Dil, kişisel tercih izolasyonu ve ortak görünümün yönetici/müşteri kapsamı geçti.\n";

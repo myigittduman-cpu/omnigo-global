@@ -1,6 +1,7 @@
 import {orderCenter} from './parasut-orders.js?v=fiesta10';
 import {webChannel} from './marketplace-branding.js';
 import {api,setCsrf} from './api.js';
+import {loadSetupTheme} from './user-preferences.js';
 import {contentError,loadingState} from './content-state.js';
 import {parasutCheckKey} from './parasut-oauth-return.js';
 
@@ -249,6 +250,7 @@ export function mountConnection(scope,store=null){
    const me=await api('/me');
    if(me.user?.role!=='admin'||!me.csrf)throw Error('Bu ekran yalnız Yönetici Portalı’nda kullanılabilir.');
    setCsrf(me.csrf);
+   if(scope.matches('[data-invoice-standalone]'))void loadSetupTheme();
    stores=await api('/companies');
    state.user=me.user;
    const selected=new URLSearchParams(location.search).get('company');

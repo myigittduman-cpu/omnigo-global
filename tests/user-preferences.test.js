@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {applyPreferences,preferenceDefaults,themeLabels} from '../public/user-preferences.js';
+import {applyPreferences,loadSetupTheme,preferenceDefaults,themeLabels} from '../public/user-preferences.js';
 import {settingsContent,settingsSections} from '../public/settings-view.js';
 import {menuStyles} from '../public/menu-appearance.js';
 
@@ -23,7 +23,7 @@ test('Kurumsal görünüm tüm hesaplarda ortaktır; erişilebilirlik tercihi ko
 });
 test('Klasik lacivert ve diğer renk temaları iki rolün aynı tema seçicisinde kullanılabilir',()=>{
  const root={dataset:{}};
- for(const key of ['classic-navy','burgundy','petrol-smoke','graphite-copper']){
+ for(const key of ['classic-navy','omnigo-web','burgundy','petrol-smoke','graphite-copper']){
   applyPreferences({theme:key},root);
   assert.equal(root.dataset.theme,key);
   for(const role of ['admin','client']){
@@ -31,6 +31,35 @@ test('Klasik lacivert ve diğer renk temaları iki rolün aynı tema seçicisind
    assert.ok(markup.includes('value="'+key+'" selected>'+themeLabels[key]));
   }
  }
+});
+test('Omnigo Web bağımsız ayar ekranında yalnız izinli tercihle ve stil hazır olunca uygulanır',async()=>{
+ const root={dataset:{}},links=[];
+ const doc={documentElement:root,head:{append:link=>links.push(link)},createElement:()=>({})};
+ await loadSetupTheme(doc,async()=>{throw Error('Offline')});
+ for(const theme of ['classic-navy','other'])await loadSetupTheme(doc,async()=>({preferences:{theme}}));
+ assert.equal(links.length,0);
+ await loadSetupTheme(doc,async path=>{
+  assert.equal(path,'/account/preferences');
+  return {preferences:{theme:'omnigo-web'}};
+ });
+ assert.equal(links.length,1);
+ assert.equal(links[0].href,'/omnigo-web.css');
+ assert.equal(root.dataset.theme,undefined);
+ links[0].onload();
+ assert.equal(root.dataset.theme,'omnigo-web');
+});
+test('Omnigo Web ekranlarda ortak yazı düzenini ve mevcut varsayılanı korur',()=>{
+ const read=name=>readFileSync(new URL('../public/'+name,import.meta.url),'utf8');
+ assert.match(read('welcome-screen.css'),/omnigo-web\.css/);
+ const web=read('omnigo-web.css');
+ assert.match(web,/@media screen and \(forced-colors:none\)/);
+ assert.match(web,/html:root\[data-theme=omnigo-web\]/);
+ assert.match(web,/data-preview-theme=omnigo-web/);
+ assert.doesNotMatch(web,/\b(?:font-family|line-height|letter-spacing|transform)\s*:/);
+ assert.match(web,/\.home-profile\s*\{[^}]*text-overflow:ellipsis/);
+ assert.equal(web.match(/text-overflow\s*:/g)?.length,1,'Yalnız dar profil başlığı kısalabilir');
+ assert.match(web,/strong\[data-sales-center-value\]\s*\{[^}]*font-size:[^}]*cqi[^}]*white-space:nowrap/);
+ assert.equal(preferenceDefaults().theme,'classic-navy');
 });
 test('Eski Parliament yüzeyi yalnız geriye dönük varlık olarak tutulur',()=>{
  const welcome=readFileSync(new URL('../public/welcome-screen.css',import.meta.url),'utf8');
