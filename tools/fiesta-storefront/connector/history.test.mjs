@@ -74,7 +74,7 @@ test('sale projects only safe fields, with payments linked to this invoice, newe
   const {read}=harness(fixture([sale],included));
   const result=await read();
   assert.deepEqual(result.rows,[{number:'FA20260000000007',date:'2026-12-31',dueDate:'2027-01-15',kind:'invoice',
-    status:'partially_paid',currency:'TRY',totalCents:100001,remainingCents:5000,archived:false,companyName:null,
+    status:'partially_paid',currency:'TRY',totalCents:100001,remainingCents:5000,archived:false,companyName:null,partyStatus:'unknownType',
     payments:[{date:'2026-12-31',currency:'TRY',amountCents:125},{date:'2026-12-30',currency:'TRY',amountCents:3000}]}]);
   assert.doesNotMatch(JSON.stringify(result),/HIDDEN|81220|5555555|test-only|unused-|67890/);
 });
@@ -85,7 +85,7 @@ test('archived bill preserves exact zeros, negatives and sequence, ignoring free
   const result=await read({resource:'purchases',archived:true});
   assert.equal(calls[0].url.searchParams.get('filter[archived]'),'true');
   assert.deepEqual(result.rows,[{date:invoice.issue_date,dueDate:invoice.due_date,number:'T0007',kind:'refund',
-    status:'paid',currency:'EUR',totalCents:-268,remainingCents:0,archived:true,payments:[],companyName:null}]);
+    status:'paid',currency:'EUR',totalCents:-268,remainingCents:0,archived:true,payments:[],companyName:null,partyStatus:'missing'}]);
   await assert.rejects(read({resource:'purchases',archived:false}),failure(502));
 });
 test('offers never expose text, contact fields, hidden IDs or invoice details',async()=>{
@@ -93,14 +93,16 @@ test('offers never expose text, contact fields, hidden IDs or invoice details',a
   const {read}=harness(fixture([offer]));
   const {rows}=await read({resource:'offers'});
   assert.deepEqual(rows,[{number:'OFF-334',kind:'offer',date:invoice.issue_date,dueDate:invoice.due_date,
-    status:'accepted',currency:'TRY',totalCents:100001,remainingCents:null,archived:false,payments:null,companyName:null}]);
+    status:'accepted',currency:'TRY',totalCents:100001,remainingCents:null,archived:false,payments:null,companyName:null,partyStatus:'missing'}]);
 });
 test('unknown values retain null, with no currency conversion or zero substitution',async()=>{
   for(const number of ['+90 555 111 11 11','5551112233','11111111111','TR'+'1'.repeat(24),'name@example.test','Buyer 123','a'.repeat(96)]){
     const item=row('sales_invoices','1',{invoice_no:number,issue_date:'2025-02-29',due_date:'tomorrow',
       archived:'false',net_total:'1,20',remaining:[],item_type:'HIDDEN',currency:'HIDDEN',payment_status:'HIDDEN'});
     const result=await harness(fixture([item])).read();
-    assert.ok(Object.values(result.rows[0]).every(v=>v===null));
+    const {partyStatus,...unknown}=result.rows[0];
+    assert.equal(partyStatus,'missing');
+    assert.ok(Object.values(unknown).every(v=>v===null));
   }
 });
 test('movement uses its own product link and signed quantity without exposing product or warehouse IDs',async()=>{
@@ -170,9 +172,42 @@ test('a purchase only takes the supplier title, never an unrelated payee, spende
   const {read,calls}=harness(fixture(data,[company('71','PRIVATE'),row('employees','70',{name:'PRIVATE'}),
     company('70','Atölye 42 Sanayi A.Ş.')]));
   const result=await read({resource:'purchases'});
-  assert.deepEqual(result.rows.map(r=>r.companyName),['Atölye 42 Sanayi A.Ş.',null,null,null,null,null,'Atölye 42 Sanayi A.Ş.']);
+  const title='Atölye 42 Sanayi A.Ş.';
+  assert.deepEqual(result.rows.map(r=>r.companyName),[title,title,title,null,null,null,title]);
   assert.doesNotMatch(JSON.stringify(result),/PRIVATE/);
   assert.equal(calls.length,1);
+});
+test('a supplier account is used only when its direct payment link is the only party on the bill',async()=>{
+  const record=company('41','  Örnek\u00a0–\u00a0Ticaret  ');
+  record.attributes.account_type='supplier';
+  const pay_to=ref('contacts','41'),spender=ref('employees','19');
+  const data=[{pay_to},{pay_to,spender},{pay_to,supplier:{data:null}},{pay_to,supplier:ref('contacts','50')},
+    {pay_to,supplier:{}},{pay_to:spender},{pay_to:ref('contacts','71')}].map((links,i)=>
+      row('purchase_bills',String(i+1),{...invoice,item_type:'purchase_bill'},links));
+  const customer=company('71','PRIVATE');customer.attributes.account_type='customer';
+  const {read,calls}=harness(fixture(data,[record,customer]));
+  const {rows}=await read({resource:'purchases'});
+  assert.deepEqual(rows.map(r=>r.companyName),['Örnek - Ticaret',null,null,null,null,null,null]);
+  assert.equal(rows[0].partyStatus,'supplierAccount');
+  assert.equal(calls.length,1);
+  assert.doesNotMatch(JSON.stringify(rows),/PRIVATE|employees|contacts/);
+});
+test('a full page of payments can include each linked company without raising the payment limit',async()=>{
+  const included=[],data=[];
+  for(let i=0;i<25;i++){
+    const id=String(i+1),refs=[];
+    included.push(company(id,'Örnek Ticaret'));
+    for(let j=0;j<25;j++){
+      const key=String(i*25+j+1);
+      included.push(row('payments',key,{amount:'1.00'},{payable:ref('sales_invoices',id)}));
+      refs.push(link('payments',key));
+    }
+    data.push(row('sales_invoices',id,invoice,{contact:ref('contacts',id),payments:{data:refs}}));
+  }
+  const {rows}=await harness(fixture(data,included)).read();
+  assert.equal(rows.length,25);
+  assert(rows.every(r=>r.companyName==='Örnek Ticaret'&&r.payments.length===25));
+  await assert.rejects(harness(fixture(data,included.concat(company('26','Unused')))).read(),failure(502));
 });
 test('unknown party, ambiguous identifiers, unsafe text and out-of-scope fields are suppressed',async()=>{
   const sale=row('sales_invoices','11',{...invoice,archived:true},{contact:ref('contacts','888')});
