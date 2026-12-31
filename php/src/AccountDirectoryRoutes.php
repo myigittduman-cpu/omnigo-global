@@ -11,7 +11,26 @@ final class AccountDirectoryRoutes
         if(!str_starts_with($path,'/api/admin/users'))return;
         Security::admin($actor);$directory=new AccountDirectory($this->db);$writer=new AccountDirectoryWriter($this->db);
         if($path==='/api/admin/users'){
-            if($method==='GET')Http::json($directory->listing($actor,$_GET));
+            if(isset($_GET['webAccess'])){
+                if(!class_exists(WebsiteOwnerAccess::class))Http::fail(404,'Web paneli kurulu değil.');
+                WebsiteOwnerAccess::requireOwner($this->db,$actor);
+                $company=filter_var($_GET['company']??null,FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);
+                if(!$company||$_GET['webAccess']!=='1')Http::fail(400,'Mağaza seçin.');
+                $access=new WebsiteOwnerAccess($this->db);
+                if($method==='GET')Http::json($access->overview($actor,$company));
+                if($method==='POST'){
+                    $input=Http::body(4096);
+                    if(($input['company']??null)!==$company)Http::fail(409,'Mağaza değişti.');
+                    $access->change($actor,$company,$input);
+                    Http::json(['saved'=>true]);
+                }
+                Http::fail(405,'Web işlemi desteklenmiyor.');
+            }
+            if($method==='GET'){
+                $result=$directory->listing($actor,$_GET);
+                if(class_exists(WebsiteOwnerAccess::class))$result['webAccess']=WebsiteOwnerAccess::allowed($this->db,$actor);
+                Http::json($result);
+            }
             if($method==='POST'){
                 $body=Http::body();
                 if(($body['role']??null)==='client')$body['storeRole']=CustomerAccountRoles::requestedRole($body['storeRole']??null);
@@ -20,6 +39,7 @@ final class AccountDirectoryRoutes
         }
         if(preg_match('#^/api/admin/users/(\d+)(?:/(portrait|sessions))?$#D',$path,$match)){
             $id=(int)$match[1];$action=$match[2]??'';
+            if($method!=='GET'&&class_exists(WebsiteOwnerAccess::class))WebsiteOwnerAccess::protectAccount($this->db,$actor,$id);
             if($action===''&&$method==='GET')Http::json(['user'=>AccountDirectory::publicRow($directory->row($id))]);
             if($action===''&&$method==='PUT')Http::json(['user'=>$writer->save($actor,$id,Http::body())]);
             if($action===''&&$method==='DELETE'){$writer->remove($actor,$id,Http::body());Http::json(['removed'=>true]);}

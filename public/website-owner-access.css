@@ -1,0 +1,58 @@
+/* The parent settings dialog owns navigation, scrolling and theme. */
+.wa-panel {
+ --wa-line:var(--permission-line,var(--control-border,#43526a));
+ --wa-gold:var(--permission-gold,var(--gold,#d7b873));
+ display:grid;grid-template-columns:minmax(0,1fr);gap:12px;min-inline-size:0;
+}
+.wa-panel [data-web-notice]:empty {display:none}
+.wa-panel [data-web-page] {display:grid;grid-template-columns:minmax(0,1fr);gap:16px;min-block-size:min(370px,50dvh);align-content:start}
+.wa-panel .wa-box {
+ display:grid;grid-template-columns:minmax(0,1fr);gap:14px;min-width:0;margin:0;padding:clamp(12px,1.5vw,22px);
+ border:1px solid var(--wa-line);border-radius:12px;
+ background:color-mix(in srgb,var(--permission-deep,var(--control-surface,#152339)) 45%,transparent);
+}
+.wa-panel .wa-bar,.wa-panel .wa-actions {display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.wa-panel .wa-bar {justify-content:space-between}
+.wa-panel :is(.wa-bar h4,p,ul) {margin:0;overflow-wrap:anywhere;line-height:1.5}
+.wa-panel .wa-bar h4 {font-size:18px;font-weight:650}
+.wa-panel .wa-url {display:flex;gap:8px;align-items:center}
+.wa-panel .wa-url span {min-width:0;overflow-wrap:anywhere;font-size:13px}
+.wa-panel .wa-url button {flex:none}
+.wa-panel form.wa-box.form-grid {display:grid;grid-template-columns:minmax(0,1fr);grid-auto-flow:row}
+.wa-panel small {display:block;font-size:12px;line-height:1.6;color:var(--wa-gold)}
+.wa-panel .wa-bar small {letter-spacing:.08em;font-weight:600}
+.wa-panel :is(summary,.wa-url) {color:var(--wa-gold);font-weight:600}
+.wa-panel summary {cursor:pointer}
+.wa-panel .wa-note {padding:10px 14px;border-inline-start:3px solid var(--wa-gold);border-radius:6px;background:color-mix(in srgb,var(--wa-gold) 7%,transparent)}
+.wa-panel ul.wa-note {padding-inline-start:32px}
+.wa-panel .wa-fields {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.wa-panel .wa-fields label {display:grid;min-inline-size:0;gap:7px;align-content:end}
+.wa-panel .wa-fields :is(input,select) {width:100%;min-width:0;box-sizing:border-box;min-height:44px;
+ border:1px solid var(--control-border,var(--wa-line));border-radius:8px;
+ padding:9px 12px;background-color:var(--control-surface,#111d2d);color:inherit}
+.wa-panel .wa-fields :is(input,select):focus-visible {outline:2px solid var(--wa-gold);outline-offset:1px}
+.wa-panel .wa-scroll {overflow-x:auto;border:1px solid var(--wa-line);border-radius:10px}
+.wa-panel .wa-scroll table {width:100%;min-width:735px;border-collapse:collapse;text-align:left}
+.wa-panel .wa-scroll :is(th,td) {padding:12px 14px;white-space:nowrap;text-align:start}
+.wa-panel .wa-scroll th {background:color-mix(in srgb,var(--wa-gold) 9%,transparent)}
+.wa-panel .wa-scroll td {border-top:1px solid var(--wa-line)}
+.wa-panel .wa-state {display:inline-flex;align-items:center;gap:7px}
+.wa-panel .wa-state::before {content:"";width:8px;height:8px;background:currentColor;border-radius:50%}
+.wa-panel .wa-state[data-enabled=true]::before {background:var(--success,#48bc98)}
+.wa-panel .wa-actions .btn {min-height:40px;white-space:normal;text-decoration:none}
+.wa-panel ol {list-style:none;padding:0;margin:0}
+.wa-panel li {overflow-wrap:anywhere}
+.wa-panel ol li {border-top:1px solid var(--wa-line);padding-block:10px}
+.wa-panel time {display:block;font-size:12px}
+@media(max-width:900px),(max-height:500px) {
+ .wa-panel,.wa-panel .wa-scroll td {font-size:14px}
+ .wa-panel .wa-scroll th {font-size:13px}
+ .wa-panel .wa-fields :is(input,select) {font-size:16px}
+ .wa-panel .form-help {font-size:12px}
+ .wa-panel .wa-actions .btn {min-height:44px}
+}
+@media(max-width:640px) {
+ .wa-panel .wa-fields {grid-template-columns:minmax(0,1fr)}
+ .wa-panel .wa-bar,.wa-panel .wa-box>.wa-actions {align-items:stretch;flex-direction:column}
+ .wa-panel .wa-bar .btn {flex:auto}
+}

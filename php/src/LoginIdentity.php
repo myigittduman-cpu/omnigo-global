@@ -36,6 +36,8 @@ final class LoginIdentity
     public static function save(Database $db,int $user,string $value): void
     {
         $value=self::validate($value);$key=self::key($value);
+        if(class_exists(WebsiteOwnerAccess::class)&&WebsitePanelMember::registry($db)?->one('SELECT member_id FROM website_panel_members WHERE identity_hash=?',[$key]))
+            Http::fail(409,'Bu kullanıcı adı bir web hesabına ait.');
         if($db->one('SELECT user_id FROM user_login_names WHERE identity_hash=? AND user_id<>?',[$key,$user]))Http::fail(409,'Bu kullanıcı adı başka bir hesapta kullanılıyor.');
         try{
             if($db->one('SELECT user_id FROM user_login_names WHERE user_id=?',[$user]))$db->run('UPDATE user_login_names SET username=?,identity_hash=? WHERE user_id=?',[$value,$key,$user]);

@@ -68,6 +68,7 @@ final class WebsitePanel
         if($member)$user=$this->db->one('SELECT * FROM users WHERE id=? AND company_id=?',[$member['owner_id'],$member['company_id']]);
         $hash=$this->accountHash($user);
         if(!$hash||!Security::verifyPassword($password,$member['password_hash']??$hash))Http::fail(401,self::DENIED);
+        $hash=WebsitePanelMember::storeKey($this->db,(int)$user['company_id'],$hash);
         if($member)$hash=WebsitePanelMember::sessionKey($user,$hash,$member);
         if((new AdminMfaStore($this->db,$this->config))->enabled($user))Http::fail(403,'Ek doğrulama gerekiyor.');
         $id=(int)$user['id'];
@@ -94,12 +95,14 @@ final class WebsitePanel
         $hash=$this->accountHash($user);
         if(!$hash)Http::fail(401,self::DENIED);
         $company=(int)$user['company_id'];
+        $hash=WebsitePanelMember::storeKey($this->db,$company,$hash);
         if(isset($parts[3])){
             $member=WebsitePanelMember::byId($this->db,$parts[3]);
             if(!$member)Http::fail(401,self::DENIED);
             $hash=WebsitePanelMember::sessionKey($user,$hash,$member);
             $user['websiteMemberId']=$member['member_id'];
             $user['websiteMemberName']=$member['username'];
+            $user['websiteLevel']=$member['access_level'];
         }
         $token=hash_hmac('sha256',"panel:$company:$id:".$parts[2],$hash);
         $session=$this->db->one('SELECT csrf,token,expires FROM website_sessions WHERE token=? AND user_id=? AND expires>?',[$token,$id,time()]);
@@ -127,6 +130,19 @@ final class WebsitePanel
             Http::json(['signedOut'=>true]);
         }
         if($operation==='manage'||str_starts_with($operation,'manage/')){
+            $level=$user['websiteLevel']??'manager';
+            WebsitePanelMember::enforce($level,$operation,$method,$_GET['desk']??null);
+            if($operation==='manage'&&$method==='GET'&&in_array($_GET['desk']??'',['account','grants'],true)){
+                $key=$_GET['site']??null;
+                if(!is_string($key))Http::fail(404,'Site bulunamadı.');
+                $project=(new WebsiteProjects($this->db))->row($company,$key);
+                $site=json_decode($project['payload'],true,32,JSON_THROW_ON_ERROR);
+                $username=$user['websiteMemberName']??LoginIdentity::read($this->db,(int)$user['id'])??'Ana hesap';
+                $rows=[['Kullanıcı adı',$username],['Web sitesi',$site['brand']],['Yetki',WebsiteOwnerAccess::LEVELS[$level]??'Tanımsız']];
+                if($_GET['desk']==='account')$rows[]=['Oturum bitişi',gmdate('Y-m-d H:i',$user['expires']).' UTC'];
+                else $rows[]=['Kullanıcı yönetimi','Yalnız Omnigo uygulama sahibi'];
+                Http::json(['head'=>['Hesap bilgisi','Değer'],'rows'=>$rows,'note'=>'Bu erişim yalnız seçili mağaza için geçerlidir.']);
+            }
             $_GET['company']=(string)$company;
             (new WebsiteRoutes($this->db,$this->security))->handle('/api/websites'.substr($operation,6),$method,$user);
         }

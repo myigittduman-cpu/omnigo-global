@@ -53,6 +53,9 @@ final class AccountDirectoryWriter
             $this->db->run('DELETE FROM account_controls WHERE user_id=?',[$id]);$this->db->run('INSERT INTO account_controls(user_id,active) VALUES(?,?)',[$id,$data['active']?1:0]);
             if($hash&&$before)StoreAccountCredentials::clear($this->db,$id);
             if($before&&($hash||!$data['active']||$before['email']!==$email||$before['username']!==$username||$before['role']!==$role||($before['company_id']===null?null:(int)$before['company_id'])!==$company))$this->directory->revoke($id);
+            if($before&&class_exists(WebsiteOwnerAccess::class)&&WebsiteAccountScope::matches($this->db,$before)
+                &&($hash||!$data['active']||$before['username']!==$username||$before['email']!==$email||$before['role']!==$role||(int)$before['company_id']!==$company))
+                $this->db->run('DELETE FROM website_sessions WHERE user_id=?',[$id]);
             if($before&&$before['role']!==$role)$this->db->run('DELETE FROM admin_mfa_accounts WHERE user_id=?',[$id]);
             $changes=[];
             if($before){foreach(['name'=>[$name,'Ad soyad'],'email'=>[$email,'E-posta'],'username'=>[$username,'Kullanıcı adı'],'role'=>[$role,'Rol']] as $field=>[$value,$label])if($before[$field]!==$value)$changes[]=$label;if((bool)$before['active']!==$data['active'])$changes[]='Hesap durumu';if(($before['company_id']===null?null:(int)$before['company_id'])!==$company)$changes[]='Bağlı mağaza';if($hash)$changes[]='Şifre';}

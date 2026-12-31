@@ -8,6 +8,7 @@ final class CustomerUserProvisioning
     public static function create(Database $db,array $actor,int $company,array $account): int
     {
         Security::admin($actor);
+        if(!empty($account['websiteOnly'])&&class_exists(WebsiteOwnerAccess::class))WebsiteOwnerAccess::requireOwner($db,$actor);
         $role=CustomerAccountRoles::forCreation($account['storeRole']??null);
         LoginIdentity::install($db);if(isset($account['username']))$account['username']=LoginIdentity::validate($account['username']);$hash=Security::hashPassword(StoreAccountCredentials::validate($account['password']??null));
         return TransactionRetry::run($db,function()use($db,$actor,$company,$account,$hash,$role){

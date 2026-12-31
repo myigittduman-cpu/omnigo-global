@@ -19,10 +19,20 @@ export function bindAccountDirectory(root,state,{current,openChild,drafts,compan
  let renderedRows=null;
  let role='client',page=1,data=null,request=0,appliedQuery='';
  const valid=()=>root.isConnected&&current();
+ function showWebAccess(allowed){
+  const entry=root.querySelector('[data-directory-web-access]');
+  if(!allowed||!company){entry?.remove();return;}
+  if(entry)return;
+  const button=document.createElement('button');
+  button.type='button';button.className='btn';button.dataset.directoryWebAccess='';
+  button.textContent=t('Web erişimi');
+  root.querySelector('.account-directory-heading > div')?.append(button);
+ }
  async function refresh(){
   if(!valid())return;const sequence=++request,values={...Object.fromEntries(new FormData(filters)),q:appliedQuery};status.textContent=t('Kullanıcılar yükleniyor…');
   if(company&&role==='client')values.company=String(company.id);
   try{const result=await api('/admin/users?'+new URLSearchParams({...values,role,page,pageSize}));if(!valid()||sequence!==request)return;
+   showWebAccess(result.webAccess===true);
    renderRows(result);
    const previousPageButton=pages.contains(document.activeElement)?document.activeElement.dataset.directoryGoto:null;
    data=result;page=result.page;
@@ -85,6 +95,13 @@ export function bindAccountDirectory(root,state,{current,openChild,drafts,compan
  filters.onsubmit=event=>{event.preventDefault();if(!valid())return;appliedQuery=filters.elements.q.value.trim();page=1;void refresh();};
  filters.onchange=()=>{page=1;void refresh();};
  root.onclick=event=>{const button=event.target.closest('button');if(!button||!valid())return;
+  if(button.hasAttribute('data-directory-web-access')&&data?.webAccess===true&&company){
+   void openChild(async options=>{
+    const {mountWebsiteAccess}=await import('./website-owner-access.js');
+    if(options.current())await mountWebsiteAccess({...options,company,onUpdated:()=>{onUpdated();void refresh();}});
+   },button,t('Web erişimi')+' · '+company.name);
+   return;
+  }
   if(button.dataset.directoryTab){void selectRole(button.dataset.directoryTab);return;}
   if(button.hasAttribute('data-directory-create')){
    if(company&&role==='client')void openChild(options=>createCustomerAccount(state,onUpdated,{companyId:company.id,...options,onDone:()=>returnToDirectory(options.onDone)}),button,t('Yeni kullanıcı ekle'));

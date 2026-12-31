@@ -146,6 +146,7 @@ final class ManagementRoutes
         }
         if (preg_match('#^/api/management/users/(\d+)(?:/(reset|sessions|password))?$#D',$path,$match)) {
             $id=(int)$match[1]; $target=$management->customer($company,$id);
+            if($method!=='GET'&&class_exists(WebsiteOwnerAccess::class))WebsiteOwnerAccess::protectAccount($this->db,$user,$id);
             if($method==='POST'&&($match[2]??'')==='password'){StoreAccountCredentials::set($this->db,$user,$company,$id,Http::body());Http::json(['message'=>'Şifre kaydedildi. Kullanıcı yeni şifresiyle giriş yapabilir.']);}
             if ($method==='PUT' && !isset($match[2])) { $management->updateUser($user,$company,$id,Http::body()); Http::json(['message'=>'Hesap güncellendi.']); }
             if ($method==='POST' && ($match[2]??'')==='reset') { if (!(int)$target['active']) Http::fail(400,'Pasif hesaba yenileme bağlantısı gönderilemez.'); (new PasswordRecovery($this->db,$this->config))->request($target['email'],$user); Http::json(['message'=>PasswordRecovery::MESSAGE]); }
