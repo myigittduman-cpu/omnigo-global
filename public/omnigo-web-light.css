@@ -1,4 +1,4 @@
-/* Isolated porcelain preview. Shared shell geometry remains unchanged. */
+/* Scoped light palette. Shared shell geometry remains unchanged. */
 @layer light-appearance {
  @media screen and (forced-colors:none) {
   html:root[data-theme=light][data-omnigo-web-light] {
@@ -76,7 +76,9 @@
     & ul {border-color:var(--web-line)!important}
    }
    & dialog#dialog.settings-dialog [data-home-preview] h3 {color:var(--sample-text,inherit)!important}
-   & dialog#dialog.settings-dialog [data-home-preview][data-preview-theme=light] {
+   & dialog#dialog.settings-dialog .settings-shared-header-detail>.settings-detail-heading {display:none!important}
+   & .assistant-settings-card {--surface-2:var(--web-soft);--success:var(--light-positive)}
+   & dialog#dialog.settings-dialog [data-home-preview]:is([data-preview-theme=light],[data-preview-theme=omnigo-web-light]) {
     --sample-bg:var(--light-soft)!important;
     --sample-panel:var(--web-panel)!important;
     --sample-text:var(--web-ink)!important;
@@ -359,10 +361,18 @@
     }
    }
    & .account-page {
-    --account-gold:var(--web-gold);
-    --account-ink:var(--web-ink);
-    --account-muted:var(--web-muted);
+    --account-gold:var(--web-gold)!important;
+    --account-ink:var(--web-ink)!important;
+    --account-muted:var(--web-muted)!important;
+    color-scheme:light!important;
     & main {background:var(--web-panel)!important;border-color:var(--web-rule)!important}
+    & :is(p,li) {color:var(--account-ink)!important}
+    & :is(nav a,.account-close,form) {background:var(--web-soft)!important;border-color:var(--web-line)!important}
+    & #deletionForm>button {background:#f7e6e4!important;color:var(--light-negative)!important;border-color:#bc6976!important}
+   }
+   & dialog.mobile-permission {
+    & p {color:var(--web-muted)!important}
+    & :is(.mobile-permission-mark,[data-permission-decline]) {color:var(--web-gold)!important}
    }
    & .web-builder-bar:has([data-web-orders-brand]) {
     background:var(--web-mast)!important;
@@ -392,6 +402,96 @@
     color:var(--web-ink)!important;
     background:var(--web-navy)!important;
     border-color:var(--web-line)!important;
+   }
+   & .home-profile .avatar:not(:has(img)) {
+    background:var(--light-selected)!important;
+    color:var(--web-gold)!important;
+   }
+   & .chat-panel :is(button,.chat-thread-choice,.chat-message),
+   & dialog .dialog-head>button.close:not([data-workspace-page-back]) {
+    background:var(--light-soft)!important;
+    border-color:var(--web-line)!important;
+    color:var(--web-ink)!important;
+    &:enabled:is(:hover,:focus-visible) {background:var(--light-hover)!important;border-color:var(--web-brass)!important}
+   }
+   & .chat-panel {
+    & :is(.chat-message.chat-own,.chat-message:has(:checked),.chat-thread-choice:has(:checked),button[aria-pressed=true],.chat-alert) {
+     border-color:var(--web-brass)!important;
+     background:var(--light-selected)!important;
+     color:var(--web-ink)!important;
+    }
+    & :is(.chat-contacts legend,.chat-selection span,.chat-empty,time,small) {color:var(--web-muted)!important}
+    & .chat-presence[data-online=true] {background:var(--light-positive)!important}
+    & button.chat-primary {color:var(--web-ink)!important;background:var(--web-action)!important;border-color:var(--web-brass)!important}
+   }
+   & .home-marketplace-products .market-product-status[data-status=active] {color:var(--light-positive)!important}
+   & .home-marketplace-products .market-product-status[data-status=unknown] {color:var(--web-gold)!important}
+   & .pagination-numbers .btn[aria-current=page] {
+    color:var(--web-gold)!important;
+    background-color:var(--light-selected)!important;
+    & >span {color:inherit!important}
+   }
+   & .shipment-document-upload input[type=file],
+   & .delivery-queue-footer {color:var(--web-muted)!important}
+   & .delivery-pages button span {color:inherit!important}
+   & .shipment-tracking-delivered {color:var(--light-positive)!important}
+   & .delivery-missing {color:var(--light-negative)!important}
+   & .shipment-document-workspace .shipment-preview-page {
+    background:var(--web-soft)!important;
+    border-color:var(--web-line)!important;
+   }
+   & #app .overview-section-tabs:has(>[data-overview-tab]:nth-child(2):last-child) {
+    grid-template-columns:repeat(2,minmax(0,1fr))!important;
+   }
+   & #app .monthly-closing-table tfoot th {
+    color:var(--web-ink)!important;background:var(--light-soft)!important;
+   }
+   & #app .analysis-metrics .analysis-metric-value>strong {color:var(--web-gold)!important}
+   & #app .reporting .report-warning {
+    background:var(--light-selected)!important;color:var(--web-gold)!important;
+    border-color:var(--web-brass)!important;
+   }
+   & #app .analysis-chart .chart-legend label {background:var(--light-soft)!important;color:var(--web-ink)!important}
+   & #app .sales-summary-refined .summary-switch,
+   & dialog.sales-analysis-dialog .sales-range-form,
+   & dialog.sales-analysis-dialog .sales-range-stats>div {
+    background:var(--light-soft)!important;color:var(--web-ink)!important;border-color:var(--web-line)!important;
+   }
+   & #app .sales-summary-refined .summary-switch button,
+   & dialog.sales-analysis-dialog .sales-presets button {
+    background:var(--web-panel)!important;color:var(--web-ink)!important;border-color:var(--web-line)!important;
+   }
+   & #app .sales-summary-refined .summary-switch button[aria-pressed=true],
+   & dialog.sales-analysis-dialog .sales-presets button:is(.active,[aria-pressed=true],:hover),
+   & :is(#app,dialog) :is(.analysis-period,.analysis-view-picker,.payment-list-tabs)>.btn[aria-pressed=true] {
+    background:var(--light-selected)!important;color:var(--web-gold)!important;border-color:var(--web-brass)!important;
+   }
+   & #app .summary-comparison.up,
+   & #app .summary-comparison.up>span {color:var(--light-positive)!important}
+   & #app .summary-comparison.down,
+   & #app .summary-comparison.down>span {color:var(--light-negative)!important}
+   & dialog.sales-analysis-dialog :is(.sales-range-caption,.sales-method,.sales-asof,.sales-range-stats span) {
+    color:var(--web-muted)!important;
+   }
+   & dialog.sales-analysis-dialog .sales-range-stats>div>strong {color:var(--web-ink)!important}
+   & #app .sales-map {
+    --sales-map-empty:#d4e1ee;
+    & .sales-map-figure {background:var(--web-soft)!important;border-color:var(--web-line)!important}
+    & .sales-map-figure path {stroke:#fff}
+    & .sales-map-legend i:first-of-type {background:var(--sales-map-empty)!important}
+    & .sales-map-figure path:is(:hover,:focus-visible) {stroke:var(--web-gold);filter:brightness(.94)}
+   }
+   & dialog :is(.detail-line>strong,.payment-detail-sections h3,.payment-detail-sections h4,.payment-detail-sections dd) {
+    color:var(--web-ink)!important;
+   }
+   & dialog :is(.detail-note,.payment-detail-sections section) {
+    color:var(--web-muted)!important;background:var(--light-soft)!important;border-color:var(--web-line)!important;
+   }
+   & dialog :is(.payment-detail-sections :is(p,dt,small),.detail-line>span) {color:var(--web-muted)!important}
+   & dialog .payment-detail-sections dl>div {border-color:var(--web-line)!important}
+   & dialog :is(.upcoming-period-form,.dialog-body:has(>.detail-line)) {color:var(--web-ink)!important}
+   @media(min-width:901px) {
+    & #app .reporting .analysis-metrics:has(>article:nth-child(2):last-child)>article:not(.analysis-metric-full) {grid-column:span 3!important}
    }
    & :is([data-omnigo-ai],button.ai-restore,.btn.primary,[data-full-page-back]):not(.danger,.warning,.error,.success,[data-status],[aria-invalid=true]) {
     background:var(--web-action)!important;

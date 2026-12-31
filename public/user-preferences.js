@@ -12,10 +12,11 @@ export const themeLabels=Object.freeze({
 export const preferenceDefaults=()=>({theme:'classic-navy',fontSize:'standard',fontFamily:'system',density:'comfortable',reducedMotion:false,language:'tr',shipmentLayouts:{},menuStyle:'modern'});
 export const themeFor=value=>value==='omnigo-web-light'||Object.hasOwn(themeLabels,value)?value:preferenceDefaults().theme;
 // Standalone setup windows have no portal shell. Keep their native fallback on failure.
-export async function loadSetupTheme(doc=document,request=api){
+export async function loadSetupTheme(doc=document,request=api,{lightOnly=false}={}){
  try{
   const {preferences}=await request('/account/preferences');
   const theme=themeFor(preferences?.theme);
+  if(lightOnly&&theme!=='omnigo-web-light')return;
   if(!['omnigo-web','omnigo-web-light'].includes(theme))return;
   const sheet=doc.createElement('link');
   sheet.rel='stylesheet';

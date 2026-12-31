@@ -61,6 +61,22 @@ test('Omnigo Web bağımsız ayar ekranında yalnız izinli tercihle ve stil haz
  links[0].onload();
  assert.equal(root.dataset.theme,'omnigo-web');
 });
+test('Public help pages only adopt the assigned light palette and keep guest and dark styles intact',async()=>{
+ const links=[];
+ const root={dataset:{},toggleAttribute(name,value){this[name]=value;}};
+ const doc={documentElement:root,head:{append:link=>links.push(link)},createElement:()=>({})};
+ const options={lightOnly:true};
+ await loadSetupTheme(doc,async()=>{throw Error('Not signed in');},options);
+ for(const theme of ['omnigo-web','light','classic-navy'])await loadSetupTheme(doc,async()=>({preferences:{theme}}),options);
+ assert.equal(links.length,0);
+ await loadSetupTheme(doc,async()=>({preferences:{theme:'omnigo-web-light'}}),options);
+ assert.equal(links.length,1);
+ assert.equal(links[0].href,'/light-theme.css');
+ assert.equal(root.dataset.theme,undefined);
+ links[0].onload();
+ assert.equal(root.dataset.theme,'light');
+ assert.equal(root['data-omnigo-web-light'],true);
+});
 test('Omnigo Web ekranlarda ortak yazı düzenini ve mevcut varsayılanı korur',()=>{
  const read=name=>readFileSync(new URL('../public/'+name,import.meta.url),'utf8');
  assert.match(read('welcome-screen.css'),/omnigo-web\.css/);

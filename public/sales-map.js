@@ -34,7 +34,7 @@ export function salesMapContent(report,shape){
  const paths=rows.map(([province,data])=>{
   const count=data?.orders??0,hue=hues[(province.plate-1)%hues.length];
   const intensity=Math.sqrt(count/maximum);
-  const fill=`hsl(${hue} ${count?Math.round(43+17*intensity):31}% ${count?Math.round(34+23*intensity):25}%)`;
+  const fill=count?`hsl(${hue} ${Math.round(43+17*intensity)}% ${Math.round(34+23*intensity)}%)`:`var(--sales-map-empty,hsl(${hue} 31% 25%))`;
   return `<path d="${esc(province.path)}" fill="${fill}" fill-rule="evenodd" data-map-province="${esc(province.name)}" role="button" tabindex="0" aria-label="${esc(province.name+' · '+number(count)+' '+translate('sipariş'))}"></path>`;
  }).join('');
  const labels=rows.filter(([,data])=>data?.orders>0).map(([province,data])=>

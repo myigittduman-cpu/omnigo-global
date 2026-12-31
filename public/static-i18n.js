@@ -17,3 +17,10 @@ export function localizeStaticPage(doc){
  }
 }
 if(globalThis.document?.createTreeWalker&&!document.querySelector('.workspace'))localizeStaticPage(document);
+
+// Public help pages also open directly from a signed-in account. Embedded pages inherit the host palette.
+if(globalThis.document?.body?.matches('body.account-page')&&['/support.html','/privacy.html'].includes(document.location.pathname)){
+ void import('./user-preferences.js').then(({loadSetupTheme})=>loadSetupTheme(document,undefined,{lightOnly:true})).catch(()=>{
+  // Keep public information accessible when the preferences module is unavailable.
+ });
+}
