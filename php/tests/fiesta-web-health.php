@@ -140,7 +140,15 @@ foreach(['sales','purchases','offers'] as $resource){
     checkHealth($data['rows'][0]['payments'][0]['amountCents']===500&&$data['rows'][0]['totalCents']===700,'Invoice and payment projection');
     checkHealth($data['rows'][0]['companyName']==='Örnek Ticaret A.Ş.','Company projection');
 }
-foreach([null,42,['PRIVATE'],'<PRIVATE>',str_repeat('a',201)] as $invalidName){
+foreach(['sales','offers','purchases'] as $resource){
+    $person=['partyStatus'=>'person','companyName'=>'PRIVATE']+$invoice;
+    $result=History::project($resource,1,true,['resource'=>$resource,'rows'=>[$person]]+$page)['rows'][0];
+    privateHealth($result);
+    checkHealth($result['companyName']===null&&$result['individual']===true,'Individual without private name');
+    $issuer=History::project($resource,1,true,['resource'=>$resource,'rows'=>[['partyStatus'=>'issuer']+$invoice]]+$page)['rows'][0];
+    checkHealth($issuer['companyName']===($resource==='purchases'?$invoice['companyName']:null),'Issuer only on purchases');
+}
+foreach([null,42,['PRIVATE'],'<PRIVATE>',str_repeat('a',201),'12345','Firma +90 (000) 123 45 67','www.example.com'] as $invalidName){
     $response=History::project('sales',1,true,['rows'=>[['companyName'=>$invalidName]+$invoice]]+$page);
     checkHealth($response['rows'][0]['companyName']===null,'Invalid company name');
 }

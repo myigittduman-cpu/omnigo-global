@@ -76,8 +76,15 @@ final class FiestaParasutHistory
             if($archived&&($row['archived']??null)!==true)throw new CommerceFailure('Arşiv filtresi doğrulanamadı.');
             $invoice=self::fields($row,['date','dueDate','number','kind','status','currency','totalCents','remainingCents','archived']);
             $name=$row['companyName']??null;
-            $invoice['companyName']=is_string($name)&&strlen($name)<=800
-                &&preg_match("~^[\p{L}\p{M}\p{N} .,'’&()+/-]{1,200}$~uD",$name)===1?trim($name):null;
+            $party=$row['partyStatus']??null;
+            $allowed=$party===null||$party==='company'||($resource==='purchases'&&in_array($party,['issuer','supplierAccount'],true));
+            $invoice['companyName']=$allowed&&is_string($name)&&strlen($name)<=800
+                &&preg_match("~^[\p{L}\p{M}\p{N} .,'’&()+/-]{1,200}$~uD",$name)===1
+                &&preg_match('~\p{L}~u',$name)===1
+                &&preg_match('~www\.|\.(?:com|net|org|tr)\b~iu',$name)===0
+                &&preg_match('~[0-9]{7}|[0-9a-f]{24}~i',str_replace([' ','+','(',')','.','/','-'],'',$name))===0
+                ?trim($name):null;
+            if($party==='person')$invoice['individual']=true;
             $payments=$row['payments']??null;
             if($payments!==null&&(!is_array($payments)||!array_is_list($payments)||count($payments)>25))
                 throw new CommerceFailure('Ödeme bilgileri doğrulanamadı.');

@@ -62,7 +62,8 @@ function columns(resource){
  return [
   ['Tarih',row=>date(row.date),'fiesta-history-date'],['Vade',row=>date(row.dueDate),'fiesta-history-date'],
   ['Belge no',row=>esc(row.number||'—'),'fiesta-history-code'],
-  [resource==='purchases'?'Tedarikçi firma':'Müşteri firması',row=>esc(row.companyName||'—'),'fiesta-history-company'],
+  [resource==='purchases'?'Tedarikçi firma':'Müşteri firması',row=>esc(row.individual===true
+   ?t(resource==='purchases'?'Bireysel tedarikçi':'Bireysel müşteri'):row.companyName||'—'),'fiesta-history-company'],
   ['Belge türü',row=>label(kinds,row.kind)],
   ['Durum',row=>label(statuses,row.status)],['Toplam',row=>money(row.totalCents,row.currency),'fiesta-history-amount'],
   ...(resource==='offers'?[]:[
