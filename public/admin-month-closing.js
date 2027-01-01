@@ -1,3 +1,4 @@
+import {closingCounts} from './closing-statement.js';
 import {api} from './api.js';
 import {calendarToday,shiftMonth,validCalendarMonth} from './calendar-date.js';
 import {bindClosingRefresh} from './month-closing-refresh.js';
@@ -48,7 +49,8 @@ export function closingDocument(report){
   '<td data-revenue>'+price(r.revenue)+'</td></tr>';
  const heading=name=>'<th scope="col"'+(admin?' rowspan="2"':'')+'>'+label(name)+'</th>';
  const notes=admin&&report.issues?.length?'<ul class="close-notes">'+report.issues.map(note=>'<li>'+esc(note)+'</li>').join('')+'</ul>':'';
- return '<div class="close-sub">'+esc(store)+' · '+day(from)+' – '+day(to)+(month===calendarToday().slice(0,7)?' · '+label('Devam eden ay'):'')+'</div>'+
+ const counts=closingCounts(report);
+ return '<div class="close-sub">'+esc(store)+' · '+day(from)+' – '+day(to)+(counts?' · '+esc(counts):'')+(month===calendarToday().slice(0,7)?' · '+label('Devam eden ay'):'')+'</div>'+
   summary(report)+'<h3>'+label('Pazaryeri bazında aylık dağılım')+'</h3>'+
   '<div class="table-scroll" role="region" tabindex="0" aria-label="'+label('Ay kapanışı')+'"><table class="corporate-table close-grid"><thead><tr>'+
   heading('Pazaryeri')+heading('Sipariş adedi')+heading('Toplam satış')+
@@ -60,7 +62,7 @@ export function closingDocument(report){
 
 export function shareable(report){
  const fields=['orders','gross','returned','customer','revenue',...(report.admin?['panel','unclassified']:[])];
- return !report.partial&&report.rows.length>0&&[...report.rows,report.stats].every(r=>
+ return closingCounts(report)!==null&&!report.partial&&report.rows.length>0&&[...report.rows,report.stats].every(r=>
   fields.every(k=>Number.isSafeInteger(r[k])&&r[k]>=0)&&
   (report.admin?r.unclassified===0:!Object.hasOwn(r,'panel')&&!Object.hasOwn(r,'unclassified'))&&
   r.gross-r.returned-r.customer-(report.admin?r.panel:0)===r.revenue);

@@ -1,3 +1,4 @@
+import {closingCounts} from './closing-statement.js';
 import {jsPDF} from './vendor/report-pdf-070.js';
 import font from './vendor/report-font-070.js';
 import {companyLogoSource,drawCompanyPdfLogo} from './company-export-brand.js';
@@ -17,6 +18,7 @@ const perPage=19;
 function validate(report){
  const {month,from,to,store,admin,rows,stats}=report;
  const check=value=>{if(!value)throw new Error(t('Rapor bilgileri doğrulanamadı. Lütfen raporu yenileyin.'));};
+ check(closingCounts(report)!==null);
  check(typeof store==='string'&&store.trim()&&typeof admin==='boolean');
  check(/^\d{4}-(0[1-9]|1[0-2])$/.test(month)&&from===month+'-01'&&typeof to==='string'&&to.startsWith(month+'-')&&/^\d{4}-\d\d-\d\d$/.test(to)&&to>=from&&to<=month+'-31');
  check(Array.isArray(rows)&&rows.length&&stats&&!report.partial&&(!report.issues?.length||admin&&report.partial===false));
@@ -119,7 +121,7 @@ function drawPage(doc,report,images,rows,index,pages,height){
   text(value,x+4,68,14,step-8,last?colors.gold:colors.ink,'left',true);
  });
  text('Pazaryeri bazında aylık dağılım',left,84,12,158,colors.ink,'left',true);
- text(report.rows.length+' kanal',right,84,9,60,colors.muted,'right');
+ text([closingCounts(report),report.rows.length+' kanal'].filter(Boolean).join(' · '),right,84,9,108,colors.muted,'right');
 
  const columns=[['channel','Pazaryeri',48],['orders','Sipariş adedi',24],
   ['gross','Toplam satış',admin?37:43],['returned','İade',admin?30:39],

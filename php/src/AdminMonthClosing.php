@@ -10,7 +10,8 @@ final class AdminMonthClosing
 {
     private const MAX_SAFE_INTEGER=9007199254740991;
 
-    public function __construct(private Database $db,private ?DeliveryCipher $cipher=null,private ?array $receipts=null){}
+    public function __construct(private Database $db,private ?DeliveryCipher $cipher=null,private ?array $receipts=null,
+        private ?string $statementDirectory=null){}
 
     public function report(array $user,int $company,string $month,bool $includePanel,?DateTimeImmutable $now=null):array
     {
@@ -19,6 +20,10 @@ final class AdminMonthClosing
         [$from,$to]=MonthlyClosingReport::range($month,$clock);
         $read=function()use($user,$company,$month,$includePanel,$clock,$from,$to):array{
             if(!$this->db->one('SELECT id FROM companies WHERE id=?',[$company]))Http::fail(404,'Mağaza bulunamadı.');
+            if($month<$clock->format('Y-m')){
+                $statement=ClosingStatement::read($this->db,$company,$month,$this->statementDirectory??dirname(__DIR__).'/storage');
+                if($statement!==null)return $includePanel?$statement:self::forStore($statement);
+            }
             $start=new DateTimeImmutable($from,$clock->getTimezone());
             $end=min($clock,(new DateTimeImmutable($to,$clock->getTimezone()))->setTime(23,59,59,999999));
             $archive=new HistoricalSalesArchive($this->db);
@@ -91,6 +96,10 @@ final class AdminMonthClosing
     {
         $rows=[];
         foreach($report['rows'] as $row){
+            // Hiding operator cancellations must not convert a cancelled test into a sale.
+            if(($row['testOnly']??false)===true){
+                $row['orders']=$row['gross']=0;
+            }
             $revenue=isset($row['gross'],$row['returned'],$row['customer'])
                 ?self::amount($row['gross']-$row['returned']-$row['customer']):null;
             $rows[]=['channel'=>$row['channel'],'orders'=>$row['orders'],'gross'=>$row['gross'],
