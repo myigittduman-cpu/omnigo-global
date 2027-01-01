@@ -307,6 +307,12 @@ body #dialog.customer-setup-dialog > .dialog-body .setup-footer {
 .store-setup-block { display: grid; gap: 12px; min-width: 0; margin: 0; padding: 16px; border: 1px solid var(--control-border,#c7aa725a); border-radius: 5px; }
 .store-setup-block > legend { padding: 0 6px; color: var(--light-accent,#e7d0a3); font-size: 14px; font-weight: 600; }
 .store-setup-block > .form-help { margin: 0; }
+.store-setup-block [data-registration] { grid-template-columns:minmax(0,1fr); overflow-wrap:anywhere; }
+[data-registration] [data-registration-terms], [data-web-status] { white-space:pre-wrap; overflow-wrap:anywhere; }
+[data-registration] [data-registration-actions] { display:flex; flex-wrap:wrap; gap:8px; }
+[data-registration] [data-registration-total] { color:var(--light-accent,#e7d0a3); }
+#dialog [data-registration] .btn { max-width:100%; height:auto; min-height:44px; white-space:normal; }
+#dialog [data-registration] [hidden], #dialog [data-registration][hidden] { display:none!important; }
 .store-setup-block :is(select,input[type=date]) { min-width: 0; min-height: 44px; max-width: 100%; }
 .store-setup-menu-list label { align-content: start; min-width: 0; }
 .store-setup-menu-list select { width: 100%; }

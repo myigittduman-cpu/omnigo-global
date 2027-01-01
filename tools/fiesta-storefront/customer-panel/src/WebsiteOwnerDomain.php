@@ -76,7 +76,7 @@ final class WebsiteOwnerDomain
         $this->pages->configure($actor,$company,$input,$input['action']==='pagesDisconnect');
     }
 
-    public function quickStart(array $actor,int $company,array $input):array
+    public function quickStart(array $actor,int $company,array $input,bool $registration=false):array
     {
         WebsiteOwnerAccess::requireOwner($this->db,$actor);
         $host=WebsiteManagedDns::host($input['hostname']??null);
@@ -100,7 +100,8 @@ final class WebsiteOwnerDomain
             ]);
             $result['login']=compact('username','password');
         }
-        $this->prepare($actor,$company,['hostname'=>$host,'project'=>'new','connection'=>$status['revision'],'managed'=>true],true);
+        $this->prepare($actor,$company,['hostname'=>$host,'project'=>'new','connection'=>$status['revision'],'managed'=>true,
+            'registration'=>$registration],true);
         return $result;
     }
 
@@ -154,7 +155,8 @@ final class WebsiteOwnerDomain
               }else{
                 $this->registry->run('INSERT INTO website_owner_domains(project,host,store,target,token,proof,revision,created,actor_id,company_id) VALUES(?,?,?,?,?,?,?,?,?,?)',$params);
               }
-              if($automatic)$this->pages->queue($company,$revision,$input['connection'],($input['managed']??false)===true);
+              if($automatic)$this->pages->queue($company,$revision,$input['connection'],($input['managed']??false)===true,
+                  ($input['registration']??false)===true);
             });
         }catch(\PDOException $error){
             if((string)$error->getCode()==='23000')Http::fail(409,'Adres veya proje başka bir kayıtta kullanılıyor.');

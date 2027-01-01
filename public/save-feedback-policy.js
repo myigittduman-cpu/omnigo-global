@@ -1,6 +1,8 @@
 /** Success means the server committed a user-facing write, never merely a click. */
 export function saveFeedbackFor(path,method,result={},data){
  const url=new URL(path,'https://local.invalid'),route=url.pathname;
+ // Domain previews, consent and pending receipts have their own explicit state in the form.
+ if(route==='/admin/users'&&url.searchParams.has('webPurchase'))return null;
  if(route==='/inventory/commands'){
   if(method==='POST'&&result.state==='pending')return {kind:'pending',message:'Stok kaydı sıraya alındı.'};
   if(result.state==='done')return {kind:'success',message:'Stok bilgileri kaydedildi.',key:url.searchParams.get('requestId')};

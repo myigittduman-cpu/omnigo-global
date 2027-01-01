@@ -2,6 +2,7 @@ import {openManagementScreen} from './management-screen.js';
 import {contentError,loadingState} from './content-state.js';
 import {copyTableText} from './table-copy-button.js';
 import {api,upload} from './api.js';
+import {purchaseFields,purchasePanel,bindPurchase} from './customer-domain-purchase.js';
 import {html,t,text} from './i18n.js';
 import {now} from './ui.js';
 import {bindShippingScope} from './shipping-scope.js';
@@ -99,8 +100,10 @@ export function creationForm(template){
   ${setupProfileFields('')}
   ${template.web?.owner?html`<fieldset class="store-setup-block full-width" data-domain-start>
    <legend>Web mağazası</legend>
-   ${template.web.ready?html`<label>Alan adı · isteğe bağlı<input name="webHost" maxlength="244" placeholder="www.magazaniz.com" autocomplete="off" spellcheck="false"></label>
-    <p class="form-help">Omnigo web hesabını ve taslağı oluşturur, boş www adresini otomatik bağlar. Mevcut site varsa durur. Bağlı Spaceship hesabında ad sunucuları ve DNSSEC aynı kalır.</p>`:
+   ${template.web.ready?html`${template.web.registration?purchaseFields():''}
+    <label>Alan adı<input name="webHost" maxlength="244" placeholder="www.magazaniz.com" autocomplete="off" spellcheck="false"></label>
+    <p class="form-help" data-existing-domain>Alan adı isteğe bağlıdır. Omnigo web hesabını ve taslağı oluşturur, boş www adresini otomatik bağlar. Mevcut site varsa durur. Bağlı Spaceship hesabında ad sunucuları ve DNSSEC aynı kalır.</p>
+    ${template.web.registration?purchasePanel():''}`:
     html`<p class="form-help">Otomatik kurulum için Web erişimi bölümünden Spaceship DNS veya Cloudflare DNS bağlantısını kurun.</p>`}
    <div data-web-result hidden aria-live="polite"></div>
   </fieldset>`:''}
@@ -116,7 +119,7 @@ export function creationForm(template){
  </form>`;
 }
 
-async function startWebsite(company,hostname,connection,section,current){
+async function startWebsite(company,hostname,connection,section,current,registration=null){
  const url='/admin/users?webAccess=1&operation=domain&company='+company;
  const post=(action,values)=>api(url,'POST',{action,company,...values},{confirmed:true});
  section.hidden=false;
@@ -124,7 +127,7 @@ async function startWebsite(company,hostname,connection,section,current){
   <p class="form-help">Kurulum arka planda devam eder. Durumu Kullanıcı Yetkileri → Kullanıcı hesapları → Web erişimi → Alan adı kurulumu bölümünden izleyebilirsiniz.</p>`;
  const info=section.querySelector('[data-web-status]');
  try{
-  const result=await post('webStart',{hostname,connection});
+  const result=registration||await post('webStart',{hostname,connection});
   if(!current())return;
   if(result.login){
    const credentials=document.createElement('div');
@@ -138,6 +141,13 @@ async function startWebsite(company,hostname,connection,section,current){
     catch{credentials.querySelector('[data-login-note]').textContent=t('Kopyalanamadı. Tekrar deneyin veya Web kullanıcıları bölümünden şifreyi yenileyin.');}
    };
    section.prepend(credentials);
+  }
+  if(registration){
+   info.textContent=result.message;
+   if(result.receipt){
+    const receipt=document.createElement('p');receipt.className='form-help';receipt.textContent=result.receipt;section.append(receipt);
+   }
+   return;
   }
   info.textContent=t('Mağaza kaydı tamamlandı. Alan adı kontrol ediliyor.');
   const data=await api(url);
@@ -199,15 +209,16 @@ export async function newCustomerSetup(state,{onSave,onCreated,onAccountUpdated,
   counter.textContent=text`Adım ${step+1} / ${setupSteps.length}`;
   back.disabled=step===0||busy||Boolean(created);
   next.disabled=busy;
-  next.textContent=t(step===0?'Kuruluma başla':created?'Kuruluma devam et':'Mağazayı oluştur ve ilerle');
+  next.textContent=t(step===0?'Kuruluma başla':purchase?.chosen()?'Tescili incele':created?'Kuruluma devam et':'Mağazayı oluştur ve ilerle');
  };
+ const purchase=bindPurchase(form,current,paint);
  const show=target=>{
   step=target;paint();
   const heading=dialog.querySelector(`[data-step="${target}"] h3`);
   heading?.setAttribute('tabindex','-1');heading?.focus({preventScroll:true});
  };
  back.onclick=async()=>{if(!busy&&!created&&await canLeaveDialogDrafts({withinDialog:true})&&current()&&!created)show(0);};
- next.onclick=()=>{if(step===0)show(1);else form.requestSubmit();};
+ next.onclick=()=>{if(step===0)show(1);else if(purchase?.chosen())purchase.focus();else form.requestSubmit();};
  const blockClose=event=>{
   if(!current())return;
   if(busy){event.preventDefault();return;}
@@ -218,35 +229,51 @@ export async function newCustomerSetup(state,{onSave,onCreated,onAccountUpdated,
  form.onsubmit=async event=>{
   event.preventDefault();
   if(busy||step!==1||!current())return false;
+  const buying=purchase?.chosen();
+  if(buying&&!purchase.confirmed()){purchase.focus();return false;}
   busy=true;paint();error.textContent='';
   next.textContent=t('Kurulum hazırlanıyor…');
   try{
    const logo=form.elements.logo.files[0];
    if(logo?.size>1048576)throw new Error(t('Logo en fazla 1 MB olmalı.'));
+   if(created&&buying){
+    const result=await purchase.buy(null);
+    if(current()){
+     const info=form.querySelector('[data-web-status]');
+     info.textContent=[result.message,result.receipt].filter(Boolean).join(' ');
+     info.scrollIntoView({block:'center'});
+    }
+    return false;
+   }
    if(!created){
     const fields=new FormData(form),name=String(fields.get('name')??'').trim();
     const setupOptions=selectedOnboardingOptions(fields);
     const host=String(fields.get('webHost')||'').trim().toLowerCase();
     if(host&&(!/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(host)||/(^|\.)(?:omnigoglobal\.com|fiestaankastre\.com|pages\.dev|workers\.dev)$/.test(host)))
      throw new Error(t('www.magazaniz.com gibi bir alan adı girin.'));
-    const {id}=await api('/companies','POST',{
+    const store={
      name,profile:Object.fromEntries(profileKeys.map(key=>[key,fields.get(key)])),
      shippingScope:shipping.value(),initialPolicy:customerScreenPolicy(template.configuration,fields),marketplaces:[],setupOptions,
      ...setupOperationSelection(fields),
      shipmentStartDate:start.disabled?null:start.value,
      modules:{shipments:setupOptions.live.includes('shipments'),deliveries:setupOptions.live.includes('deliveries')},
-    });
+    };
+    const result=buying?await purchase.buy(store):await api('/companies','POST',store);
+    const {id}=result;
     if(!Number.isSafeInteger(id)||id<1)throw new Error(t('Yeni mağaza kaydı doğrulanamadı.'));
     created={id,name};
     if(!same())return false;
     state.companies=[...(state.companies??[]).filter(company=>Number(company.id)!==id),created];
     onCreated?.(state.companies);
     if(!current())return false;
-    for(const field of form.elements)if(field!==form.elements.logo)field.disabled=true;
+    for(const field of form.elements){
+     if(field===form.elements.logo||field.matches('[data-domain-start]')||field.closest('[data-registration]'))continue;
+     field.disabled=true;
+    }
     acceptDialogFieldDefaults(form,[...form.elements].filter(field=>field!==form.elements.logo).map(field=>field.name).filter(Boolean));
     if(host){
      const section=form.querySelector('[data-web-result]');
-     await startWebsite(id,host,template.web.connection,section,current);
+     await startWebsite(id,host,template.web.connection,section,current,buying?result:null);
      if(current())section.scrollIntoView({block:'center'});
      return false;
     }

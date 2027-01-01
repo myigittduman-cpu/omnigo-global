@@ -8,6 +8,8 @@ final class WebsitePages
     private const SCOPE='website-pages-v1';
     private const SPACESHIP_DELAYS=[30,120,600];
     private const TEXT=[
+        'registration'=>'Spaceship tescili ve Omnigo Global kayıt sahipliği doğrulanıyor. Yeniden ödeme yapılmaz.',
+        'delegation'=>'Tescil tamamlandı. Spaceship ad sunucularının yayımlanması bekleniyor.',
         'zone'=>'Alan adı ve mevcut www kayıtları kontrol ediliyor.',
         'nameservers'=>'Alan adı sağlayıcınızda ad sunucularını güncelleyin. Omnigo etkinleşmeyi bekliyor.',
         'records'=>'www ve sahiplik kayıtları DNS sağlayıcısına ekleniyor.',
@@ -142,14 +144,16 @@ final class WebsitePages
         });
     }
 
-    public function queue(int $company,string $revision,mixed $expected,bool $managed=false):void
+    public function queue(int $company,string $revision,mixed $expected,bool $managed=false,bool $registration=false):void
     {
         $config=$this->connection();
         if(!$config||$config['revision']!==$expected)Http::fail(409,'Cloudflare Pages bağlantısını kontrol edin.');
         $secret=$this->credentials($config);
         if($managed&&empty($secret['dnsToken'])&&empty($secret['spaceship']))Http::fail(409,'Önce DNS bağlantısını kurun.');
-        $this->registry->run('INSERT INTO website_pages_jobs(company_id,revision,account,phase,checks) VALUES(?,?,?,?,?)',
-            [$company,$revision,$config['account'],$managed?'zone':'create',$managed?'{"managed":true}':'{}']);
+        $phase=$registration?'registration':($managed?'zone':'create');
+        $this->registry->run('INSERT INTO website_pages_jobs(company_id,revision,account,phase,checks,message) VALUES(?,?,?,?,?,?)',
+            [$company,$revision,$config['account'],$phase,$managed?'{"managed":true}':'{}',
+                $registration?'Tescil isteği hazırlanıyor. Yeni ödeme başlatmayın.':'']);
     }
 
     public function pending():?int
@@ -213,6 +217,15 @@ final class WebsitePages
     private function advance(array &$job,array $row,\Closure $package):void
     {
         [$api,$name,$dns,$state]=$this->client($job,$row);
+        if($job['phase']==='delegation'){
+            if(!$dns)Http::fail(409,'Spaceship DNS bağlantısını kontrol edin.');
+            if(!$dns->usesSpaceship(substr($row['host'],4))){
+                if(time()-(int)$row['created']>86400)Http::fail(409,'Spaceship ad sunucularını kontrol edin.');
+                return;
+            }
+            $job['phase']='zone';
+            return;
+        }
         if(in_array($job['phase'],['zone','nameservers'],true)){
             if(!$dns)Http::fail(409,'DNS ayarlarını kontrol edin.');
             $state=$dns->prepare($row,$state);
@@ -289,7 +302,14 @@ final class WebsitePages
         }
         $job['message']='';
         try{
-            if($job['phase']==='dns'){
+            if($job['phase']==='registration'){
+                $purchase=new WebsiteDomainPurchase($this->db,$this->storage,$this->transport);
+                if($purchase->progress($row)){
+                    $job['phase']='delegation';
+                    $state['provider']='spaceship';
+                    $job['checks']=json_encode($state,JSON_THROW_ON_ERROR);
+                }
+            }elseif($job['phase']==='dns'){
                 $checks=$verify(fn():bool=>$this->confirmedRoute($job,$row));
                 if($checks['connected'])return true;
                 $job['checks']=json_encode($checks+json_decode($job['checks'],true,8,JSON_THROW_ON_ERROR),JSON_THROW_ON_ERROR);

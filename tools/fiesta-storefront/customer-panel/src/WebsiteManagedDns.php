@@ -88,7 +88,7 @@ final class WebsiteManagedDns
         }
     }
 
-    private function usesSpaceship(string $domain):bool
+    public function usesSpaceship(string $domain):bool
     {
         $servers=[];
         foreach($this->lookup($domain,'NS') as $response){

@@ -229,6 +229,10 @@ require __DIR__.'/pages-fixture.php';
     checkManaged($db,$root,$owner,$manager,$client,$account,$token);
     require __DIR__.'/pages-spaceship.php';
     checkSpaceship($db,$root,$owner,$manager,$client);
+    require_once $source.'/WebsiteSpaceshipClient.php';
+    require_once $source.'/WebsiteDomainPurchase.php';
+    require __DIR__.'/pages-registration.php';
+    checkRegistration($db,$root,$owner,$manager,$client);
     echo "PASS owner, encryption, worker, identity, retry, custom domain, DNS, automatic activation and isolation\n";
 }catch(\Throwable $e){
     echo get_class($e).' '.basename($e->getFile()).':'.$e->getLine().' '.$e->getMessage()."\n";

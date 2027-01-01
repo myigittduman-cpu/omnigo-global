@@ -11,13 +11,22 @@ final class AccountDirectoryRoutes
         if(!str_starts_with($path,'/api/admin/users'))return;
         Security::admin($actor);$directory=new AccountDirectory($this->db);$writer=new AccountDirectoryWriter($this->db);
         if($path==='/api/admin/users'){
+            if(isset($_GET['webPurchase'])){
+                if($method!=='POST')Http::fail(405,'Desteklenmeyen işlem.');
+                if(!class_exists(WebsiteDomainPurchase::class))Http::fail(404,'Tescil hizmeti kurulu değil.');
+                WebsiteOwnerAccess::requireOwner($this->db,$actor);
+                header('Cache-Control: private, no-store');
+                $registrar=new WebsiteDomainPurchase($this->db,dirname(__DIR__).'/storage');
+                Http::json($registrar->action($actor,Http::body(65536,true)));
+            }
             if($method==='GET'&&isset($_GET['webSetup'])){
                 $enabled=class_exists(WebsiteManagedDns::class)&&WebsiteOwnerAccess::allowed($this->db,$actor);
                 if(!$enabled)Http::json(['owner'=>false]);
                 $storage=dirname(__DIR__).'/storage';
                 $registry=WebsitePanelMember::registry($this->db)??Http::fail(503,'Web bağlantısı açılamadı.');
                 $status=(new WebsitePages($this->db,$registry,$storage))->status(0);
-                Http::json(['owner'=>true,'ready'=>$status['dnsConnected'],'connection'=>$status['revision']]);
+                Http::json(['owner'=>true,'ready'=>$status['dnsConnected'],'connection'=>$status['revision'],
+                    'registration'=>class_exists(WebsiteDomainPurchase::class)&&$status['spaceshipChecked']]);
             }
             if(isset($_GET['webAccess'])){
                 if(!class_exists(WebsiteOwnerAccess::class))Http::fail(404,'Web paneli kurulu değil.');
