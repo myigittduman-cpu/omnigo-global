@@ -35,7 +35,8 @@ final class AdminMonthClosing
             $reader=new UndeliveredSalesReader($this->db,companies:[]);
             $receipts=$this->receipts??ClosingCancellationEvidence::receipts();
             $rows=[];$issues=[];$coverageGap=false;
-            foreach(CustomerMarketplaces::activeNames($this->db,$company) as $channel){
+            $names=$policyPeriod?PolicySalesSnapshot::channels($this->db,$company,$user,$from,$to):CustomerMarketplaces::activeNames($this->db,$company);
+            foreach($names as $channel){
                 if(!MarketplaceVisibility::visible($channel))continue;
                 try{
                     $provider=MarketplaceSalesSummary::REPORT_PROVIDERS[$channel]??'';
@@ -328,14 +329,47 @@ final class AdminMonthClosing
             'customer'=>0,'panel'=>0,'cancelled'=>0];
     }
 
+    /** Read the paid checkout stream once for the entire reporting interval. */
+    private function webPeriod(int $company,array $keys,DateTimeImmutable $start,DateTimeImmutable $end):array
+    {
+        $marks=implode(',',array_fill(0,count($keys),'?'));
+        $rows=$this->db->run("SELECT w.created,w.total_cents,w.status FROM website_orders w
+            JOIN website_projects p ON p.project_key=w.project_key
+            WHERE p.company_id=? AND w.project_key IN ($marks) AND w.status IN ('paid','returned')
+            AND w.created>=? AND w.created<=?",[$company,...$keys,gmdate('c',$start->getTimestamp()),gmdate('c',$end->getTimestamp())]);
+        $orders=$gross=$returned=0;
+        $days=[];
+        foreach($rows as $row){
+            $amount=(int)$row['total_cents'];
+            ++$orders;
+            $gross+=$amount;
+            if($row['status']==='returned')$returned+=$amount;
+            self::webDay($days,SalesCalendar::day($row['created']),$amount);
+        }
+        return compact('orders','gross','returned','days')+['customer'=>0,'panel'=>0,'cancelled'=>0];
+    }
+
+    private static function webDay(array &$days,string $day,int $amount):void
+    {
+        $days[$day]??=['gross'=>0,'orders'=>0];
+        $days[$day]['gross']+=$amount;
+        ++$days[$day]['orders'];
+    }
+
     /** Resolve the same paid order keys used for the aggregate. Never count unpaid checkouts. */
     private function matchCheckout(ManualSalesTotals $manual,string $label,int $company,array $keys,DateTimeImmutable $start,DateTimeImmutable $end):void
     {
         $marks=implode(',',array_fill(0,count($keys),'?'));
-        $rows=$this->db->run("SELECT w.order_key,w.total_cents FROM website_orders w JOIN website_projects p ON p.project_key=w.project_key
+        $rows=$this->db->run("SELECT w.created,w.order_key,w.total_cents FROM website_orders w JOIN website_projects p ON p.project_key=w.project_key
             WHERE p.company_id=? AND w.project_key IN ($marks) AND w.status IN ('paid','returned')
             AND w.created>=? AND w.created<=?",[$company,...$keys,gmdate('c',$start->getTimestamp()),gmdate('c',$end->getTimestamp())]);
-        foreach($rows as $row)$manual->observe($label,$start->format('Y-m'),$row['order_key'],(int)$row['total_cents']);
+        foreach($rows as $row){
+            $month=substr(SalesCalendar::day($row['created']),0,7);
+            // Orders display the OG- prefix. Older ledger entries may contain the raw checkout key.
+            foreach([$row['order_key'],'OG-'.$row['order_key']] as $reference){
+                $manual->observe($label,$month,$reference,(int)$row['total_cents']);
+            }
+        }
     }
 
     /** Shared local Vizyona summary. The customer projection below permits only public totals. */
@@ -368,9 +402,10 @@ final class AdminMonthClosing
         $from=$start->format('Y-m-d');$to=$end->format('Y-m-d');
         foreach($sites as $label=>$keys){
             try{
-                $result=$this->checkout($company,$keys,$start,$end);
+                $result=$manual===null?$this->checkout($company,$keys,$start,$end):$this->webPeriod($company,$keys,$start,$end);
                 if($manual!==null){
-                    if($manual->amount($label,$from,$to)>0)$this->matchCheckout($manual,$label,$company,$keys,$start,$end);
+                    if($manual->amount($label,$from,$to)>0)$this->matchCheckout($manual,$label,$company,$keys,
+                        $start->modify('first day of this month')->setTime(0,0),$end->modify('last day of this month')->setTime(23,59,59));
                     $result=self::requestedWeb($result,$manual,$label,$from,$to);
                 }
             }catch(\Throwable $error){
@@ -379,6 +414,13 @@ final class AdminMonthClosing
             }
             yield $label=>$result;
         }
+    }
+
+    /** Financial reporting only. No checkout identifiers, addresses or manual notes. */
+    public function webPeriods(int $company,DateTimeImmutable $start,DateTimeImmutable $end,ManualSalesTotals $manual):\Generator
+    {
+        if($start->format('Y-m-d')<SalesPolicy::START)throw new \InvalidArgumentException('Invalid reporting period');
+        yield from $this->webResults($company,$start,$end,$manual);
     }
 
     /** Only customer-safe aggregates leave this projection. */
@@ -399,21 +441,25 @@ final class AdminMonthClosing
     private static function webHistory(array $source,array $health,DateTimeImmutable $start,DateTimeImmutable $end,?ManualSalesTotals $manual=null):array
     {
         $orders=$gross=$returned=0;
+        $days=[];
         $incomplete=false;
         foreach($source['rows'] as $row){
             $at=new DateTimeImmutable($row['date']);
+            if($manual!==null&&in_array($row['status'],['approved','completed','returned'],true)){
+                $manual->observe('Vizyona Web',substr(SalesCalendar::day($row['date']),0,7),($row['orderNo']??'')?:$row['externalId'],$row['totalCents']);
+            }
             if($at<$start||$at>$end)continue;
             if($row['status']==='unknown')$incomplete=true;
             if(!in_array($row['status'],['approved','completed','returned'],true))continue;
             $orders++;
             $gross+=$row['totalCents'];
-            $manual?->observe('Vizyona Web',$start->format('Y-m'),($row['orderNo']??'')?:$row['externalId'],$row['totalCents']);
+            if($manual!==null)self::webDay($days,SalesCalendar::day($row['date']),$row['totalCents']);
             if($row['status']==='returned')$returned+=$row['totalCents'];
         }
         $partial=$incomplete||$health['sourceState']==='unavailable'||empty($source['checkedAt']);
         if(!$orders&&$partial)return ['issue'=>'Web siparişi aktarımı bekleniyor.'];
         $issue=$partial?'Yalnız doğrulanmış web siparişleri dahil edildi.':'';
-        return compact('orders','gross','returned','issue','partial')+['customer'=>0,'panel'=>0,'cancelled'=>0];
+        return ($manual===null?[]:compact('days'))+compact('orders','gross','returned','issue','partial')+['customer'=>0,'panel'=>0,'cancelled'=>0];
     }
 
     /** Both web feeds expose order status, with no independent buyer request. */

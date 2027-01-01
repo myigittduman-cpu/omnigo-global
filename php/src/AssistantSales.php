@@ -88,7 +88,7 @@ final class AssistantSales
 
     private function sales(array $user,int $company,string $from,string $to,string $page,string $intent,array &$bars=[]): string
     {
-        $report=(new ReportingService($this->db,new HistoricalSalesArchive($this->db)))->report($user,$company,$from,$to);
+        $report=(new ReportingService($this->db,new HistoricalSalesArchive($this->db)))->report($user,$company,$from,$to,allowPartial:true);
         $period=$from===$to?$from:$from.' – '.$to;
         if(!$report['totals'])return $period.' için doğrulanmış satış verisi bulunamadı.';
         $channels=[];

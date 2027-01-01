@@ -12,7 +12,7 @@ import {openPaymentDetail} from './payment-details.js';
 import {api} from './api.js';
 import {esc,now,openDialog,toast} from './ui.js';
 import {workspaceToken,sameWorkspace} from './workspace-context.js';
-import {analysisShell,analysisResult,analysisOutputActions,dailyManagerAllowed,dailyManagerFigures,managerRange} from './report-view.js';
+import {analysisShell,analysisResult,analysisOutputActions,dailyManagerAllowed,dailyManagerFigures,managerRange,syncAnalysisWebSummary} from './report-view.js';
 import {salesTurnoverVisible,salesPolicyActive,withSalesPolicyAccess} from './sales-turnover.js';
 import {mountPriceVolume} from './price-volume.js';
 import {bindStockInsights} from './report-stock-insights.js';
@@ -141,15 +141,7 @@ export function bindReporting(app,state,{navigate}={}){
  const analyticsActionsHost=analysisForm||root;
  const analysisToolbar=root.querySelector('.analysis-period');
  const mapRoot=root.querySelector('[data-sales-map-root]');
- const syncWebSummary=analysis=>{
-  const note=root.querySelector('[data-web-exclusion]');
-  if(!note)return;
-  const web=webChannel(state.data.company);
-  const included=analysis?.closingBreakdown===true&&analysis.series.some(item=>item.channel===web?.label);
-  note.hidden=included;
-  const amount=root.querySelector('[data-vizyona-web-orders] [data-web-period]');
-  if(amount)amount.hidden=included;
- };
+ const syncWebSummary=analysis=>syncAnalysisWebSummary(root,state,analysis);
  const map=mapRoot?bindSalesMap(mapRoot,{company:token.company,current:valid}):null;
  const showingMap=()=>mapRoot&&!mapRoot.hidden;
  const manager=view==='analytics'&&!shopify?managerComparison(state,()=>valid()&&!showingMap(),()=>root.querySelector('[data-manager-figures]')):null;
@@ -248,6 +240,7 @@ export function bindReporting(app,state,{navigate}={}){
    syncWebSummary(null);
    return map.refresh(mapRequestRange());
   }
+  if(view==='analytics'&&!matchesAnalysisReport(report))syncWebSummary();
   const seq=++revision;const target=view==='analytics'?root.querySelector('.report-result'):view==='connections'?root.querySelector('.health-result'):root;
   target.setAttribute('aria-busy','true');
   try{

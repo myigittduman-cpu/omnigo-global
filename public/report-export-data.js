@@ -1,5 +1,5 @@
 import {turnoverDescription,displayedTurnoverValue,salesTurnoverVisible,customerTurnover,salesPolicyActive} from './sales-turnover.js';
-import {analysisMeasures,visibleSalesBreakdown,policyMarketplaceRows} from './analysis-metrics.js';
+import {analysisMeasures,visibleSalesBreakdown,policyMarketplaceRows,analysisCoverageNote,unifiedAnalysis} from './analysis-metrics.js';
 import {rankBestsellers} from './report-bestsellers.js';
 import {t as i18nT,text as i18nText,html as i18nHtml} from './i18n.js';
 import {paymentLabel} from './payment-calendar.js';
@@ -9,8 +9,15 @@ export function reportTables(r){
  const amounts=salesTurnoverVisible(r),asLira=value=>Number.isSafeInteger(value)?value/100:null;
  const fields=visibleSalesBreakdown(r);
  const policy=salesPolicyActive(r);
- const incomplete=r.series.some(series=>series.days.some(day=>day.coverageLimited));
- const notes=[i18nText`${r.availableChannels}/${r.selectedChannels} pazaryerinin günlük verisi mevcut.`,...r.series.filter(s=>!s.available).map(s=>s.channel+': '+s.message),...r.notes,...(incomplete?[i18nT('Toplamlar doğrulanmış kayıtları içerir.')]:[]),i18nT('Hakedişler yönetici tarafından elle girilir. Eski otomatik kayıtlar toplam ve takvim dışında tutulur.'),...(amounts&&!r.hideMarketplaceSalesCancellations?[i18nT(turnoverDescription(r))]:[]),i18nT(!r.hideMarketplaceSalesCancellations&&r.turnoverDisplayBasis==='after_cancellations'?'Sipariş sayısı, seçili dönemde tamamen iptal edilmemiş siparişleri gösterir.':'Sipariş sayısı, seçili dönemdeki sipariş kayıtlarının sayısıdır.'),i18nT('Gün içindeki veriler son aktarım saatine kadardır. Boş hücre: veri yok / teyit bekliyor.')];
+ const unified=unifiedAnalysis(r),coverage=analysisCoverageNote(r);
+ const notes=[
+  unified?i18nText`${r.availableChannels}/${r.selectedChannels} satış kanalında veri mevcut.`:i18nText`${r.availableChannels}/${r.selectedChannels} pazaryerinin günlük verisi mevcut.`,
+  ...r.series.filter(s=>!s.available).map(s=>s.channel+': '+(unified&&!s.message?i18nT('Veri yok'):s.message)),...r.notes,...(coverage?[i18nT(coverage)]:[]),
+  i18nT('Hakedişler yönetici tarafından elle girilir. Eski otomatik kayıtlar toplam ve takvim dışında tutulur.'),
+  ...(amounts&&!r.hideMarketplaceSalesCancellations?[i18nT(turnoverDescription(r))]:[]),
+  i18nT(!unified&&!r.hideMarketplaceSalesCancellations&&r.turnoverDisplayBasis==='after_cancellations'?'Sipariş sayısı, seçili dönemde tamamen iptal edilmemiş siparişleri gösterir.':'Sipariş sayısı, seçili dönemdeki sipariş kayıtlarının sayısıdır.'),
+  i18nT('Gün içindeki veriler son aktarım saatine kadardır. Boş hücre: veri yok / teyit bekliyor.'),
+ ];
  const current=analysisMeasures(r.totals,r.refundsVerified),previous=analysisMeasures(r.previousTotals,r.refundsVerified);
  const productFields=visibleSalesBreakdown(r,{orders:false});
  const value=(metrics,field,amount)=>amount?asLira(metrics[field]):metrics[field];

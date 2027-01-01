@@ -93,6 +93,22 @@ final class OrderList
     public function dailyMarketplaceOrders(array $user,int $company,?string $day=null):array
     {
         $day??=SalesCalendar::day('now');
+        if($day>=SalesPolicy::START){
+            $permissions=new CustomerPermissions($this->db,$company);
+            $permissions->require($user,'orders');
+            Validation::date($day);
+            $read=function()use($permissions,$user,$company,$day):?array{
+                $clock=new \DateTimeImmutable('now',new \DateTimeZone('Europe/Istanbul'));
+                $sales=new PolicySalesSnapshot($this->db,$user,$company,$clock,$day);
+                $reports=$sales->read($day,$day);
+                // Standalone order-only installations have no reporting channels.
+                if(!$reports)return null;
+                $money=$user['role']==='admin'||CustomerTurnoverDisplay::canView($permissions->access($user,$day));
+                return PolicySalesSnapshot::home($reports,$day,$money,true,true);
+            };
+            $result=$this->db->pdo->inTransaction()?$read():$this->db->transaction($read);
+            if($result!==null)return $result;
+        }
         return $this->read($user,$company,['from'=>$day,'to'=>$day],false,true);
     }
     private function read(array $user,int $company,array $input,bool $management,bool $daily):array

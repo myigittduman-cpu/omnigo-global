@@ -214,8 +214,14 @@ final class Repository
             $result['summary']['salesOrders']=$result['summary']['orders'];
             SalesPolicy::decorate($result['summary'],$customerView,$result['summary']['refundsVerified']);
         }
+        if(!$shopify&&$clock->format('Y-m-d')>=SalesPolicy::START){
+            $start=$user['role']==='admin'?min($clock->format('Y-01-01'),$clock->modify('first day of last month')->format('Y-m-01')):$clock->format('Y-m-01');
+            $earliest=max(SalesPolicy::START,min($range['from']??$month.'-01',$start));
+            $snapshot=new PolicySalesSnapshot($this->db,$user,$company,$clock,$earliest,$archive);
+            $snapshot->dashboard($result,$month,$range);
+        }
         $result=CustomerDashboardAccess::filter($this->db,$user,$company,$result,$month,$shopify);
-        if($closedPeriod&&$user['role']==='admin'&&isset($result['homeMonth']['channels'])){
+        if($closedPeriod&&$user['role']==='admin'&&empty($result['homeMonth']['unified'])&&isset($result['homeMonth']['channels'])){
             $result['homeMonth']['channels']=array_values(array_filter($result['homeMonth']['channels'],
                 static fn(array $row):bool=>$row['channel']!==ClosingSales::WEB));
         }

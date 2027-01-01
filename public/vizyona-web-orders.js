@@ -3,7 +3,7 @@ import {calendarToday,shiftCalendarDay} from './calendar-date.js';
 import {customerCan} from './customer-access.js';
 import {currentLocale,html,t} from './i18n.js';
 import {marketplaceLogo,webChannel,vizyonaWeb} from './marketplace-branding.js';
-import {salesTurnoverVisible} from './sales-turnover.js';
+import {salesTurnoverVisible,salesPolicyActive} from './sales-turnover.js';
 import {money,toast} from './ui.js';
 import {sameWorkspace,workspaceToken} from './workspace-context.js';
 
@@ -25,13 +25,17 @@ export function hasClosingWebSale(state){
 
 // A statement channel is not a marketplace connection or an additional live order feed.
 export function salesChannels(state,activeOnly=false){
+ if(salesPolicyActive(state.data)){
+  const names=new Set((state.data.sales??[]).filter(row=>(!row.month||row.month===state.month)&&row.channel).map(row=>row.channel));
+  return [...names].map(name=>({name,status:'active'}));
+ }
  const channels=activeOnly?state.data.channels.filter(channel=>channel.status==='active'):state.data.channels;
  return hasClosingWebSale(state)&&!channels.some(channel=>channel.name===vizyonaWeb)
   ?[...channels,{name:vizyonaWeb}]:channels;
 }
 
 export function fiestaSalesChannel(state){
- if(!canReadWebOrders(state))return null;
+ if(!canReadWebOrders(state)||salesPolicyActive(state.data))return null;
  const web=webChannel(state.data.company);
  return web.id==='website'?web:null;
 }
@@ -66,19 +70,19 @@ function webSalesText({count,cents}){
 }
 
 export function fiestaSalesCard(state,compact=false){
- const web=fiestaSalesChannel(state);
- if(!web)return '';
+ const web=canReadWebOrders(state)?webChannel(state.data.company):null;
+ if(web?.id!=='website')return '';
  const style=compact?'channel-card compact-channel-card':'active-sales-card';
  return html`<article class="panel ${style} fiesta-sales-card" data-fiesta-sales-card>
   <header>${marketplaceLogo(web.label)}<span class="fiesta-sales-label">Fiesta Web</span></header>
   <div><strong>Fiesta Ankastre</strong><small>www.fiestaankastre.com</small></div>
-  <div class="fiesta-sales-period"><small>Seçili dönem · Ödenen siparişler</small><strong data-web-period>—</strong></div>
+  <div class="fiesta-sales-period"><small>${t(salesPolicyActive(state.data)?'Seçili dönem':'Seçili dönem · Ödenen siparişler')}</small><strong data-web-period>—</strong></div>
   <dl class="fiesta-sales-windows">
    <div><dt>Bugün</dt><dd data-web-window="day">—</dd></div>
    <div><dt>Son 7 gün</dt><dd data-web-window="week">—</dd></div>
    <div><dt>Son 30 gün</dt><dd data-web-window="month">—</dd></div>
   </dl>
-  <small>Pazaryeri toplamına dahil değildir.</small>
+  ${salesPolicyActive(state.data)?'':html`<small>Pazaryeri toplamına dahil değildir.</small>`}
   <button type="button" class="text-btn channel-sales-link" data-web-card-link>Web siparişlerini incele <span aria-hidden="true">→</span></button>
  </article>`;
 }
@@ -97,7 +101,7 @@ export function bindWebOrdersEntry(root,state,range=()=>state.reportFilters,navi
  const entries=[...root.querySelectorAll(web.id==='vizyona-web'?'[data-vizyona-web-orders]':'[data-fiesta-web-orders]')];
  const card=web.id==='website'?root.querySelector?.('[data-fiesta-sales-card]'):null;
  const salesRow=web.id==='website'?root.querySelector?.('[data-web-sales-row]'):null;
- const distribution=web.id==='website'?root.querySelector?.('[data-web-distribution]'):null;
+ const distribution=root.querySelector?.('[data-web-distribution]');
  // The toolbar, sales card and legend share one period and one order query.
  if(!entries.length&&card)entries.push(card);
  for(const entry of entries){
@@ -106,19 +110,25 @@ export function bindWebOrdersEntry(root,state,range=()=>state.reportFilters,navi
   const active=()=>entry.isConnected&&sameWorkspace(state,token)&&canReadWebOrders(state);
   const rowValue=salesRow?.querySelector('[data-web-period]');
   const windows=card?.querySelectorAll('[data-web-window]')??[];
+  const unified=state.view!=='analytics'&&salesPolicyActive(state.data);
+  const canSeeAmounts=()=>salesTurnoverVisible(state.data)&&state.data.tableSensitiveVisibility?.overviewSales?.turnover!==false;
   const show=(label,metric=label,periods=null)=>{
    for(const field of windows)field.textContent=periods?webSalesText(periods[field.dataset.webWindow]):label;
+   if(unified){
+    const row=state.data.sales?.find(item=>item.channel===web.label&&(!item.month||item.month===state.month));
+    label=Number.isSafeInteger(row?.orders)?webSalesText({count:row.orders,cents:canSeeAmounts()?row.policyRevenueCents??null:null}):'—';
+   }
    output.textContent=label;
    if(rowValue)rowValue.textContent=label;
    if(card&&entry!==card)card.querySelector('[data-web-period]').textContent=label;
-   if(distribution)distribution.querySelector('.balanced-sales-value').textContent=metric;
+   if(distribution&&!unified)distribution.querySelector('.balanced-sales-value').textContent=metric;
   };
   if(output){
    const paint=async()=>{
     if(!active())return;
     const filter=range()||{};
     const today=card?calendarToday():'';
-    const canSeeAmounts=()=>salesTurnoverVisible(state.data)&&state.data.tableSensitiveVisibility?.overviewSales?.turnover!==false;
+    if(unified&&!windows.length){show('—');return;}
     const key=[filter.from,filter.to,filter.period,today,canSeeAmounts()].join('/');
     if(entry.dataset.range===key)return;
     entry.dataset.range=key;

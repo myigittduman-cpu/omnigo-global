@@ -69,6 +69,18 @@ try{
 foreach([$client,$admin] as $actor){
     $isClient=$actor['role']==='client';
     $net=24200;
+    $snapshot=new Omnigo\PolicySalesSnapshot($db,$actor,$company,$clock,'2027-01-01');
+    $daily=$snapshot->read('2027-01-01','2027-01-01');
+    $home=$snapshot::home($daily,'2027-01-01',true,true);
+    expectPolicy(!$home['partial']&&$home['channels']===[['channel'=>'idefix','orders'=>5,'turnoverCents'=>$net]],
+        'A verified return reduces daily turnover once for either role');
+    expectPolicy($snapshot::home($daily,'2027-01-01',false,true)['channels']===[['channel'=>'idefix','orders'=>5]],
+        'A restricted account sees no amount');
+    if(!$isClient){
+        $today=(new Omnigo\OrderList($db))->dailyMarketplaceOrders($actor,$company,'2027-01-01');
+        expectPolicy($today['unified']&&$today['channels']===[['channel'=>'idefix','orders'=>5,'grossCents'=>$net]],
+            'Daily endpoint never reintroduces raw invoice totals');
+    }
     $dashboard=$repo->dashboard($actor,$company,'2027-01');
     expectPolicy($dashboard['summary']['policyRevenueCents']===$net&&$dashboard['sales'][0]['policyRevenueCents']===$net,'Dashboard ledger');
     expectPolicy(!str_contains(json_encode($dashboard,JSON_THROW_ON_ERROR),'Internal memo'),'Notes stay out of overview');
@@ -116,6 +128,11 @@ $sync=['startDate'=>'2027-01-01T00:00:00+03:00','watermark'=>$clock->modify('-1 
 $db->run('INSERT INTO records(company_id,kind,payload,updated) VALUES(?,?,?,?)',
     [$emptyCompany,'sync_idefix',json_encode($sync,JSON_THROW_ON_ERROR),gmdate('c')]);
 $blocked($entry);
+foreach([$admin,$emptyClient] as $actor){
+    $gap=(new ReportingService($db))->report($actor,$emptyCompany,'2027-01-01','2027-01-03','all',$clock);
+    expectPolicy($gap['salesPartial']&&$gap['totals']['orders']===null&&$gap['totals']['policyRevenueCents']===null,
+        'A stale feed does not supply a zero store total');
+}
 $sync['watermark']=$clock->format(DATE_ATOM);
 $db->run("UPDATE records SET payload=? WHERE company_id=? AND kind='sync_idefix'",
     [json_encode(['refundsVerified'=>false]+$sync,JSON_THROW_ON_ERROR),$emptyCompany]);
@@ -131,6 +148,14 @@ expectPolicy(!$zero['partial']&&$zero['stats']['orders']===0&&$zero['stats']['pa
 foreach([$admin,$emptyClient] as $actor){
     $clientView=$actor['role']==='client';
     $expected=4200;
+    $snapshot=new Omnigo\PolicySalesSnapshot($db,$actor,$emptyCompany,$clock,'2027-01-01');
+    $synthetic=['marketplaceSales'=>[],'summary'=>[]];
+    $snapshot->dashboard($synthetic,'2027-01',null);
+    [$daily,$monthly]=$synthetic['policyHome'];
+    foreach([$daily,$monthly] as $period){
+        expectPolicy($snapshot::home($period,'2027-01-03',true,true)['channels']===
+            [['channel'=>'idefix','orders'=>0,'turnoverCents'=>4200]],'Manual amount must not invent an order');
+    }
     $analytics=(new ReportingService($db))->report($actor,$emptyCompany,'2027-01-01','2027-01-03','all',$clock);
     $overview=(new Omnigo\MarketplaceSalesSummary($db))->dashboard($emptyCompany,[['name'=>'idefix']],'2027-01',$clock,
         includePeriodMetrics:!$clientView,customerView:$clientView,homeMonth:true);
@@ -244,5 +269,43 @@ foreach([0,150000,200000] as $included){
         expectPolicy($row['policyRevenueCents']===1000000&&$row['policyGrossCents']===1000000,
             'The same 2,000 TRY sale counts only once in 10,000 TRY');
     }
+}
+// A real checkout and a late correction on a different date must not duplicate turnover.
+Omnigo\WebsiteSchema::install($db);
+$repo->createCompany('Other',[]);
+$web=$repo->createCompany('Online',[]);
+expectPolicy($web===4,'Dedicated website fixture');
+$webClient=dashboardTestActor($db,'client',$web);
+$webAccess=new Omnigo\CustomerPermissions($db,$web);
+$webAccess->save($admin,['version'=>$webAccess->configuration()['version'],'pages'=>$config['pages'],
+    'userChanges'=>[$webClient['id']=>$grants]]);
+$project=Omnigo\FiestaWebOrders::PROJECT;
+$time='2027-01-01T21:20:00+00:00';
+$db->run('INSERT INTO website_projects (project_key,company_id,payload,domain_token,created,updated) VALUES(?,?,?,?,?,?)',
+    [$project,$web,'{}','test',$time,$time]);
+foreach(['paid','awaiting_transfer','cancelled'] as $id=>$status){
+    $db->run('INSERT INTO website_orders (project_key,order_key,request_id,request_hash,method,status,total_cents,payload,created,updated) VALUES(?,?,?,?,?,?,?,?,?,?)',
+        [$project,'payment'.$id,(string)$id,'hash','eft',$status,5099,'{}',$time,$time]);
+}
+$ledger->save($admin,$web,['companyId'=>$web,'month'=>'2027-01','channel'=>'Fiesta Web','amountCents'=>7000,
+    'orderNumber'=>'OG-PAYMENT0','note'=>'Private operator note','requestId'=>'ab0eb7f7-6765-48c3-b1a5-4651f892e339'],$clock);
+foreach([$admin,$webClient] as $actor){
+    $snapshot=new Omnigo\PolicySalesSnapshot($db,$actor,$web,$clock,'2027-01-01');
+    $sum=0;
+    foreach([1=>[0,0],2=>[1,5099],3=>[0,1901]] as $index=>[$count,$expected]){
+        $day='2027-01-0'.$index;
+        $period=$snapshot->read($day,$day);
+        $home=$snapshot::home($period,$day,true,true);
+        expectPolicy($home['channels']===[['channel'=>'Fiesta Web','orders'=>$count,'turnoverCents'=>$expected]],
+            'Paid checkouts and corrections use the Istanbul sale day and credit only the missing difference');
+        $sum+=$expected;
+    }
+    $r=(new ReportingService($db))->report($actor,$web,'2027-01-01','2027-01-03','all',$clock);
+    $close=$actor['role']==='admin'?$service->report($actor,$web,'2027-01',true,$clock)['stats']['revenue']:
+        (new MonthlyClosingReport($db))->report($actor,$web,'2027-01',$clock)['totals']['policyRevenueCents'];
+    expectPolicy(!$r['salesPartial']&&$r['unifiedSales']&&$r['totals']['orders']===1&&$r['totals']['policyRevenueCents']===$sum
+        &&$close===$sum&&array_sum(array_column($r['series'][0]['days'],'policyRevenueCents'))===$sum,
+        'Web closing, daily and analysis totals agree');
+    if($actor['role']==='client')expectPolicy(!str_contains(json_encode($r,JSON_THROW_ON_ERROR),'panelCancellationCents'),'No private web fields');
 }
 echo "sales-policy ok\n";

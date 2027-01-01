@@ -1,7 +1,34 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {overviewDailyData,overviewSalesDistribution} from '../public/balanced-overview.js';
+import {overviewSections} from '../public/overview-sections.js';
+import {monthlySales} from '../public/monthly-sales.js';
 import {applyWorkspaceDesign,workspaceDesign,applyWorkspaceProfile,resetWorkspaceProfile} from '../public/workspace-design-state.js';
+test('policy charts and channel table include direct, web and Shopify sales from the selected financial snapshot',()=>{
+ const month='2027-01';
+ const names=['Amazon Türkiye','Çiçeksepeti','MediaMarkt Türkiye','Shopify','Fiesta Web','n11'];
+ const sales=names.map(channel=>({channel,month,orders:2,policyRevenueCents:1250,turnoverCents:99500}));
+ for(const role of ['client','admin']){
+  const state={company:4,month,user:{role,companyId:4},view:'overview',data:{
+   company:{id:4,name:'FİESTA ANKASTRE'},salesPolicy:true,dateRange:{from:month+'-01',to:month+'-15'},
+   workspaceAccess:{grants:{orders:{view:true}},pages:{orders:'shown'}},sensitiveVisibility:{turnover:true},
+   channels:[{name:'n11',status:'active'}],sales:[...sales,{...sales[0]},{...sales[0],month:'2026-12',policyRevenueCents:89900}],
+  }};
+  const summary=overviewSalesDistribution(state),table=monthlySales(state);
+  const page=overviewSections(state,{summary,sales:table});
+  assert.equal(summary.match(/data-sales-segment=/g)?.length,names.length);
+  assert.match(summary,/data-default="₺75,00"/);
+  assert.match(table,/₺75,00/);
+  assert.equal(page.match(/data-web-distribution/g)?.length,1);
+  assert.doesNotMatch(page,/dahil değildir|899,00|995,00/);
+  state.data.salesPartial=true;
+  assert.match(overviewSalesDistribution(state),/Bilinen ciro/);
+  state.data.sensitiveVisibility.turnover=false;
+  const counts=overviewSalesDistribution(state);
+  assert.match(counts,/data-default="12"/);
+  assert.doesNotMatch(counts,/₺/);
+ }
+});
 test('Günlük grafik aktarılan verileri kullanır, eksik bir günü sıfıra dönüştürmez',()=>{
  const data={channels:[{name:'Hepsiburada',status:'active'},{name:'n11',status:'active'},{name:'Koçtaş',status:'inactive'}],marketplaceSales:{channels:[
   {channel:'Hepsiburada',available:true,days:[{date:'2026-10-30',turnoverCents:11550,amountCents:10050},{date:'2026-10-31',turnoverCents:5000}]},

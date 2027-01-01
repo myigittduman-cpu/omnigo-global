@@ -12,6 +12,7 @@ final class SalesDecisionEvidence
     private const NO_REFUND=['returned'=>0,'lines'=>[]];
     private ?array $directCancellations=null;
     private ?array $claims=null;
+    private ?array $shopifyReturns=null;
     private array $pazarama=[];
 
     public function __construct(private Database $db,private int $company,private string $provider,
@@ -27,9 +28,17 @@ final class SalesDecisionEvidence
         $time=$source['createdAt']??null;
         if(!is_int($amount)||$amount<1||!is_int($gross)||!is_int($cancel)||$cancel<0||$amount>$gross-$cancel
             ||($source['orders']??1)!==1||($source['refundsVerified']??true)!==true||(!is_string($id)&&!is_int($id))
-            ||trim((string)$id)===''||!is_string($time)||empty($source['products'])||!is_array($source['products']))return self::NO_REFUND;
+            ||trim((string)$id)===''||!is_string($time))return self::NO_REFUND;
         try{
             if(SalesCalendar::day($time)<SalesPolicy::START)return self::NO_REFUND;
+            if($this->provider==='shopify'){
+                if($cancel!==0||$amount!==$gross||($source['orders']??null)!==1)return self::NO_REFUND;
+                $this->shopifyReturns??=ShopifyReturnEvidence::confirmed($this->db,$this->company);
+                $match=$this->shopifyReturns[$id]??null;
+                // Shopify sales have no product amounts, so never allocate a refund across lines.
+                return $match===[$time,$gross]?['returned'=>$amount,'lines'=>[]]:self::NO_REFUND;
+            }
+            if(empty($source['products'])||!is_array($source['products']))return self::NO_REFUND;
             $this->claims??=$this->claimIndex();
             $claims=$this->claims[$id]??[];
             if(!$claims)return self::NO_REFUND;
@@ -69,11 +78,22 @@ final class SalesDecisionEvidence
         }elseif(in_array($this->provider,['amazontr','ciceksepeti','teknosa','mediamarkt'],true)){
             $state=['returnRequests'=>DirectMarketplaceHealth::requestSnapshot($this->db,$this->company,$this->provider)];
         }else{
-            // PTT has order statuses only. Shopify's financial projection has no claim-line identity.
+            // PTT has order statuses only. They are not independent return requests.
             return [];
         }
         if(!empty($state['returnRequestError']))return [];
         $items=$state['returnRequests']['items']??[];
+        if(in_array($this->provider,['koctas','hepsiburada','idefix','trendyol'],true)){
+            $scan=$state['returnRequests']??[];
+            // Catch-up scans keep source claims only until the next complete scan covers them.
+            try{
+                $items=NewReturnRecords::merge($this->db,$this->company,$this->provider,$items,
+                    $scan['checkedAt']??null,$scan['through']??null);
+            }catch(\Throwable $error){
+                // An unreadable optional feed must not displace the verified automatic snapshot.
+                error_log('Supplemental return evidence unavailable ('.get_class($error).')');
+            }
+        }
         $unique=$conflict=$index=[];
         foreach($items as $item){
             $id=(string)($item['id']??'');
@@ -117,6 +137,8 @@ final class SalesDecisionEvidence
         $units=$amount=0;
         foreach($claims as $claim){
             if(!empty($claim['orderedAt'])&&SalesCalendar::day($claim['orderedAt'])!==SalesCalendar::day($time))return 0;
+            if(!empty($claim['createdAt'])&&in_array($this->provider,['koctas','mediamarkt','teknosa'],true)
+                &&strtotime($claim['createdAt'])<strtotime($time))return 0;
             $count=$claim['quantity']??null;
             if($qty===1&&$count===null&&in_array($this->provider,['idefix','pazarama','ciceksepeti'],true))$count=1;
             if(!is_int($count)||$count<=0||$count>$qty-$units)return 0;
@@ -131,6 +153,10 @@ final class SalesDecisionEvidence
         // n11 uses the original invoiced amount, not the buyer's discounted claim amount.
         $net=$line['netQuantity']??null;
         $cancel=$line['cancelledQuantity']??($line['cancelCents']===0?0:null);
+        // Mirakl sometimes omits the quantity from a paid refund. Require exact RT11 quantities
+        // and the full settled line amount. A partial payment must never imply a quantity.
+        if($net===null&&in_array($this->provider,['koctas','mediamarkt','teknosa'],true)
+            &&$units===$qty&&$cancel===0&&$line['cancelCents']===0&&$line['returnCents']===$line['grossCents'])return $line['returnCents'];
         if(!is_int($net)||!is_int($cancel)||$net<0||$cancel<0||$units!==$qty-$net-$cancel)return 0;
         return $line['returnCents'];
     }

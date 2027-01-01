@@ -1,7 +1,7 @@
-import {fiestaSalesChannel,salesChannels} from './vizyona-web-orders.js';
-import {totalTurnoverLabel,displayedTurnoverValue,salesTurnoverVisible} from './sales-turnover.js';
+import {canReadWebOrders,fiestaSalesChannel,salesChannels} from './vizyona-web-orders.js';
+import {totalTurnoverLabel,displayedTurnoverValue,salesTurnoverVisible,salesPolicyActive} from './sales-turnover.js';
 import {html,t,currentLocale} from './i18n.js';
-import {marketplaceLogo} from './marketplace-branding.js';
+import {marketplaceLogo,webChannel} from './marketplace-branding.js';
 import {esc,money} from './ui.js';
 
 const marketplaceColors={
@@ -26,7 +26,24 @@ export function overviewDailyData(data){
  });
  return {days,known:items.length,total:active.size};
 }
+// Each channel is already aggregated. Inconsistent duplicates cannot form a verified total.
+export function uniqueSalesRows(rows,amountKey){
+ const channels=new Map();
+ for(const row of rows){
+  const name=row.channel;
+  if(!name)continue;
+  const previous=channels.get(name);
+  const value=key=>Number.isSafeInteger(row[key])&&row[key]>=0&&(!previous||previous[key]===row[key])?row[key]:null;
+  channels.set(name,{channel:name,orders:value('orders'),[amountKey]:value(amountKey)});
+ }
+ return [...channels.values()];
+}
+
 function distributionRows(state,amounts){
+ if(salesPolicyActive(state.data)){
+  const rows=(state.data.sales??[]).filter(row=>!row.month||row.month===state.month);
+  return uniqueSalesRows(rows,'policyRevenueCents').map(row=>({name:row.channel,value:amounts?row.policyRevenueCents:row.orders}));
+ }
  const rows=salesChannels(state,true).map(channel=>{
   const sale=state.data.sales.find(item=>item.channel===channel.name&&item.month===state.month);
   const value=amounts?displayedTurnoverValue(sale):sale?.orders;
@@ -50,12 +67,18 @@ function distributionSegments(rows){
 }
 
 function distribution(state,amounts){
- return salesDistribution(distributionRows(state,amounts),amounts,state.data.workspaceAccess?.vizyonaClient,fiestaSalesChannel(state)?.label,true);
+ const unified=salesPolicyActive(state.data);
+ const web=unified?(canReadWebOrders(state)?webChannel(state.data.company):null):fiestaSalesChannel(state);
+ return salesDistribution(distributionRows(state,amounts),amounts,state.data.workspaceAccess?.vizyonaClient,web?.label,true,
+  {unified,partial:unified&&state.data.salesPartial===true});
 }
 
-export function salesDistribution(rows,amounts,vizyona=false,webName='',selectedPeriod=false){
- const {segments,total,partial,negative}=distributionSegments(rows);
- if(!segments.length&&!webName)return html`<p class="report-empty">Pazaryeri satış verisi bekleniyor.</p>`;
+export function salesDistribution(rows,amounts,vizyona=false,webName='',selectedPeriod=false,options={}){
+ const {segments,total,partial:unknown,negative}=distributionSegments(rows);
+ const partial=unknown||options.partial===true;
+ const separateWeb=webName&&!options.unified;
+ const shortcut=selectedPeriod?'data-web-distribution':'data-web-month aria-haspopup="dialog"';
+ if(!segments.length&&!separateWeb)return html`<p class="report-empty">Pazaryeri satış verisi bekleniyor.</p>`;
  const valueOf=amounts?money:value=>value.toLocaleString(currentLocale());
  const percent=new Intl.NumberFormat(currentLocale(),{style:'percent',maximumFractionDigits:1});
  const arcs=segments.filter(row=>row.share>0);
@@ -80,14 +103,15 @@ export function salesDistribution(rows,amounts,vizyona=false,webName='',selected
    ${segments.map((row,index)=>{
     const value=row.value===null?t('Veri bekleniyor'):valueOf(row.value);
     const share=row.value===null||row.value<0?'':percent.format(row.share);
-    return html`<li><button type="button" class="balanced-sales-channel" data-sales-segment="${index}"
+    const link=options.unified&&row.name===webName?shortcut:'';
+    return html`<li><button type="button" class="balanced-sales-channel" data-sales-segment="${index}" ${link}
      data-start="${row.start}" data-end="${row.end}" data-share="${esc(share)}" data-sales-color="${row.color}" aria-pressed="false">
       <i class="balanced-sales-dot" aria-hidden="true"></i>${marketplaceLogo(row.name,'')}
       <span class="balanced-sales-name">${esc(row.name)}</span><strong class="balanced-sales-value">${esc(value)}</strong>
       <span class="balanced-sales-pct">${esc(share||'—')}</span>
      </button></li>`;
    }).join('')}
-  ${webName?html`<li><button type="button" class="balanced-sales-channel" ${selectedPeriod?'data-web-distribution':'data-web-month aria-haspopup="dialog"'} title="${esc(t('Web siparişleri toplama dahil değildir.'))}">
+  ${separateWeb?html`<li><button type="button" class="balanced-sales-channel" ${shortcut} title="${esc(t('Web siparişleri toplama dahil değildir.'))}">
     <i class="balanced-sales-dot" aria-hidden="true"></i>${marketplaceLogo(webName,'')}
     <span class="balanced-sales-name">${esc(webName)}</span><strong class="balanced-sales-value">${esc(t('Veri bekleniyor'))}</strong>
     <span class="balanced-sales-pct">—</span></button></li>`:''}

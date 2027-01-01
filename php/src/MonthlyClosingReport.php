@@ -20,7 +20,7 @@ final class MonthlyClosingReport
             $currentCustomer=$from>=SalesPolicy::START&&$user['role']==='client';
             if($currentCustomer){
                 // Use the same active channel list as the manager. Sales reads still run as the customer.
-                $names=array_filter(CustomerMarketplaces::activeNames($this->db,$company),MarketplaceVisibility::visible(...));
+                $names=PolicySalesSnapshot::channels($this->db,$company,$user,$from,$to);
                 $channels=array_map(static fn(string $name)=>['name'=>$name],$names);
             }else{
                 $channels=CustomerMarketplaces::reportingChannels($this->db,$company,(new Repository($this->db))->records($company,'channels',$user));

@@ -39,10 +39,16 @@ final class CustomerDashboardAccess
             $date=$result['marketplaceSales']['date']??SalesCalendar::day('now');
             if($protected||(!$admin&&!$visible('orders')))$result['homeDay']=self::homeDay($channels,$money,$date);
             $result['homeMonth']=self::homeMonth($channels,$money,$date);
+            if(isset($result['policyHome'])){
+                [$daily,$current]=$result['policyHome'];
+                $result['homeDay']=PolicySalesSnapshot::home($daily,$date,$money,true);
+                $result['homeMonth']=PolicySalesSnapshot::home($current,$date,$money,false);
+            }
             unset($channels);
             foreach($result['marketplaceSales']['channels'] as &$channel)unset($channel['periods']['homeMonth']);
             unset($channel);
         }
+        unset($result['policyHome']);
         if($admin){
             if($policy->isVizyona())$result['detailedTurnover']=true;
             return $result;
@@ -55,7 +61,7 @@ final class CustomerDashboardAccess
         if(!$canReadSales){
             $result['sales']=[];$result['salesToday']=['channels'=>[]];$result['marketplaceSales']=['channels'=>[]];
             foreach([...array_keys(TurnoverAmounts::ZERO),'grossCents','cancelCents','returnCents','netCents','orders','salesOrders'] as $key)$result['summary'][$key]=0;
-            unset($result['salesPolicy'],$result['summary']['policyGrossCents'],$result['summary']['policyAdjustmentCents'],$result['summary']['policyRevenueCents']);
+            unset($result['salesPartial'],$result['salesPolicy'],$result['summary']['policyGrossCents'],$result['summary']['policyAdjustmentCents'],$result['summary']['policyRevenueCents']);
         }
         $salesSections=['summary'=>'overview','sales'=>'overviewSales','salesToday'=>'overview','marketplaceSales'=>'overviewSales'];
         $sales=[];

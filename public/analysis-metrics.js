@@ -16,6 +16,13 @@ export const salesBreakdownFields=[
 
 export const formatSalesMeasure=(value,amount)=>value==null?'—':amount?money(value):value.toLocaleString(currentLocale());
 
+// The server decides which totals can be verified. Keep the same coverage guidance in every output.
+export const unifiedAnalysis=report=>report?.unifiedSales===true&&salesPolicyActive(report);
+export function analysisCoverageNote(report){
+ if(unifiedAnalysis(report)&&report.salesPartial===true)return 'Bazı kanalların verileri eksik. Doğrulanamayan toplamlar gösterilmiyor.';
+ return report.series.some(series=>series.days.some(day=>day.coverageLimited))?'Toplamlar doğrulanmış kayıtları içerir.':'';
+}
+
 export function analysisMeasures(totals,refundsVerified=true){
  const turnover=Object.hasOwn(totals||{},'totalTurnoverCents')?integer(totals.totalTurnoverCents):rawTurnoverValue(totals);
  const orders=integer(Object.hasOwn(totals??{},'policyRevenueCents')?totals.orders:totals?.totalOrders??totals?.orders);

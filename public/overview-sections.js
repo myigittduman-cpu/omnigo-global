@@ -1,6 +1,6 @@
 import {closingShell,bindMonthlyClosing} from './monthly-closing.js';
 import {adminClosingShell,bindAdminClosing,canUseAdminClosing} from './admin-month-closing.js';
-import {customerTurnover,isVizyonaReport} from './sales-turnover.js';
+import {customerTurnover,isVizyonaReport,salesPolicyActive} from './sales-turnover.js';
 import {analysisMeasures,formatSalesMeasure,visibleSalesBreakdown} from './analysis-metrics.js';
 import {html,t} from './i18n.js';
 import {esc} from './ui.js';
@@ -36,7 +36,7 @@ export function overviewSections(state,{summary,sales,header=''}){
  const contents={closing:()=>canUseAdminClosing(state)?adminClosingShell():closingShell(),summary:()=>summary,sales:()=>sales,top:()=>topShell(state),attention:()=>attentionShell(state)};
  const panels=Object.keys(sections).map(key=>html`<div id="overview-panel-${key}" role="tabpanel" aria-labelledby="overview-tab-${key}" ${key===active?'':'hidden'}>${contents[key]()}</div>`).join('');
  const web=webOrdersEntry(state);
- return html`<section class="overview-sections" data-overview-sections>${header}${web?html`<div class="toolbar">${web}${hasClosingWebSale(state)?'':html`<span class="form-help">Seçili dönemin web siparişleri pazaryeri toplamlarına dahil değildir.</span>`}</div>`:''}<nav class="overview-section-tabs ${state.user?.role==='admin'?'overview-section-tabs--admin':usesCustomerOverviewTabs(state)?'overview-section-tabs--customer':''}" role="tablist" aria-label="Genel bakış bölümleri">${tabs}</nav>${panels}</section>`;
+ return html`<section class="overview-sections" data-overview-sections>${header}${web?html`<div class="toolbar">${web}${salesPolicyActive(state.data)||hasClosingWebSale(state)?'':html`<span class="form-help">Seçili dönemin web siparişleri pazaryeri toplamlarına dahil değildir.</span>`}</div>`:''}<nav class="overview-section-tabs ${state.user?.role==='admin'?'overview-section-tabs--admin':usesCustomerOverviewTabs(state)?'overview-section-tabs--customer':''}" role="tablist" aria-label="Genel bakış bölümleri">${tabs}</nav>${panels}</section>`;
 }
 export function webTopProducts(rows,from,to){
  const products=new Map();

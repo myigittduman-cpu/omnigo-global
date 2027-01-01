@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {monthlySales} from '../public/monthly-sales.js';
 import {stats} from '../public/views.js';
 import {overviewSalesDistribution} from '../public/balanced-overview.js';
-import {analysisResult} from '../public/report-view.js';
+import {analysisResult,syncAnalysisWebSummary} from '../public/report-view.js';
 import {salesRangeResult} from '../public/sales-analytics-view.js';
 import {summaryBody} from '../public/marketplace-summary.js';
 import {reportTables} from '../public/report-export-data.js';
@@ -126,6 +126,66 @@ test('The marketplace worksheet renders to both Excel and PDF without sending fi
   const workbook=await createWorkbook(report,tables);
   assert.equal(await pdf.slice(0,4).text(),'%PDF');
   assert.equal(await workbook.slice(0,2).text(),'PK');
+ }
+});
+
+test('Unified reports keep unknown totals blank without losing verified channels or zero days',()=>{
+ for(const role of ['client','admin']){
+  const {report,state}=fixture(role);
+  report.unifiedSales=true;
+  report.salesPartial=true;
+  report.totals={...report.totals,orders:null,policyRevenueCents:null,totalOrders:8};
+  report.series[1].channel='Shopify';
+  report.series.push({channel:'Vizyona Web',available:false,days:[],message:'Veri bekleniyor.'});
+  report.selectedChannels=3;
+  const html=analysisResult(report,[],state);
+  const [summary,markets,days,...rest]=reportTables(report);
+  assert.match(html,/Doğrulanamayan toplamlar gösterilmiyor/);
+  assert.match(html,/Sipariş adedi<\/span><strong>—<\/strong>/);
+  assert.match(html,/Ciro<\/span><strong>—<\/strong>/);
+  assert.match(html,/Shopify · 01\.01\.2027 · ₺0,00/);
+  assert.doesNotMatch(html,/Vizyona Web · 01\.01\.2027 ·|NaN/);
+  assert.equal(summary.rows[0][1],null);
+  assert.equal(summary.rows.at(-1)[1],null);
+  assert.equal(markets.rows.at(-1)[1],null);
+  assert.equal(markets.rows.at(-1).at(-1),null);
+  assert.equal(markets.rows[0][1],8);
+  assert.equal(markets.rows[1][1],0);
+  assert.equal(markets.rows[2][1],null);
+  assert.equal(days.rows[1][2],0);
+  assert.match(JSON.stringify(rest.at(-1)),/Doğrulanamayan toplamlar gösterilmiyor/);
+  if(role==='client')assert.doesNotMatch(html+JSON.stringify(markets),/Omnigo iptal/);
+  for(const legacy of [{...report,from:'2026-12-31'},{...report,salesPolicy:false},{...report,unifiedSales:false}]){
+   assert.doesNotMatch(analysisResult(legacy,[],state)+JSON.stringify(reportTables(legacy)),/Doğrulanamayan toplamlar gösterilmiyor/);
+  }
+ }
+});
+
+test('Web coverage follows each report for both roles and returns to the original December display',()=>{
+ for(const role of ['admin','client'])for(const [id,name,channel] of [[1,'Vizyona','Vizyona Web'],[4,'Fiesta Ankastre','Fiesta Web']]){
+  const {state,report}=fixture(role);
+  state.data.company={id,name};
+  report.company=state.data.company;
+  report.unifiedSales=true;
+  report.series[0].channel=channel;
+  const note={},amount={};
+  const root={querySelector:selector=>selector==='[data-web-exclusion]'?note:
+   selector.includes(id===1?'[data-vizyona-web-orders]':'[data-fiesta-web-orders]')?amount:null};
+  syncAnalysisWebSummary(root,state);
+  assert.ok(note.hidden&&amount.hidden);
+  syncAnalysisWebSummary(root,state,report);
+  assert.ok(!note.hidden&&amount.hidden);
+  assert.match(note.textContent,/bu raporun kapsamındadır/);
+  syncAnalysisWebSummary(root,state,{...report,channel:'n11',series:[]});
+  assert.ok(!note.hidden&&!amount.hidden);
+  assert.match(note.textContent,/dahil değildir/);
+  syncAnalysisWebSummary(root,state,{...report,from:'2026-12-01',to:'2026-12-31',closingBreakdown:role==='admin'&&id===1});
+  assert.equal(note.hidden,role==='admin'&&id===1);
+  assert.equal(amount.hidden,note.hidden);
+  assert.match(note.textContent,/dahil değildir/);
+  state.data.tableSensitiveVisibility={analytics:{turnover:false}};
+  syncAnalysisWebSummary(root,state,null);
+  assert.ok(amount.hidden);
  }
 });
 

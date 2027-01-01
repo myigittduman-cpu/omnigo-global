@@ -8,7 +8,7 @@ import {esc,date,now,platform} from './ui.js';
 import {salesChart,chartColors} from './report-chart.js';
 import {reportProducts} from './report-products.js';
 import {marketplaceVisible} from './marketplace-visibility.js';
-import {analysisMeasures,formatSalesMeasure,visibleSalesBreakdown,policyMarketplaceRows} from './analysis-metrics.js';
+import {analysisMeasures,formatSalesMeasure,visibleSalesBreakdown,policyMarketplaceRows,analysisCoverageNote,unifiedAnalysis} from './analysis-metrics.js';
 import {analysisPeriodButtons,analysisPeriodRange} from './analysis-periods.js';
 import {manualSalesReport} from './manual-sales-view.js';
 import {insightSection} from './report-stock-insights.js';
@@ -16,6 +16,22 @@ import {calendarToday,shiftCalendarDay} from './calendar-date.js';
 import {customerCan} from './customer-access.js';
 import {webOrdersEntry} from './vizyona-web-orders.js';
 import {webChannel} from './marketplace-branding.js';
+const excludedWeb='Seçili dönemin web siparişleri pazaryeri toplamlarına dahil değildir.';
+
+export function syncAnalysisWebSummary(root,state,report){
+ const note=root.querySelector('[data-web-exclusion]');
+ if(!note)return;
+ const web=webChannel(state.data.company);
+ const included=web&&report?.series?.some(item=>item.channel===web.label);
+ const unified=included&&unifiedAnalysis(report);
+ const legacy=included&&report.closingBreakdown===true&&!unified;
+ const pending=report===undefined;
+ note.hidden=pending||Boolean(legacy);
+ note.textContent=i18nT(unified?'Web siparişleri bu raporun kapsamındadır.':excludedWeb);
+ const amount=root.querySelector('[data-vizyona-web-orders] [data-web-period], [data-fiesta-web-orders] [data-web-period]');
+ if(amount)amount.hidden=Boolean(pending||unified||legacy||state.data.tableSensitiveVisibility?.analytics?.turnover===false);
+}
+
 export function analysisShell(state){
  const key=state.company+':'+state.month,today=now(),publicDemo=state.data.publicDemo===true;
  if(state.reportFilters?.key!==key){
@@ -40,7 +56,7 @@ export function analysisShell(state){
   <button class="btn" type="button" data-analysis-view="map" aria-pressed="${showMap}">Satış haritası</button>
  </div>
  </div>
- ${web?i18nHtml`<div class="toolbar">${web}<span class="form-help" data-web-exclusion>Seçili dönemin web siparişleri pazaryeri toplamlarına dahil değildir.</span></div>`:''}
+ ${web?i18nHtml`<div class="toolbar">${web}<span class="form-help" data-web-exclusion hidden>${i18nT(excludedWeb)}</span></div>`:''}
  <div class="report-result" aria-live="polite" ${showMap?'hidden':''}>${loadingState('Rapor hazırlanıyor…')}</div>
  <div data-sales-map-root ${showMap?'':'hidden'}></div></section>`;
 }
@@ -132,10 +148,10 @@ export function analysisResult(report,hidden=[],state=null){
  const summary=i18nHtml`<div class="report-metrics analysis-metrics" data-analysis-amounts="${amounts}">${fields.map(([key,label,monetary])=>i18nHtml`<article><div class="analysis-metric-value"><span>${i18nT(label)}</span><strong>${formatSalesMeasure(values[key],monetary)}</strong></div></article>`).join('')}</div>`+
   (policy?marketplaceTable(report,fields,values):'');
  const notes=report.notes.filter(note=>!note.endsWith(': seçilen dönemin tamamı henüz aktarılmadı.'));
- const incomplete=report.series.some(series=>series.days.some(day=>day.coverageLimited));
+ const coverage=analysisCoverageNote(report);
  const range=report.from===state?.data?.marketplaceSales?.historyStart&&report.to===now()?'':i18nHtml`<p class="report-note">Seçili dönem ${date(report.from)} – ${date(report.to)}</p>`;
  const distribution=sales?i18nHtml`<section class="report-panel monthly-sales"><div class="report-section-title"><h2>Pazaryeri satışları</h2></div>${sales.table}</section>`:'';
  const daily=dailyManagerAllowed(state)?i18nHtml('<details class="report-panel" data-manager-summary><summary><strong>Günlük yönetici raporu</strong> · Son iki tam gün</summary><div data-manager-figures aria-live="polite"></div></details>'):'';
- return i18nHtml`${range}${incomplete?i18nHtml('<p class="report-note">Toplamlar doğrulanmış kayıtları içerir.</p>'):''}<p class="report-export-status" role="status"></p>${summary}${daily}${insightSection(state,report)}${brandTurnover(report,state)}${distribution}${notes.map(n=>i18nHtml`<p class="report-warning">${esc(n)}</p>`).join('')}<section class="report-panel report-products" data-report-products>${reportProducts(report.products,{report})}</section>${chart}`;
+ return i18nHtml`${range}${coverage?i18nHtml`<p class="report-note">${i18nT(coverage)}</p>`:''}<p class="report-export-status" role="status"></p>${summary}${daily}${insightSection(state,report)}${brandTurnover(report,state)}${distribution}${notes.map(n=>i18nHtml`<p class="report-warning">${esc(n)}</p>`).join('')}<section class="report-panel report-products" data-report-products>${reportProducts(report.products,{report})}</section>${chart}`;
 }
 

@@ -2,8 +2,9 @@
 declare(strict_types=1);
 require dirname(__DIR__).'/bootstrap.php';
 
-use Omnigo\{Database,DeliveryCipher,DeliverySchema,DirectMarketplaceHealth,DirectMarketplaceReadClient,
-    DirectMarketplaceServicePage,DirectMarketplaceSyncAdapter,Repository,SalesDecisionEvidence};
+use Omnigo\{Database,DeliveryCipher,DeliverySchema,DirectMarketplaceHealth,DirectMarketplacePages,DirectMarketplaceReadClient,
+    DirectMarketplaceServicePage,DirectMarketplaceSyncAdapter,FinanceSchema,RecentOrderSchema,Repository,
+    SalesDecisionEvidence,SalesPolicy,ShopifySales};
 
 function decisionCheck(bool $ok,string $case):void
 {
@@ -13,6 +14,8 @@ function decisionCheck(bool $ok,string $case):void
 $db=new Database(['dsn'=>'sqlite::memory:']);
 $db->pdo->exec(file_get_contents(__DIR__.'/schema.sqlite.sql'));
 DeliverySchema::install($db);
+RecentOrderSchema::install($db);
+FinanceSchema::install($db);
 $repo=new Repository($db);
 $company=$repo->createCompany('Test',[]);
 $other=$repo->createCompany('Other',[]);
@@ -91,6 +94,54 @@ $saveClaims('idefix',[['status'=>'approved','claimId'=>'claim']+$claim]);
 $saveClaims('pazarama',[['status'=>'10','recordType'=>'order_line']+$claim]);
 $saveClaims('koctas',[['status'=>'CLOSED','claimId'=>'claim','compliant'=>true]+$claim]);
 $saveClaims('pttavm',[['status'=>'iade']+$claim]);
+$newRequest=['id'=>'supplement:B','lineId'=>'B','claimId'=>'supplement','createdAt'=>'2027-01-01T06:00:00Z',
+    'status'=>'CLOSED','compliant'=>true]+$claim;
+$db->run('INSERT INTO records(company_id,kind,payload,updated) VALUES(?,?,?,?)',[$company,'integration_koctas','{}',$at]);
+$connection=$db->insertId().':1';
+$newEntries=['supplement:B'=>['claim'=>$newRequest,'connection'=>$connection,'at'=>strtotime($at)],
+    'supplement:C'=>['claim'=>['id'=>'supplement:C','lineId'=>'C']+$newRequest,'connection'=>'old','at'=>strtotime($at)]];
+$db->run('INSERT INTO finance_sync(company_id,provider,payload) VALUES(?,?,?)',
+    [$company,'new_ret_koctas',json_encode(['entries'=>$newEntries],JSON_THROW_ON_ERROR)]);
+$preference=static function(string $key,array $data)use($db):void{
+    $db->run('INSERT INTO application_preferences(preference_key,preference_value,version,updated) VALUES(?,?,1,0)',
+        [$key,json_encode($data,JSON_THROW_ON_ERROR)]);
+};
+$preference('direct_marketplace:'.$company.':mediamarkt',[]);
+$mirakl=DirectMarketplaceServicePage::parse('mediamarkt','requests',['data'=>[
+    ['id'=>'request','order_id'=>'example','state'=>'CLOSED','date_created'=>'2027-01-01T12:00:00Z',
+        'return_lines'=>[['order_line_id'=>'A','quantity'=>1]]],
+    ['id'=>'pending','order_id'=>'example','state'=>'RECEIVED','date_created'=>'2027-01-01T12:00:00Z',
+        'return_lines'=>[['order_line_id'=>'B','quantity'=>1]]],
+    ['id'=>'prior','order_id'=>'example','state'=>'CLOSED','date_created'=>'2026-12-31T12:00:00Z',
+        'return_lines'=>[['order_line_id'=>'C','quantity'=>1]]],
+]],0);
+$preference(DirectMarketplaceSyncAdapter::stateKey($company,'mediamarkt','requests'),
+    ['connectionVersion'=>1,'lastCompletedAt'=>$at,'requests'=>['items'=>$mirakl['items']]]);
+$preference('direct_marketplace:'.$other.':shopify',[]);
+$preference(DirectMarketplaceSyncAdapter::stateKey($other,'shopify','orders'),
+    ['connectionVersion'=>1,'lastThrough'=>strtotime('2027-01-02T01:00:00Z')]);
+$shopifyClaims=[];
+$shopifySales=[];
+$pageInfo=['hasNextPage'=>false];
+$money=['shopMoney'=>['amount'=>'1.05','currencyCode'=>'TRY']];
+foreach(['ok','status','sku','quantity','pending','duplicate','duplicate','test','partial','early','cancel'] as $i=>$case){
+    $order=['id'=>'gid://shopify/Order/'.($i+1),'name'=>'#'.$case,'test'=>$case==='test','createdAt'=>$at,
+        'updatedAt'=>'2027-01-01T11:00:00Z','cancelledAt'=>$case==='cancel'?$at:null,'displayFulfillmentStatus'=>'FULFILLED',
+        'totalReceivedSet'=>$money,'totalRefundedSet'=>$case==='partial'?['shopMoney'=>['amount'=>'0.10','currencyCode'=>'TRY']]:$money,
+        'lineItems'=>['nodes'=>[['id'=>'L1','sku'=>'A','title'=>'Product','quantity'=>1]]]];
+    $mapped=DirectMarketplacePages::orders('shopify',['nodes'=>[$order],'pageInfo'=>$pageInfo],0)['items'][0];
+    $db->run('INSERT INTO recent_orders(company_id,provider,external_id,payload,updated) VALUES(?,?,?,?,?)',
+        [$other,'shopify',$mapped['externalId'],json_encode($mapped,JSON_THROW_ON_ERROR),$at]);
+    $shopifySales[$case]=$mapped['externalId'];
+    $shopifyClaims[]=$order+['returnStatus'=>'RETURNED','returns'=>[['id'=>'gid://shopify/Return/'.$i,
+        'status'=>$case==='pending'?'OPEN':'CLOSED','createdAt'=>$case==='early'?'2026-12-01T00:00:00Z':'2027-01-01T10:00:00Z',
+        'lines'=>$case==='status'?[]:[['id'=>'gid://shopify/ReturnLineItem/'.$i,'quantity'=>$case==='quantity'?2:1,
+            'fulfillmentLineItem'=>['lineItem'=>['sku'=>$case==='sku'?'B':'A']]]]]]];
+}
+$shopifyPage=DirectMarketplaceServicePage::parse('shopify','requests',['nodes'=>$shopifyClaims,'pageInfo'=>$pageInfo,'returnDetails'=>true],0);
+$preference(DirectMarketplaceSyncAdapter::stateKey($other,'shopify','requests'),[
+    'connectionVersion'=>1,'lastCompletedAt'=>'2027-01-02T01:00:00Z',
+    'requests'=>['items'=>$shopifyPage['items'],'returnDetails'=>true,'through'=>'2027-01-02T00:00:00Z']]);
 $db->pdo->exec('PRAGMA query_only=ON');
 $accepted=['returned'=>105,'lines'=>[0=>105]];
 $none=['returned'=>0,'lines'=>[]];
@@ -98,9 +149,43 @@ foreach(['hepsiburada','n11','idefix','koctas'] as $provider){
     decisionCheck($reader($provider)->refunds($refund)===$accepted,$provider.' verified claim');
     decisionCheck($reader($provider,[],$other)->refunds($refund)===$none,$provider.' company scope');
 }
-foreach(['pttavm','pazarama','amazontr','shopify','mediamarkt','teknosa','trendyol','ciceksepeti'] as $provider){
+foreach(['pttavm','pazarama','amazontr','shopify','teknosa','trendyol','ciceksepeti'] as $provider){
     decisionCheck($reader($provider)->refunds($refund)===$none,$provider.' no qualifying request');
 }
+$paid=$refund;
+$paid['products'][0]['netQuantity']=null;
+foreach(['koctas','mediamarkt'] as $provider){
+    $proofReader=$reader($provider);
+    decisionCheck($proofReader->refunds($paid)===$accepted,$provider.' paid full amount with exact requested quantity');
+    $partial=$paid;
+    $partial['products'][0]['returnCents']=$partial['returnCents']=85;
+    decisionCheck($proofReader->refunds($partial)===$none,$provider.' no partial quantity inference');
+    $different=$paid;
+    $different['products'][0]['lineId']='B';
+    decisionCheck($proofReader->refunds($different)===($provider==='koctas'?$accepted:$none),$provider.' catch-up or pending');
+    $different['products'][0]['lineId']='C';
+    decisionCheck($proofReader->refunds($different)===$none,$provider.' old connection or impossible timing');
+}
+foreach(['pttavm','koctas','mediamarkt','teknosa','shopify'] as $provider){
+    decisionCheck($reader($provider)->classify($source)===$zero,$provider.' status without cancellation request');
+}
+$shopReader=$reader('shopify',[],$other);
+$sales=[];
+foreach(ShopifySales::rows($db,$other,'2026-12-31','2027-01-02') as $row){
+    $order=json_decode($row['payload'],true,64,JSON_THROW_ON_ERROR);
+    $sales[$order['externalId']]=$order;
+}
+decisionCheck(!isset($sales[$shopifySales['test']]),'Shopify test orders excluded');
+foreach($sales as $id=>$order){
+    $valid=$id===$shopifySales['ok'];
+    decisionCheck($shopReader->refunds($order)===['returned'=>$valid?105:0,'lines'=>[]],'Shopify claim '.$id);
+    $projected=(new SalesPolicy($db,$other,'shopify',false))->apply(['source'=>$order,'order'=>$order]);
+    decisionCheck($projected['order']['netCents']===($valid?0:105),'Shopify amount '.$id);
+}
+$original=$sales[$shopifySales['ok']];
+decisionCheck($reader('shopify')->refunds($original)===$none,'Shopify store isolation');
+decisionCheck($shopReader->refunds(['createdAt'=>'2026-12-31T20:59:59Z']+$original)===$none,'Shopify period boundary');
+decisionCheck($shopReader->refunds(['grossCents'=>204,'returnCents'=>204]+$original)===$none,'Shopify amount mismatch');
 $hbClaims=$reader('hepsiburada');
 foreach(['B','C','D','E','F'] as $key){
     $refund['products'][0]['lineId']=$key;

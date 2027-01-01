@@ -15,7 +15,7 @@ final class SalesAnalytics
         private ?array $decisionReceipts=null,
         private ?ManualSalesTotals $manualTotals=null
     ) {}
-    public function report(array $user,int $company,string $channel,string $from,string $to,int $page=0,int $limit=25,?\DateTimeImmutable $cutoff=null,bool $historyPreset=false,?SalesProvinceReport $map=null): array
+    public function report(array $user,int $company,string $channel,string $from,string $to,int $page=0,int $limit=25,?\DateTimeImmutable $cutoff=null,bool $historyPreset=false,?SalesProvinceReport $map=null,bool $summaryOnly=false): array
     {
         Validation::date($from);Validation::date($to);
         $zone=new \DateTimeZone('Europe/Istanbul');
@@ -31,7 +31,7 @@ final class SalesAnalytics
         $base=['channel'=>$channel,'from'=>$from,'to'=>$to,'available'=>false,'products'=>[],'topProducts'=>[],'page'=>$page,'hasMore'=>false];
         $provider=$web?'vizyona-web':(MarketplaceSalesSummary::REPORT_PROVIDERS[$channel]??null);
         if ($provider===null) return [...$base,'message'=>'Bu pazaryerinin günlük satış ve ürün aktarımı henüz hazır değil.'];
-        $read=function() use($company,$base,$start,$end,$from,$to,$page,$limit,$provider,$customerView,$map,$channel,$closing,$web) {
+        $read=function() use($company,$base,$start,$end,$from,$to,$page,$limit,$provider,$customerView,$map,$channel,$closing,$web,$summaryOnly) {
             $closed=$closing?->includes($channel)===true;
             $onlyClosed=$closed&&$from>=ClosingSales::MONTH.'-01'&&$to<=ClosingSales::MONTH.'-31';
             $direct=DirectOrderSales::supports($provider);
@@ -118,6 +118,7 @@ final class SalesAnalytics
                     $totals[$field]+=$count;
                     $days[$day][$field]+=$count;
                 }
+                if($summaryOnly)continue;
                 $units=$customerView?($approved?SalesUnitTotals::quantity($order,'netQuantity'):SalesUnitTotals::activeOrder($entry['source'])):SalesUnitTotals::quantity($entry['source'],'quantity');
                 $totals['orderedUnits']=SalesUnitTotals::add($totals['orderedUnits'],$units);
                 $totals['soldUnits']=SalesUnitTotals::add($totals['soldUnits'],$customerView?$units:SalesUnitTotals::quantity($order,'netQuantity'));
@@ -144,7 +145,7 @@ final class SalesAnalytics
             if($map!==null)return [...$base,'available'=>true,
                 'partialHistory'=>$coverageStart>$start||$separateCoverage||$unverifiedDays!==[],
                 'asOf'=>$coverageEnd->format(DATE_ATOM)];
-            $products=(new SalesProductImages($this->db))->attach($company,$provider,array_values($products));
+            $products=$summaryOnly?[]:(new SalesProductImages($this->db))->attach($company,$provider,array_values($products));
             $units=$customerView?'quantity':'netQuantity';
             $amount=$customerView?'salesTurnoverCents':'netCents';
             if($customerView)$products=array_values(array_filter($products,static fn(array $row):bool=>$row['quantity']!==0));
