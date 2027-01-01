@@ -43,11 +43,13 @@ $key=tempnam(sys_get_temp_dir(),'ptt-test');file_put_contents($key,random_bytes(
 try{
  $vault=new IntegrationVault($db,$key);$config=['apiKey'=>'test','accessToken'=>'test','revision'=>'v1','enabled'=>true,'storeName'=>'Test Mağaza','startDate'=>date('Y-m-d').'T00:00:00+03:00','connectedAt'=>time(),'restoreShipments'=>true];
  $vault->save(1,$config,'pttavm');$cipher=new DeliveryCipher($key);$delivery=new DeliveryRepository($db,$cipher);ShipmentOrderIngestor::activate($db,1,time());
- $payloads=[$a,$b];$error=false;$headers=[];
- $reader=new MarketplaceReadClient(function($url,$requestHeaders)use(&$payloads,&$error,&$headers){
+ $payloads=[$a,$b];$error=false;$headers=[];$invalidAt=null;
+ $reader=new MarketplaceReadClient(function($url,$requestHeaders)use(&$payloads,&$error,&$headers,&$invalidAt){
   check(str_starts_with($url,'https://integration-api.pttavm.com/api/v1/orders/search?'),'Yalnız sabit HTTPS okuma servisi');
   if(!$headers)usleep(1100000); // A real request duration must not schedule the next call before its cooldown.
-  $headers[]=$requestHeaders;if($error)return ['status'=>429,'retryAfter'=>120];return ['status'=>200,'body'=>json_encode($payloads)];
+  $headers[]=$requestHeaders;if($error)return ['status'=>429,'retryAfter'=>120];
+  if(count($headers)===$invalidAt)return ['status'=>422];
+  return ['status'=>200,'body'=>json_encode($payloads)];
  });
  $adapter=new PttavmSyncAdapter($db,$vault,$delivery,$reader);
  (new SyncQueue($db))->enqueue(1,'PTT AVM');(new SyncQueue($db,['PTT AVM'=>$adapter]))->runOne(null,null,time()+40);
@@ -85,7 +87,17 @@ try{
  check($summary['channels'][0]['available']&&$summary['channels'][0]['periods']['month']['grossCents']===36000,'Satış özeti ve indirimler');
  $list=(new OrderList($db,new OrderDetails($db,$cipher)))->listing(['role'=>'admin'],1,['provider'=>'pttavm','from'=>date('Y-m-d'),'to'=>date('Y-m-d')]);
  check($list['total']===2&&$list['items'][0]['id']<0,'Sipariş listesi ve ayrıntı kapsamı');
+ $reset();$pending=json_decode($db->one("SELECT payload FROM records WHERE kind='sync_pttavm'")['payload'],true);
+ $pending['historyLastSuccessAt']=gmdate('c',time()-120);
+ $db->run("UPDATE records SET payload=? WHERE kind='sync_pttavm'",[json_encode($pending,JSON_THROW_ON_ERROR)]);
+ $invalidAt=count($headers)+2;
+ try{$adapter->syncReadOnly(1,time()+40);throw new RuntimeException('Geçmişteki hata atlandı');}
+ catch(SyncFailure $failure){check($failure->httpStatus===422,'Geçmiş doğrulama hatası kuyruğa iletilir');}
  $payloads[0]=fixture('PTT-ONE','iptal');$reset();$adapter->syncReadOnly(1,time()+40);
+ $pending=json_decode($db->one("SELECT payload FROM records WHERE kind='sync_pttavm'")['payload'],true);
+ check(count($headers)===$invalidAt+1&&$pending['historyFailure']['code']===422&&$pending['phase']==='error'
+     &&$db->one("SELECT COUNT(*) n FROM recent_orders WHERE provider='pttavm'")['n']===2,
+     'Geçmiş denetimi beklerken yeni iptal işlenir ve aynı sipariş tekrar yazılmaz');
  check($delivery->listing(1,'Ankara','PTT AVM','all',0)['items'][0]['orderNumber']==='PTT-TWO','İptal yalnız ilgili siparişi evraktan çıkarır');
  $before=$db->all("SELECT * FROM recent_orders");$error=true;$reset();
  $db->run("UPDATE jobs SET next_run=0 WHERE provider='PTT AVM'");(new SyncQueue($db,['PTT AVM'=>$adapter]))->runOne();

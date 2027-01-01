@@ -30,7 +30,7 @@ final class AutonomyHealth
             $before = $old[$id]['pending'] ?? [];
             $store = $current[$id] ?? null;
             $channels = is_array($store['channels'] ?? null) ? $store['channels'] : [];
-            $issues = $pending = $alerts = [];
+            $issues = $pending = $alerts = $delays = [];
             $missing = !$at || !is_array($store['channels'] ?? null);
             $stale = $at && $now - $at >= self::AGE;
             if ($missing || $stale || $incomplete) {
@@ -44,6 +44,24 @@ final class AutonomyHealth
                 foreach (self::errors($channels, $store['queueErrors'] ?? [],$at) as $key=>$message) {
                     $start = $before[$key] ?? null;
                     $since = is_int($start) && $start > 0 && $start <= $prior && $prior <= $at ? $start : $at;
+                    // A completed poll between samples separates two incidents. A queue
+                    // failure or a login problem still has its own independent lifetime.
+                    if (str_ends_with($key,'.orders') && substr_count($key,'.')===1) {
+                        $market = explode('.',$key,2)[0];
+                        $sample = $channels[$market]['orders'] ?? null;
+                        $last = is_array($sample) ? ($sample['lastSuccessAt'] ?? null) : null;
+                        $success = is_string($last) && preg_match('/^\d{4}-\d{2}-\d{2}T/', $last) ? strtotime($last) : false;
+                        $previousDelay = $old[$id]['delays'][$key] ?? null;
+                        $delays[$key] = is_int($previousDelay) && $previousDelay > 0 && $previousDelay <= $since ? $previousDelay : $since;
+                        if ($success && $success > $prior && $success <= $at && $since < $at
+                            && in_array($sample['status'] ?? '', ['error','retry','stale','delayed'], true)) {
+                            $since = $at;
+                        }
+                        // Keep persistent latency visible even if occasional polls succeed.
+                        if ($at - $delays[$key] >= 900 && $since > $delays[$key] && $at - $since <= 300) {
+                            $alerts[$key] = $issues[] = MarketplaceCatalog::LABELS[$market].' sipariş aktarımında 15 dakikadır tekrarlayan gecikmeler var.';
+                        }
+                    }
                     $pending[$key] = $since;
                     // Re-reading the same snapshot cannot turn a transient failure into an alert.
                     if ($at - $since > 300) {
@@ -55,6 +73,7 @@ final class AutonomyHealth
             if (isset($pending['snapshot']) && $now - $pending['snapshot'] >= self::AGE) $alerts['snapshot'] = $issues[0];
             $result['stores'][$id] = ['alerts'=>$alerts, 'issues'=>array_values(array_unique($issues)), 'pending'=>$pending,
                 'channels'=>$missing ? (int)($old[$id]['channels'] ?? 0) : count($channels)];
+            if ($delays) $result['stores'][$id]['delays']=$delays;
         }
         return $result;
     }

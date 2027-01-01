@@ -54,6 +54,9 @@ final class N11SyncAdapter implements ScheduledReadAdapter
             $state['scan']=$scan;$state['phase']='syncing';unset($state['failure']);
             $store->commit($companyId,$row,$config,$state,$page,$reset,$complete,$deliveryItems);
             $this->delay=$complete?900:60;
+        } catch (ProviderRequestDeferred $deferred) {
+            // No page was requested. Keep the stored cursor and any earlier diagnostic intact.
+            throw $deferred;
         } catch (\Throwable $error) {
             // Store a safe diagnostic without advancing the cursor or replacing valid sales.
             $old=$row?json_decode($row['payload'],true,32,JSON_THROW_ON_ERROR):[];

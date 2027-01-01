@@ -12,8 +12,11 @@ try{
  $vault=new IntegrationVault($db,$key);$cipher=new DeliveryCipher($key);$delivery=new DeliveryRepository($db,$cipher);
  $zone=new DateTimeZone('Europe/Istanbul');$now=new DateTimeImmutable('now',$zone);
  $config=['apiKey'=>'test','accessToken'=>'test','revision'=>'r1','enabled'=>true,'storeName'=>'Test Mağaza','startDate'=>$now->modify('-145 days')->format(DATE_ATOM)];$vault->save(1,$config,'pttavm');
- $requests=[];$failAt=null;$pauseCount=0;
- $reader=new MarketplaceReadClient(function($url)use(&$requests,&$failAt){parse_str(parse_url($url,PHP_URL_QUERY),$q);$requests[]=$q;if(count($requests)===$failAt)return ['status'=>429,'retryAfter'=>180];return ['status'=>200,'body'=>'[]'];});
+ $requests=[];$failAt=null;$pauseCount=0;$failure=['status'=>429,'retryAfter'=>180];
+ $reader=new MarketplaceReadClient(function($url,$headers,$deadline)use(&$requests,&$failAt,&$failure){
+     parse_str(parse_url($url,PHP_URL_QUERY),$q);$requests[]=$q+['deadline'=>$deadline];
+     return count($requests)===$failAt?$failure:['status'=>200,'body'=>'[]'];
+ });
  $adapter=new PttavmSyncAdapter($db,$vault,$delivery,$reader,function()use(&$pauseCount){$pauseCount++;});
  $state=fn()=>json_decode($db->one("SELECT payload FROM records WHERE company_id=1 AND kind='sync_pttavm'")['payload'],true);
  $reset=function()use($db,$state){$s=$state();$s['nextRequestAt']=0;$db->run("UPDATE records SET payload=? WHERE company_id=1 AND kind='sync_pttavm'",[json_encode($s)]);$db->run("UPDATE jobs SET next_run=0 WHERE company_id=1 AND provider='PTT AVM'");};
@@ -43,15 +46,65 @@ try{
  check(count($requests)===9&&isset($state()['scan'])&&$monitor->check(1,'pttavm',false)===null,'Çok uzun geçmiş sekiz pencere sınırında kalır; eksik kontrol sağlıklı sayılmaz');
  $reset();$requests=[];$queue->runOne(null,null,time()+10);
  check(count($requests)===1&&isset($state()['scan']),'Süre daralınca güncel aktarım korunur ve geçmiş sonraki işe kalır');
+ $reset();$requests=[];$before=$state();$started=time();
+ $queue->runOne(null,['PTT AVM'],$started+3);
+ $job=$db->one("SELECT * FROM jobs WHERE company_id=1 AND provider='PTT AVM'");
+ check(!$requests&&$before===$state()&&$job['state']==='pending'&&(int)$job['attempts']===0&&$job['error']===null&&(int)$job['next_run']>$started,
+     'İlk bağlantıya süre yetmezse sipariş, başarı zamanı ve hata sayacı değişmeden iş ertelenir');
+ $queue->enqueue(2,'PTT AVM');
+ $other=$db->one("SELECT * FROM jobs WHERE company_id=2 AND provider='PTT AVM'");
+ $reset();$requests=[];$queue->runOne(null,['PTT AVM'],time()+22,[],1);
+ check(count($requests)===1&&$state()['scan']===$before['scan']&&$state()['reconciliationDraft']===$before['reconciliationDraft'],
+     'Kalan sürede sıradaki mağazanın güncel siparişleri için yer bırakılır, geçmiş ilerletilmez');
+ $reset();$requests=[];$deadline=time()+40;$queue->runOne(null,['PTT AVM'],$deadline,[],1);
+ check(count($requests)>1&&$requests[0]['deadline']===$deadline&&$requests[1]['deadline']<=$deadline-11&&!isset($state()['scan']),
+     'Yeterli sürede geçmiş kaldığı yerden daha kısa bir istek süresiyle devam eder');
+ check($other===$db->one("SELECT * FROM jobs WHERE company_id=2 AND provider='PTT AVM'"),'Sıradaki mağazanın işine dokunulmaz');
+ $db->run("UPDATE jobs SET next_run=? WHERE company_id=2 AND provider='PTT AVM'",[time()+3600]);
+ $expired=$state();$expired['historyLastSuccessAt']=gmdate('c',time()-120);$saveState($expired);
+ $reset();$requests=[];$failAt=2;$failure=['status'=>200,'body'=>'{}'];$started=time();
+ $queue->runOne(null,['PTT AVM'],time()+40);
+ $failed=$state();$job=$db->one("SELECT * FROM jobs WHERE company_id=1 AND provider='PTT AVM'");
+ check(count($requests)===2&&(int)$job['attempts']===1&&$job['error']!==null&&$failed['phase']==='error'&&$failed['code']===422
+     &&!empty($failed['recentOrders']['historyBackoff'])&&$failed['recentOrders']['historyNextAt']>=$started+300
+     &&$failed['historyFailure']['code']===422&&$failed['reconciliationReference']===$expired['reconciliationReference'],
+     'İlk geçmiş sayfası geçersizse gerçek hata ve eski mutabakat kanıtı korunur');
+ $failAt=null;$reset();$requests=[];$queue->runOne(null,['PTT AVM'],time()+40);
+ $waiting=$state();$job=$db->one("SELECT * FROM jobs WHERE company_id=1 AND provider='PTT AVM'");
+ check(count($requests)===1&&$job['state']==='pending'&&(int)$job['next_run']<=time()+60
+     &&count($waiting['recentOrders']['orderReadCoverage'])===count($failed['recentOrders']['orderReadCoverage'])+1
+     &&$waiting['historyFailure']===$failed['historyFailure']&&$waiting['phase']==='error'&&$monitor->check(1,'pttavm',false)===null
+     &&(new \Omnigo\IntegrationHealthSnapshot($db))->company(1)['pttavm']['status']==='error',
+     'Geçmişteki 422 güncel siparişleri yarım saat durdurmaz ve tek güncel okuma geçmiş hatasını kapatmaz');
+ $health=(new \Omnigo\ConnectionHealth($db))->report(['role'=>'admin'])['items'][0];
+ check($health['status']==='retry'&&str_contains($health['message'],'Geçmiş'),'Geçmişteki aksama bağlantı ekranında ayrı gösterilir');
+ $waiting['recentOrders']['historyNextAt']=time()-1;$saveState($waiting);
+ $reset();$requests=[];$queue->runOne(null,['PTT AVM'],time()+40);
+ check(isset($state()['scan'])&&isset($state()['historyFailure'])&&$monitor->check(1,'pttavm',false)===null,
+     'Yarım kalan tarama düzelme kanıtı olmaz');
+ $reset();$requests=[];$queue->runOne(null,['PTT AVM'],time()+40);
+ $complete=$state();
+ check($complete['phase']==='ready'&&!isset($complete['code'])&&!isset($complete['historyFailure'])
+     &&empty($complete['recentOrders']['historyBackoff'])&&!isset($complete['recentOrders']['historyNextAt'])
+     &&$monitor->check(1,'pttavm',false)['state']==='healthy','Geçmiş hatası tam taramadan sonra kapanır');
+ $complete['historyLastSuccessAt']=gmdate('c',time()-120);$saveState($complete);
+ $reset();$requests=[];$failAt=2;$failure=['status'=>403];$queue->runOne(null,['PTT AVM'],time()+40);
+ $blocked=$db->one("SELECT * FROM jobs WHERE company_id=1 AND provider='PTT AVM'");
+ check($blocked['state']==='blocked'&&$blocked['error']===SyncQueue::AUTHORIZATION_ERROR&&$state()['code']===403,
+     'Geçmişteki gerçek yetki reddi işin tamamını engeller');
+ $failAt=null;
+ for($pass=0;$pass<2;$pass++){$reset();$requests=[];$queue->runOne(null,['PTT AVM'],time()+40);}
+ check($state()['phase']==='ready'&&!isset($state()['historyFailure']),'Yetki dönüşü tam tarama doğrulanır');
  \Omnigo\ProviderRequestGate::install($db);
- $due=$state()['nextRequestAt'];
+ $due=$state()['nextRequestAt'];$requests=[];
  $db->run("UPDATE jobs SET next_run=0 WHERE company_id=1 AND provider='PTT AVM'");
  check($queue->runOne(null,['PTT AVM'],time()+40),'Yerel bekleme kontrolü çalışmalı');
  $job=$db->one("SELECT * FROM jobs WHERE company_id=1 AND provider='PTT AVM'");
  $gate=$db->one("SELECT retry_until FROM provider_request_gates WHERE company_id=1 AND provider='pttavm'");
- check($job['state']==='pending'&&(int)$job['attempts']===0&&$job['error']===null&&(int)$job['next_run']===$due&&count($requests)===1,'Yerel bekleme hata ve yeni istek oluşturmamalı');
+ check($job['state']==='pending'&&(int)$job['attempts']===0&&$job['error']===null&&(int)$job['next_run']===$due&&!$requests,'Yerel bekleme hata ve yeni istek oluşturmamalı');
  check($gate&&(int)$gate['retry_until']===0,'Yerel sipariş beklemesi diğer PTT aktarım türlerini engellememeli');
- $reset();$failAt=2;
+ $expired=$state();$expired['historyLastSuccessAt']=gmdate('c',time()-120);$saveState($expired);
+ $reset();$failAt=3;$failure=['status'=>429,'retryAfter'=>180];
  $queue->runOne(null,['PTT AVM'],time()+40);
  $gate=$db->one("SELECT retry_until FROM provider_request_gates WHERE company_id=1 AND provider='pttavm'");
  check((int)$gate['retry_until']>=time()+179&&$state()['code']===429,'Gerçek API sınırı sağlayıcının tüm isteklerinde korunmalı');

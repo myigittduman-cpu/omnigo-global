@@ -33,6 +33,9 @@ final class FrequentOrderAdapter implements FixedCadenceReadAdapter
             $historyStarted=$requestStarted;$historyDelay=900;$historyBackoff=false;$rateLimit=null;
             try{$this->history->syncReadOnly($company,$deadline);$historyDelay=$this->history->nextDelay();}
             catch(\Throwable $error){
+                // The recent page is durable. Revisit the untouched n11 history cursor at the next allowed poll.
+                if($this->provider==='n11'&&$error instanceof ProviderRequestDeferred)
+                    throw new ProviderRequestDeferred(max($recent['nextRequestAt'],$error->retryAt));
                 if($error instanceof SyncFailure&&in_array($error->httpStatus,[401,403],true))throw $error;
                 $historyDelay=max(300,$error instanceof SyncFailure?$error->retryAfter:0);
                 $historyBackoff=true;

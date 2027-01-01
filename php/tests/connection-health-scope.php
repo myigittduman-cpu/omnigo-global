@@ -274,3 +274,27 @@ $db->run('UPDATE companies SET name=? WHERE id=?',['VİZYONA',$one]);
 $web=$health->report($admin,0,$one)['vizyonaWeb']??[];
 check(isset($web['configured'],$web['sourceState'])&&!array_diff(array_keys($web),['configured','sourceState','attemptedAt']),'Only web source health is exposed');
 check(!isset($health->report($admin,0,$two)['vizyonaWeb'])&&!isset($health->report($admin)['vizyonaWeb']),'Web status belongs to one selected store');
+
+// A worker's first unexpired lease must not invalidate an already verified order recovery.
+foreach(['n11'=>'n11','pttavm'=>'PTT AVM'] as $key=>$channel){
+    $base=['lastSuccessAt'=>gmdate('c',$now-30),'watermark'=>gmdate('c',$now-30),'startDate'=>'2026-11-01T00:00:00Z',
+        $key==='n11'?'salesPublished':'ordersPublished'=>true];
+    if($key==='n11')$saveState('integration_n11',[]);
+    $saveState('sync_'.$key,$base);
+    $db->run("UPDATE records SET payload=? WHERE company_id=? AND kind='integration_health'",[json_encode([$key=>[
+        'open'=>true,'detectedAt'=>gmdate('c',$now-600),'waitingFor'=>[$channel=>gmdate('c',$now-700)]
+    ]],JSON_THROW_ON_ERROR),$one]);
+    $db->run("INSERT INTO jobs(company_id,provider,state,next_run,attempts,lease_until) VALUES(?,?,'running',?,1,?)",[$one,$channel,$now,$now+90]);
+    $reportStatus=static fn()=>array_column($health->report($admin,0,$one)['items'],null,'channel')[$channel]['status'];
+    check($reportStatus()==='ready','A verified order read survives the next poll for '.$key);
+    foreach([['lastSuccessAt'=>gmdate('c',$now-180)],['phase'=>'error'],['failure'=>true],
+        ['recentOrders'=>['historyBackoff'=>true]],['financialSnapshotHeld'=>true]] as $change){
+        $db->run('UPDATE records SET payload=? WHERE company_id=? AND kind=?',[json_encode($change+$base,JSON_THROW_ON_ERROR),$one,'sync_'.$key]);
+        check($reportStatus()==='error','An old, incomplete or failed read cannot prove recovery for '.$key);
+    }
+    $db->run('UPDATE records SET payload=? WHERE company_id=? AND kind=?',[json_encode($base,JSON_THROW_ON_ERROR),$one,'sync_'.$key]);
+    foreach([[2,$now+60],[1,$now-1]] as [$attempts,$until]){
+        $db->run('UPDATE jobs SET attempts=?,lease_until=? WHERE company_id=? AND provider=?',[$attempts,$until,$one,$channel]);
+        check($reportStatus()==='error','Retries and expired claims must not clear the incident for '.$key);
+    }
+}

@@ -278,6 +278,11 @@ final class ConnectionHealth
                 if($status==='error'&&($j['state']??null)==='blocked'&&SyncQueue::authorizationDenied($j['error']??null))
                     $message='Pazaryeri mevcut API bilgileriyle erişimi reddediyor. Bağlantı yetkilendirmesinin kontrolü gerekiyor; son alınan veriler korunuyor.';
                 $isolated=(new OrderImportQueue($this->db))->count($id,$key);
+                if($connected && $key==='pttavm' && !empty($s['recentOrders']['historyBackoff'])
+                    && !in_array($status,['error','missing_queue'],true)){
+                    $status='retry';
+                    $message='Geçmiş sipariş taraması tamamlanamadı. Güncel siparişler ayrı kontrol ediliyor.';
+                }
                 if($connected&&($isolated||!empty($s['financialSnapshotHeld']))&&!in_array($status,['error','missing_queue'],true)){
                     $status='retry';$message=$isolated.' siparişin kaynak kontrolü bekleniyor. Diğer siparişler aktarılıyor; çelişkili tutarlar yerine son doğrulanmış satış özeti korunuyor.';
                 }
@@ -332,12 +337,14 @@ final class ConnectionHealth
                     $orderSuccess=$last;
                     // Claiming a lease increments attempts before the first request is sent.
                     $publishedOrders = match($key) {
-                        'pazarama'=>!empty($s['salesPublished']),
-                        'idefix','trendyol'=>!empty($s['ordersPublished']),
+                        'pazarama','n11'=>!empty($s['salesPublished']),
+                        'idefix','trendyol','pttavm'=>!empty($s['ordersPublished']),
                         default=>false,
                     };
                     $firstPoll = $publishedOrders && ($j['state']??null)==='running'
                         && (int)$j['attempts']===1 && empty($j['error']) && (int)$j['lease_until']>time()
+                        && (!in_array($key,['n11','pttavm'],true) || (empty($s['recentOrders']['historyBackoff'])
+                            && !in_array($s['phase']??null,['error','retry'],true)))
                         && empty($s['failure']) && empty($s['financialSnapshotHeld'])
                         && strtotime($last??'')<=time()+30;
                     if($status==='running'&&$last&&$salesPublished&&((int)($j['attempts']??0)===0||$firstPoll)

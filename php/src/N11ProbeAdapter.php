@@ -19,6 +19,8 @@ final class N11ProbeAdapter implements ReadOnlyAdapter
         try{
             $data=($this->reader??new N11ReadClient())->packages(N11Credentials::fromArray($config),$start->getTimestamp()*1000,$end->getTimestamp()*1000,0,$deadline);
             $preview=N11Preview::map($data['content']);
+        }catch(ProviderRequestDeferred $deferred){
+            throw $deferred;
         }catch(\Throwable $error){$state['failure']=N11Diagnostics::failure($error);$this->persist($companyId,$row,$config,$state);throw $error;}
         $this->persist($companyId,$row,$config,['phase'=>'review_ready','checkedAt'=>gmdate('c'),'periodStart'=>$start->format(DATE_ATOM),
             'periodEnd'=>$end->format(DATE_ATOM),'limit'=>100,'totalPages'=>$data['totalPages'],'preview'=>$preview,

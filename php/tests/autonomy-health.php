@@ -83,3 +83,29 @@ assertHealth(AutonomyHealth::notification($stock,[],$sample,true,$now,true)[0]==
 assertHealth(AutonomyHealth::notification($stock,[],$sample,true,$now,false)[0]==='Stock Orders');
 assertHealth(AutonomyHealth::notification($problem,['open'=>true,'legacy'=>['Amazon iade']],$sample,true,$now,false)[0]===null);
 echo "Incident lifecycle OK\n";
+
+// The same store and provider must have a new successful read between two failed samples.
+$poll=static function(int $at,string $status,?int $last,array $prior) : array {
+    $order=['status'=>$status,'lastSuccessAt'=>$last===null?null:gmdate('c',$last)];
+    $stores=[
+        1=>['channels'=>['n11'=>['orders'=>$order],'pttavm'=>['orders'=>['status'=>'stale']]]],
+        2=>['channels'=>['n11'=>['orders'=>['status'=>'retry']]]],
+    ];
+    return AutonomyHealth::inspect(['capturedAt'=>$at,'complete'=>true,'stores'=>$stores],$prior,$at);
+};
+$a=$poll($now,'error',$now-196,[]);
+$b=$poll($now+301,'stale',$now+126,$a);
+assertHealth(!isset($b['stores'][1]['alerts']['n11.orders']));
+assertHealth($b['stores'][1]['pending']['n11.orders']===$now+301);
+assertHealth(isset($b['stores'][1]['alerts']['pttavm.orders'],$b['stores'][2]['alerts']['n11.orders']));
+foreach([null,$now-1,$now,$now+302] as $bad) {
+    assertHealth(isset($poll($now+301,'stale',$bad,$a)['stores'][1]['alerts']['n11.orders']));
+}
+assertHealth(isset($poll($now+301,'blocked',$now+225,$a)['stores'][1]['alerts']['n11.orders']));
+assertHealth(isset($poll($now+602,'stale',$now+126,$b)['stores'][1]['alerts']['n11.orders']));
+$c=$poll($now+602,'error',$now+502,$b);
+assertHealth(!isset($c['stores'][1]['alerts']['n11.orders']));
+$d=$poll($now+903,'retry',$now+871,$c);
+assertHealth(str_contains($d['stores'][1]['alerts']['n11.orders'],'gecikme'));
+assertHealth(!isset($poll($now+904,'ready',$now+904,$d)['stores'][1]['delays']['n11.orders']));
+echo "Independent order incident windows OK\n";

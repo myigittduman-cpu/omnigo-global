@@ -39,7 +39,9 @@ final class MarketplaceReadClient
             foreach($value['items'] as $item)if((string)($item['vendorId']??'')!==$config['vendorId'])throw new SyncFailure(422);
             return ['items'=>$value['items'],'complete'=>$page>=max(1,$value['pageCount'])];
         }
-        if(!is_array($value)||!array_is_list($value)||count($value)>=5000)throw new SyncFailure(422);
+        // Associative decoding turns {} into []. Only a JSON list can confirm a PTT order window.
+        if(!is_array($value)||!array_is_list($value)||count($value)>=5000
+            ||!str_starts_with(ltrim($response['body']),'['))throw new SyncFailure(422);
         return ['items'=>$value,'complete'=>true];
     }
     private function request(string $url,array $headers,int $deadline): array
