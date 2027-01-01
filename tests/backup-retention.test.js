@@ -4,7 +4,8 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import {validateManifest,assemble,sha,partName} from '../tools/backup/replica.mjs';
-import {plan,readPlan,pruneOne,validateReceipt} from '../tools/backup/retention-policy.mjs';
+import {plan,readPlan,pruneOne,validateReceipt,checkMembers} from '../tools/backup/retention-policy.mjs';
+import {fetchWeb} from '../tools/backup/web-companion.mjs';
 
 const makeName=i=>'portal-202612'+String(i).padStart(2,'0')+'-000000-abcdef01.ogbackup';
 const rows=Array.from({length:9},(_,i)=>({name:makeName(9-i),bytes:3}));
@@ -41,6 +42,25 @@ function mock(){
   return {dir,client,store,calls};
 }
 const ok={verify:async()=>{},persist:async()=>{}};
+
+test('Only the exact authenticated web sibling can accompany a complete set',async()=>{
+  const file=rows[0].name;
+  const m={file,bytes:3,parts:[{file:partName(file,0),bytes:3}]};
+  const web={bytes:4,sha256:sha('test')};
+  const entries=new Map([[file,3],[file+'.transport.json',100],[partName(file,0),18],[file+'.web',4]]);
+  assert.throws(()=>checkMembers(entries,m),/unverified-web/);
+  assert.throws(()=>checkMembers(entries,m,false,{...web,bytes:2}),/unverified-web/);
+  assert.ok(checkMembers(entries,m,false,web).hasWeb);
+  entries.set(file+'.web.tmp',4);
+  assert.throws(()=>checkMembers(entries,m,false,web),/extra-member/);
+  entries.delete(file+'.web.tmp');
+  entries.delete(file+'.web');
+  assert.throws(()=>checkMembers(entries,m,true,web),/missing-web/);
+  const source={dir:'demo',client:{uapi:async()=>({content:'\x00\x80\xff\n'})}};
+  assert.deepEqual(await fetchWeb(source,file,4),Buffer.from([0,128,255,10]));
+  source.client.uapi=async()=>({content:'\uFFFD'});
+  await assert.rejects(fetchWeb(source,file,1),/web-transfer/);
+});
 
 test('Son yedi kayıt korunur, sekizinci ve daha eskiler en eskiden başlayarak ayrılır',()=>{
   assert.deepEqual(plan(rows,status).retained,rows.slice(0,7));

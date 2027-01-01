@@ -2,7 +2,8 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {generateKeyPairSync,createPublicKey,privateDecrypt,constants} from 'node:crypto';
-export const root=path.resolve(import.meta.dirname,'../..');
+// A separately installed task keeps the same recovery folder and Windows identity.
+export const root=path.resolve(process.env.OMNIGO_BACKUP_DATA_ROOT || path.resolve(import.meta.dirname,'../..'));
 export const recovery=path.join(root,'data/recovery');
 function protect(mode,value){
  const result=spawnSync('powershell.exe',['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',path.join(import.meta.dirname,'protect.ps1'),'-Mode',mode],{input:value.toString('base64'),encoding:'utf8',windowsHide:true,timeout:15000});

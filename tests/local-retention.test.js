@@ -30,6 +30,36 @@ async function fixture(){
   return {local,external,names,run:(disk=connected)=>retainLocal(local,external,disk)};
 }
 
+async function attachWeb(local,name){
+  const data=Buffer.from([0,255,1,99,10,0]);
+  const receipt=JSON.parse(await fs.readFile(path.join(local,name+'.checked.json'),'utf8'));
+  await fs.writeFile(path.join(local,name+'.web'),data);
+  await write(local,name+'.checked.json',{...receipt,web:{bytes:data.length,sha256:sha(data)}});
+  return data;
+}
+
+test('Copy protected and retiring registry files with their own archive to the same disk',async()=>{
+  const {local,external,names,run}=await fixture();
+  for(const name of [names[0],names[8]])await attachWeb(local,name);
+  const data=await fs.readFile(path.join(local,names[0]+'.web'));
+  await run();
+  for(const name of [names[0],names[8]])assert.deepEqual(await fs.readFile(path.join(external,name+'.web')),data);
+  assert.deepEqual(await fs.readFile(path.join(local,names[0]+'.web')),data);
+  await assert.rejects(fs.stat(path.join(local,names[8]+'.web')),{code:'ENOENT'});
+});
+
+test('Missing or conflicting companion blocks retirement even with cached main receipt',async()=>{
+  for(const mode of ['missing','conflict','untracked']){
+    const {local,external,names,run}=await fixture();
+    if(mode!=='untracked')await attachWeb(local,names[8]);
+    await syncExternalArchive(local,external);
+    if(mode==='missing')await fs.unlink(path.join(local,names[8]+'.web'));
+    else await fs.writeFile(path.join(external,names[8]+'.web'),'unsafe');
+    await assert.rejects(run(),/USB_NOT_VERIFIED/);
+    assert.deepEqual(await list(local),names);
+  }
+});
+
 test('PC retains exactly the newest seven after USB readback, preserves unrelated files and never deletes on USB',async()=>{
   const {local,external,names,run}=await fixture();
   await fs.writeFile(path.join(local,'private-key.dpapi'),'untouched');

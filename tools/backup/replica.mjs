@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import {createHash,randomUUID} from 'node:crypto';
 import {createReadStream} from 'node:fs';
 import path from 'node:path';
+import {pathToFileURL} from 'node:url';
 import {spawnSync} from 'node:child_process';
 import {setTimeout as delay} from 'node:timers/promises';
 import {root,recovery,unwrapKey} from './recovery-key.mjs';
@@ -34,7 +35,7 @@ export async function openSource() {
   assert.ok(new URL(origin).origin===origin && origin.startsWith('https://'),'invalid-source');
   assert.ok(/^[a-z0-9_]+$/i.test(user) && remoteRoot==='/home/'+user+'/portal','invalid-root');
   Object.assign(process.env,{OMNIGO_CPANEL_ORIGIN:origin,OMNIGO_CPANEL_USER:user,OMNIGO_CPANEL_REMOTE_ROOT:remoteRoot});
-  const api=await import('../operations/CpanelClient.mjs');
+  const api=await import(pathToFileURL(path.join(root,'tools/operations/CpanelClient.mjs')));
   assert.ok(api.remoteRoot===remoteRoot,'unexpected-remote-root');
   const client=await api.CpanelClient.connect();
   return {client,dir:remoteRoot+'/storage/backups'};
@@ -125,7 +126,7 @@ export async function inspectArchive(file,m) {
     const php=process.env.PHP_BINARY||path.resolve(root,'../work/php-runtime/php.exe');
     // A scheduled task can run in a checkout older than the deployed schema.
     // Only a separately installed, reviewed code snapshot can serve as fallback.
-    const installed=path.join(import.meta.dirname,'data/verifier/php/bin/verify-backup.php');
+    const installed=path.join(root,'tools/backup/data/verifier/php/bin/verify-backup.php');
     const checks=[root+'/php/bin/verify-backup.php'];
     if(await statFile(installed))checks.unshift(installed);
     let result;

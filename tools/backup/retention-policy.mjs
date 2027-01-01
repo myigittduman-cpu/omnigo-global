@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import {isDeepStrictEqual} from 'node:util';
-import {archiveName,partName,retryRead,snapshots} from './replica.mjs';
+import {archiveName,partName,retryRead,snapshots,local,sha} from './replica.mjs';
 import {validateSourceStatus} from './backup-state.mjs';
+import {fetchWeb,verifyWebCopy} from './web-companion.mjs';
 
 export const keepCount=7;
 export function plan(items,status) {
@@ -54,7 +55,7 @@ export async function members({dir,client},name) {
   return entries;
 }
 
-export function checkMembers(entries,m,resuming=false) {
+export function checkMembers(entries,m,resuming=false,web=null) {
   assert.ok(entries.get(m.file)===m.bytes,'missing-archive');
   const parts=[];
   const transport=m.file+'.transport.json';
@@ -67,8 +68,11 @@ export function checkMembers(entries,m,resuming=false) {
   }
   const hasMeta=entries.has(transport);
   assert.ok(hasMeta||(resuming&&parts.length===0),'missing-transport');
-  assert.ok(entries.size===1+parts.length+Number(hasMeta),'extra-member');
-  return {parts,hasMeta};
+  const hasWeb=entries.has(m.file+'.web');
+  if(hasWeb)assert.ok(web&&entries.get(m.file+'.web')===web.bytes,'unverified-web');
+  else assert.ok(!web||(resuming&&!hasMeta&&!parts.length),'missing-web');
+  assert.ok(entries.size===1+parts.length+Number(hasMeta)+Number(hasWeb),'extra-member');
+  return {parts,hasMeta,hasWeb};
 }
 
 export function validateReceipt(receipt,m) {
@@ -85,20 +89,26 @@ async function unlinkBatch(source,m,names) {
   assert.ok(/^\/home\/[a-z0-9_]+\/portal\/storage\/backups$/i.test(dir)&&archiveName.test(m.file),'invalid-directory');
   assert.ok(names.length>=1&&names.length<=30,'batch-size');
   for(const name of names){
-    if(name===m.file||name===m.file+'.transport.json')continue;
+    if(name===m.file||name===m.file+'.transport.json'||name===m.file+'.web')continue;
     const i=Number(name.slice(-11,-5));
     assert.ok(Number.isInteger(i)&&i>=0&&i<m.parts.length&&name===partName(m.file,i),'invalid-target');
   }
   await client.api2('Fileman','fileop',{op:'unlink',sourcefiles:names.map(x=>dir+'/'+x).join(','),doubledecode:0});
 }
 
-export async function pruneOne(source,expected,m,{verify,persist,resuming=false}) {
+export async function pruneOne(source,expected,m,{verify,persist,resuming=false,web=null}) {
   const item=expected.expired[0];
   assert.ok(expected.retained.length===keepCount&&expected.retained.every(x=>x.name>m.file)&&
     item?.name===m.file&&item.bytes===m.bytes,'protected-archive');
   await verify();
   const before=await members(source,m.file);
-  const {parts,hasMeta}=checkMembers(before,m,resuming);
+  const {parts,hasMeta,hasWeb}=checkMembers(before,m,resuming,web);
+  const checkWeb=async()=>{
+    if(!web)return;
+    await verifyWebCopy(local(m.file+'.web'),web);
+    if(hasWeb)assert.equal(sha(await fetchWeb(source,m.file,web.bytes)),web.sha256,'web-changed');
+  };
+  await checkWeb();
   sameSnapshot(await readPlan(source),expected);
   await persist();
   // Leave the original encrypted archive in place until every transfer part
@@ -107,12 +117,15 @@ export async function pruneOne(source,expected,m,{verify,persist,resuming=false}
     await unlinkBatch(source,m,parts.slice(i,i+30));
   }
   const rest=await members(source,m.file);
-  assert.ok(checkMembers(rest,m,true).parts.length===0,'parts-remain');
+  const checked=checkMembers(rest,m,true,web);
+  assert.ok(checked.parts.length===0&&checked.hasWeb===hasWeb&&checked.hasMeta===hasMeta,'parts-remain');
   sameSnapshot(await readPlan(source),expected);
   // Re-read local bytes after the transfer-file batches. A disconnected or
   // modified local copy must leave the remote original intact.
   await verify();
+  await checkWeb();
   if(hasMeta)await unlinkBatch(source,m,[m.file+'.transport.json']);
+  if(hasWeb)await unlinkBatch(source,m,[m.file+'.web']);
   await unlinkBatch(source,m,[m.file]);
   assert.ok((await members(source,m.file)).size===0,'archive-remains');
   const after=await readPlan(source);

@@ -7,11 +7,12 @@ import {archiveName, atomicJson, fileDigest, inspectArchive, sha, statFile, vali
 import {keepCount, validateReceipt} from './retention-policy.mjs';
 import {syncExternalArchive, fingerprint, publish} from './external-archive.mjs';
 import {root,recovery} from './recovery-key.mjs';
+import {verifyWebCopy} from './web-companion.mjs';
 
 const now=()=>new Date().toISOString();
 const read=async file=>JSON.parse(await fs.readFile(file,'utf8'));
 const files=async dir=>(await fs.readdir(dir)).filter(name=>archiveName.test(name)).sort().reverse();
-const suffixes=['','.transport.json','.checked.json'];
+const suffixes=['','.transport.json','.checked.json','.web'];
 
 function requireValid(condition,code){
   if(!condition)throw Object.assign(new Error(code),{code});
@@ -32,7 +33,9 @@ export async function checkProtected(local){
   for(const name of latest){
     const file=path.join(local,name);
     const manifest=validateManifest(await read(file+suffixes[1]),{name,bytes:(await statFile(file))?.size});
-    requireValid(validateReceipt(await read(file+suffixes[2]),manifest),'PROTECTED_COPY_INCOMPLETE');
+    const record=await read(file+suffixes[2]);
+    requireValid(validateReceipt(record,manifest),'PROTECTED_COPY_INCOMPLETE');
+    if(record.web||await statFile(file+'.web'))await verifyWebCopy(file+'.web',record.web);
   }
   return {latest,older:list.slice(keepCount)};
 }
@@ -54,11 +57,17 @@ async function prepare(local,external,name,receipt){
   const check=source+suffixes[2];
   if(await statFile(check)){
     const bytes=await fs.readFile(check);
-    requireValid(validateReceipt(JSON.parse(bytes.toString('utf8')),manifest),'INVALID_RECEIPT');
+    const record=JSON.parse(bytes.toString('utf8'));
+    requireValid(validateReceipt(record,manifest)&&isDeepStrictEqual(record.web,receipt.web),'INVALID_RECEIPT');
     const out=target+suffixes[2],hash=sha(bytes);
     if(!await statFile(out))await publish(check,out,bytes.length,hash);
     requireValid(await fileDigest(out)===hash,'CHECK_RECORD_CONFLICT');
     members.push({suffix:suffixes[2],hash,bytes:bytes.length});
+    if(record.web){
+      await verifyWebCopy(source+'.web',record.web);
+      await verifyWebCopy(target+'.web',record.web);
+      members.push({suffix:'.web',hash:record.web.sha256,bytes:record.web.bytes});
+    }
   }else{
     // Legacy archives have no prior content receipt. Check recoverability
     // directly from the external drive before retiring their PC copy.
@@ -71,12 +80,18 @@ async function prepare(local,external,name,receipt){
 // is never sufficient for removing a PC file. Resume only the exact sidecars.
 async function finish(local,external,pending,verifyDisk){
   const {name,members}=pending;
-  requireValid(archiveName.test(name)&&[2,3].includes(members.length)&&members.every((m,i)=>
+  requireValid(archiveName.test(name)&&[2,3,4].includes(members.length)&&members.every((m,i)=>
     m.suffix===suffixes[i]&&Number.isSafeInteger(m.bytes)&&m.bytes>0&&/^[0-9a-f]{64}$/.test(m.hash)),'BAD_JOURNAL');
   const source=path.join(local,name),target=path.join(external,name);
   const paths=members.flatMap(m=>[source+m.suffix,target+m.suffix]);
   const stamps=()=>Promise.all(paths.map(fingerprint));
   const before=await stamps();
+  if(members.length<4){
+    requireValid(!(await fingerprint(source+'.web'))&&!(await fingerprint(target+'.web')),'UNTRACKED_WEB');
+  }else{
+    const receipt=await read(target+'.checked.json');
+    requireValid(receipt.file===name&&receipt.web?.sha256===members[3].hash&&receipt.web.bytes===members[3].bytes,'WEB_JOURNAL_MISMATCH');
+  }
   const meta=validateManifest(await read(target+suffixes[1]),{name,bytes:members[0].bytes});
   requireValid(meta.sha256===members[0].hash&&meta.recovery.envelope,'TARGET_CONFLICT');
   for(const m of members){

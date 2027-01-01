@@ -1,6 +1,8 @@
-﻿param([string]$NodePath)
+﻿param([string]$NodePath, [string]$BackupRoot)
 $ErrorActionPreference='Stop'
 $project=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
+if ($BackupRoot) { $project=(Resolve-Path -LiteralPath $BackupRoot -ErrorAction Stop).ProviderPath }
+$env:OMNIGO_BACKUP_DATA_ROOT=$project
 $configFile=Join-Path $project 'data/deployment-access/external-archive.json'
 $log=Join-Path $project 'data/recovery/external-archive-task.log'
 try {

@@ -1,6 +1,8 @@
-﻿param([string]$NodePath, [switch]$ApplyRetention)
+﻿param([string]$NodePath, [switch]$ApplyRetention, [string]$BackupRoot)
 $ErrorActionPreference='Stop'
 $projectPath=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
+if ($BackupRoot) { $projectPath=(Resolve-Path -LiteralPath $BackupRoot -ErrorAction Stop).ProviderPath }
+$env:OMNIGO_BACKUP_DATA_ROOT=$projectPath
 Set-Location -LiteralPath $projectPath
 $logPath=Join-Path $projectPath 'data/recovery/scheduled.log'
 try {

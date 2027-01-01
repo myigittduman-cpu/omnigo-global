@@ -4,6 +4,7 @@ import {acquireBackupLock} from './process-lock.mjs';
 import {root,recovery} from './recovery-key.mjs';
 import {openSource,replicate,readManifest,validateManifest,local,atomicJson,statFile,fileDigest,sha} from './replica.mjs';
 import {checkMembers,members,pruneOne,readPlan,validateReceipt,keepCount} from './retention-policy.mjs';
+import {ensureWeb,webFiles,verifyWebCopy} from './web-companion.mjs';
 
 const journal=local('retention-pending.json');
 const report=local('retention-status.json');
@@ -57,14 +58,17 @@ async function ensureReplica(source,item) {
   return replicate(source,item);
 }
 
-async function verifyKeep(source,plan) {
+async function verifyKeep(source,plan,companions) {
   assert.ok(plan.retained.length===keepCount,'protected-set-count');
   for(const item of plan.retained) {
     const {m}=await readManifest(source,item);
     const receipt=await readJson(local(item.name+'.checked.json'));
     assert.ok(validateReceipt(receipt,m),'protected-backup-mismatch');
     if(item.name===plan.status.file)assert.ok(m.sha256===plan.status.sha256,'head-changed');
-    checkMembers(await members(source,item.name),m);
+    const web=companions.get(item.name);
+    assert.deepEqual(receipt.web??null,web,'protected-web-mismatch');
+    if(web)await verifyWebCopy(local(item.name+'.web'),web);
+    checkMembers(await members(source,item.name),m,false,web);
   }
 }
 
@@ -80,6 +84,9 @@ export async function runRetention(mode) {
       log({stage:'audit',retained:plan.retained.length,older:plan.expired.length});
       return;
     }
+    const remoteWeb=await webFiles(source);
+    const companions=new Map();
+    const firstWeb=[...remoteWeb.keys()].sort()[0];
     const startedAt=now();
     const run={state:'copying',startedAt,mode,checked:0,removed:[],removedBytes:0};
     let pending=await optional(journal);
@@ -100,15 +107,25 @@ export async function runRetention(mode) {
         const receipt=await ensureReplica(source,item);
         if(item.name===plan.status.file){
           assert.ok(receipt.sha256===plan.status.sha256,'latest-digest-mismatch');
-          await atomicJson(local('status.json'),{...receipt,checkedAt:now()});
         }
+      }
+      const resuming=pending?.state==='retiring'&&item.name===pending.name;
+      const checked=await readJson(local(item.name+'.checked.json'));
+      const web=await ensureWeb(source,item,checked,remoteWeb.get(item.name),resuming);
+      if(firstWeb&&item.name>=firstWeb)assert.ok(web,'web-gap');
+      if(resuming)assert.deepEqual(pending.web??null,web,'resume-web-conflict');
+      companions.set(item.name,web);
+      if(item.name===plan.status.file){
+        await atomicJson(local('status.json'),{...checked,...(web?{web}:{}),checkedAt:now()});
       }
       run.checked++;
       await atomicJson(report,run);
     }
-    if(mode==='--apply'&&plan.expired.length){
+    if(plan.retained.length===keepCount){
       stage='check-retained';
-      await verifyKeep(source,plan);
+      await verifyKeep(source,plan,companions);
+    }
+    if(mode==='--apply'&&plan.expired.length){
       run.state='retiring';
       while(plan.expired.length){
         const item=plan.expired[0];
@@ -118,9 +135,10 @@ export async function runRetention(mode) {
         const m=validateManifest(await readJson(local(item.name+'.transport.json')),item);
         const metaDigest=sha(JSON.stringify(m));
         assert.ok(!resuming||metaDigest===pending.metaDigest,'resume-manifest-conflict');
-        const record={state:'retiring',name:item.name,sha256:m.sha256,metaDigest,startedAt:now()};
+        const web=companions.get(item.name);
+        const record={state:'retiring',name:item.name,sha256:m.sha256,metaDigest,web,startedAt:now()};
         const result=await pruneOne(source,plan,m,{
-          resuming,
+          resuming,web,
           async verify(){
             const hasManifest=!resuming||(await members(source,item.name)).has(item.name+'.transport.json');
             if(hasManifest)assert.deepEqual((await readManifest(source,item)).m,m,'source-changed');
@@ -138,7 +156,7 @@ export async function runRetention(mode) {
         log({stage:'retired',date:item.name.slice(7,22),files:result.files,bytes:result.bytes});
       }
       stage='final-retained-check';
-      await verifyKeep(source,plan);
+      await verifyKeep(source,plan,companions);
     }
     run.retained=plan.retained.map(x=>x.name);
     run.remaining=plan.expired.length;

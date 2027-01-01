@@ -6,6 +6,7 @@ import {isDeepStrictEqual} from 'node:util';
 
 import {archiveName, atomicJson, fileDigest, openSource, sha, snapshots, validateManifest} from './replica.mjs';
 import {recovery} from './recovery-key.mjs';
+import {verifyWebCopy} from './web-companion.mjs';
 
 const week = 7 * 24 * 60 * 60 * 1000;
 
@@ -91,6 +92,21 @@ async function syncPair(local, external, name, receipt) {
     manifestSha256:sha256, stamps:after};
 }
 
+async function syncWeb(local,external,name) {
+  const src=path.join(local,name),out=path.join(external,name);
+  const present=await fingerprint(src+'.web');
+  const onDisk=await fingerprint(out+'.web');
+  const receipt=await fingerprint(src+'.checked.json')
+    ? JSON.parse(await fs.readFile(src+'.checked.json','utf8')) : null;
+  if(!present&&!onDisk&&!receipt?.web)return null;
+  requireValid(present&&receipt?.file===name&&receipt.state==='verified'&&receipt.web,'MISSING_WEB_COPY');
+  const web=receipt.web;
+  await verifyWebCopy(src+'.web',web);
+  if(!onDisk)await publish(src+'.web',out+'.web',web.bytes,web.sha256);
+  await verifyWebCopy(out+'.web',web);
+  return web;
+}
+
 async function readReceipts(file) {
   try {
     const record = JSON.parse(await fs.readFile(file, 'utf8'));
@@ -116,6 +132,8 @@ export async function syncExternalArchive(local, external) {
     const previous = receipts[name];
     try {
       const receipt = await syncPair(local, external, name, receipts[name]);
+      const web=await syncWeb(local,external,name);
+      if(web)receipt.web=web;
       if (receipt === receipts[name]) state.reused++;
       receipts[name] = receipt;
       state.verified++;
