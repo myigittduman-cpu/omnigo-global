@@ -21,7 +21,7 @@ final class WebsiteDnsProof
         if(!$curl)return false;
         $body='';
         try{
-            curl_setopt_array($curl,[
+            if(!curl_setopt_array($curl,[
                 CURLOPT_URL=>'https://'.$host.'/.well-known/omnigo-site',CURLOPT_PROTOCOLS=>CURLPROTO_HTTPS,
                 CURLOPT_RESOLVE=>[$host.':443:'.$ip],CURLOPT_PROXY=>'',CURLOPT_SSL_VERIFYPEER=>true,CURLOPT_SSL_VERIFYHOST=>2,
                 CURLOPT_FOLLOWLOCATION=>false,CURLOPT_MAXREDIRS=>0,CURLOPT_CONNECTTIMEOUT=>4,CURLOPT_TIMEOUT=>8,
@@ -30,12 +30,12 @@ final class WebsiteDnsProof
                     if(strlen($body)+strlen($chunk)>128)return 0;
                     $body.=$chunk;return strlen($chunk);
                 }
-            ]);
+            ]))return false;
             return curl_exec($curl)!==false&&curl_getinfo($curl,CURLINFO_RESPONSE_CODE)===200&&hash_equals($proof,$body);
         }finally{curl_close($curl);}
     }
 
-    public static function check(array $row):array
+    public static function check(array $row,?\Closure $confirmPages=null):array
     {
         $host=WebsiteDomains::hostname($row['host']);
         if(!preg_match('/^[a-z0-9-]{1,58}\.pages\.dev$/D',$row['target']))Http::fail(400,'Geçersiz barındırma adresi.');
@@ -45,14 +45,17 @@ final class WebsiteDnsProof
         $cnames=[];
         foreach(@dns_get_record($host,DNS_CNAME)?:[] as $item)
             if(isset($item['target']))$cnames[]=strtolower(rtrim($item['target'],'.'));
-        $route=in_array($row['target'],$cnames,true);
-        if($txt){
+        $route=array_unique($cnames)===[$row['target']];
+        if($txt&&($route||!$cnames)){
             $ips=self::addresses($host);
-            $edges=self::addresses($row['target']);
-            if($ips&&$edges&&($route||!$cnames)){
-                // Cloudflare can flatten a CNAME. In that case require the same package at the Pages edge as well.
-                $https=self::probe($host,$ips[0],$row['proof']);
-                if(!$route&&$https)$route=self::probe($host,$edges[0],$row['proof']);
+            $https=$ips&&self::probe($host,$ips[0],$row['proof']);
+            if($https&&$confirmPages!==null){
+                // Confirm the exact deployment without depending on public DNS for pages.dev.
+                $route=$confirmPages()===true;
+            }elseif($https&&!$route){
+                // A flattened manual CNAME still needs independent proof at the Pages edge.
+                $edges=self::addresses($row['target']);
+                $route=$edges&&self::probe($host,$edges[0],$row['proof']);
             }
         }
         return compact('txt','route','https');

@@ -184,9 +184,9 @@ final class WebsiteOwnerDomain
         return $this->bind($actor,$company,$row);
     }
 
-    private function bind(array $actor,int $company,array $row):array
+    private function bind(array $actor,int $company,array $row,?\Closure $confirmPages=null):array
     {
-        $checks=WebsiteDnsProof::check($row);
+        $checks=WebsiteDnsProof::check($row,$confirmPages);
         if(!$checks['txt']||!$checks['https']||!$checks['route']||$row['active'])return $checks+['connected'=>(bool)$row['active']];
         if(!$this->store($company)['ready']||WebsiteDomainLogin::reserved($company,$row['host'],$row['store']))Http::fail(409,'Ana hesap veya kayıt değişti.');
         $this->registry->transaction(function()use($row,$actor,$company){
@@ -233,7 +233,7 @@ final class WebsiteOwnerDomain
         $site=(new WebsiteProjects($this->db))->row($company,$row['project']);
         if(!empty($site['domain'])||!$this->store($company)['ready']||WebsiteDomainLogin::reserved($company,$row['host'],$row['store']))
             Http::fail(409,'Ana hesap veya alan adı değişti. Kurulum durduruldu.');
-        $this->pages->step($row,$job,fn()=>$this->build($company,$row,true),fn()=>$this->bind($actor,$company,$row),$retry);
+        $this->pages->step($row,$job,fn()=>$this->build($company,$row,true),fn(\Closure $confirm)=>$this->bind($actor,$company,$row,$confirm),$retry);
     }
 
     public function work():void

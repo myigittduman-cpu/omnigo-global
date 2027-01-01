@@ -7,6 +7,8 @@ final class PagesFixture
     public array $calls=[];
     public bool $denied=false;
     public bool $swap=false;
+    public ?string $host=null;
+    public string $domainStatus='pending';
     public bool $lost=false;
     public bool $foreign=false;
     public ?string $worker=null;
@@ -36,7 +38,8 @@ final class PagesFixture
                 '/upload-token'=>['jwt'=>bin2hex(random_bytes(30))],
                 '/deployments'=>$this->deploy($data),
                 '/deployments/published-id'=>['id'=>'published-id','environment'=>'production','latest_stage'=>['name'=>'deploy','status'=>'success']],
-                '/domains'=>$method==='POST'?['name'=>$data['name']]:[]
+                '/domains'=>$method==='POST'?['name'=>$this->host=$data['name']]:
+                    ($this->host===null?[]:[['name'=>$this->host,'status'=>$this->domainStatus]])
             };
             if($this->lost&&str_ends_with($path,'/deployments'))return [502,'{}'];
         }

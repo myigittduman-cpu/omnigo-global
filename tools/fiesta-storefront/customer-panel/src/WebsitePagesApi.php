@@ -46,7 +46,7 @@ final class WebsitePagesApi
         if($status===429)Http::fail(429,'Cloudflare işlem sınırına ulaşıldı. Biraz bekleyip tekrar deneyin.');
         $reply=json_decode($raw,true,64);
         if($status<200||$status>=300||($reply['success']??false)!==true){
-            if(str_ends_with($path,'/domains'))Http::fail(409,'Alan adı eklenemedi. Başka bir Pages projesine bağlı olup olmadığını kontrol edin.');
+            if($method==='POST'&&str_ends_with($path,'/domains'))Http::fail(409,'Alan adı eklenemedi. Başka bir Pages projesine bağlı olup olmadığını kontrol edin.');
             if($path===$this->projects)Http::fail(409,'Yeni Pages projesi açılamadı. Hesabın proje kotasını ve Pages düzenleme iznini kontrol edin.');
             Http::fail(502,'Cloudflare işlemi tamamlamadı. Hesabı, proje durumunu ve Pages yetkisini kontrol edin.');
         }
@@ -97,6 +97,15 @@ final class WebsitePagesApi
     public function deployment(string $name,string $id):array
     {
         return $this->request('GET',$this->projects.'/'.rawurlencode($name).'/deployments/'.rawurlencode($id));
+    }
+
+    public function domainActive(string $name,string $host):bool
+    {
+        $domains=$this->request('GET',$this->projects.'/'.rawurlencode($name).'/domains');
+        foreach($domains as $domain){
+            if(($domain['name']??null)===$host)return ($domain['status']??null)==='active';
+        }
+        return false;
     }
 
     public function attach(string $name,string $host):void

@@ -112,7 +112,8 @@ final class WebsitePages
             Http::fail(409,'Pages proje kimliği veya ayarları farklı. Mevcut yayına dokunulmadı.');
     }
 
-    private function advance(array &$job,array $row,\Closure $package):void
+    /** @return array{WebsitePagesApi,string} */
+    private function client(array $job,array $row):array
     {
         $config=$this->connection();
         if(!$config||$config['account']!==$job['account'])Http::fail(409,'İlgili Pages hesabını yeniden bağlayın.');
@@ -120,6 +121,23 @@ final class WebsitePages
         $api=new WebsitePagesApi($config['account'],$secret['token'],$this->transport);
         $name='og-'.substr($row['revision'],0,24);
         if($row['target']!==$name.'.pages.dev')Http::fail(409,'Beklenmeyen proje adresi.');
+        return [$api,$name];
+    }
+
+    private function confirmedRoute(array $job,array $row):bool
+    {
+        [$api,$name]=$this->client($job,$row);
+        $project=$api->project($name);
+        $this->validateProject($project,$name,$job);
+        if(empty($job['remote_id'])||empty($job['deployment'])||
+            ($project['canonical_deployment']['id']??null)!==$job['deployment'])
+            Http::fail(409,'Üretim yayını değişti. Pages projesini kontrol edin.');
+        return $api->domainActive($name,$row['host']);
+    }
+
+    private function advance(array &$job,array $row,\Closure $package):void
+    {
+        [$api,$name]=$this->client($job,$row);
         if($job['phase']==='create'){
             // Never adopt an existing project, even on a name conflict or after a lost response.
             $remote=$api->create($name);
@@ -175,7 +193,7 @@ final class WebsitePages
         $job['message']='';
         try{
             if($job['phase']==='dns'){
-                $checks=$verify();
+                $checks=$verify(fn():bool=>$this->confirmedRoute($job,$row));
                 if($checks['connected'])return true;
                 $job['checks']=json_encode($checks,JSON_THROW_ON_ERROR);
             }else $this->advance($job,$row,$package);

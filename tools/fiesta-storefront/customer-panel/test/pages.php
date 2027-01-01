@@ -3,11 +3,7 @@ declare(strict_types=1);
 namespace Omnigo;
 if(PHP_SAPI!=='cli')exit(1);
 final class PortalConfiguration{public static function load(string $file):array{return ['portals'=>['admin'=>'https://admin.example.test']];}}
-final class WebsiteDnsProof
-{
-    public static bool $pass=false;
-    public static function check(array $row):array{return ['route'=>true,'txt'=>true,'https'=>self::$pass];}
-}
+require __DIR__.'/pages-network.php';
 function must(bool $ok,string $message):void{if(!$ok)throw new \RuntimeException($message);}
 function reject(callable $fn,int $status):void{
     try{$fn();}catch(HttpError $e){must($e->getCode()===$status,$e->getMessage());return;}
@@ -18,7 +14,7 @@ $root=sys_get_temp_dir().'/og-private-'.bin2hex(random_bytes(12));
 try{
     $portal=$argv[1];require $portal.'/bootstrap.php';
     $source=$argv[2]??dirname(__DIR__).'/src';
-    foreach(['WebsitePagesApi','WebsitePagesAssets','WebsitePages','WebsiteOwnerAccess','WebsitePanelMember','WebsiteDomainLogin','WebsiteOwnerOperations','WebsiteOwnerDomain','WebsiteRecovery','WebsiteRecoveryArchive','WebsitePanel'] as $name){
+    foreach(['WebsiteDnsProof','WebsitePagesApi','WebsitePagesAssets','WebsitePages','WebsiteOwnerAccess','WebsitePanelMember','WebsiteDomainLogin','WebsiteOwnerOperations','WebsiteOwnerDomain','WebsiteRecovery','WebsiteRecoveryArchive','WebsitePanel'] as $name){
         $path=$source.'/'.$name.'.php';
         if(!is_file($path))$path=dirname(__DIR__).'/src/'.$name.'.php';
         require_once $path;
@@ -95,7 +91,11 @@ require __DIR__.'/pages-fixture.php';
         file_put_contents($argv[5].'.json',json_encode(['manifest'=>$provider->manifest,'domain'=>$domain],JSON_THROW_ON_ERROR));
     }
     $run();$run();
-    must($view()['pages']['job']['phase']==='dns','custom domain');
+    must($view()['pages']['job']['phase']==='dns'&&$provider->host===$setup['hostname'],'custom domain');
+    $row=$db->one('SELECT * FROM website_owner_domains WHERE company_id=5');
+    PagesNetwork::$host=$row['host'];
+    PagesNetwork::$aliases=[strtoupper($row['target']).'.'];
+    PagesNetwork::$body=$row['proof'];
     $run();
     must(!$view()['domain']['active']&&!WebsiteDomainLogin::loginUrl($db,5),'no early binding');
     $service->configure($owner,5,['action'=>'pagesDisconnect','connection'=>$pages['revision']]);
@@ -103,9 +103,56 @@ require __DIR__.'/pages-fixture.php';
     reject(fn()=>$run(),409);
     reject(fn()=>$service->configure($owner,5,['account'=>bin2hex(random_bytes(16))]+$config),409);
     $service->configure($owner,5,$config);
-    WebsiteDnsProof::$pass=true;
+    must(PagesNetwork::$probes===0,'no probe before TXT');
+    PagesNetwork::$txt='omnigo-site='.$row['token'];
+    $calls=count($provider->calls);
+    PagesNetwork::$aliases[]='other.pages.dev';
+    $run();
+    must(PagesNetwork::$probes===0&&!$view()['domain']['active'],'conflicting CNAME');
+    PagesNetwork::$aliases=[$row['target']];
+    PagesNetwork::$address='127.0.0.1';
+    $run();
+    must(PagesNetwork::$probes===0&&!$view()['domain']['active'],'private IP');
+    PagesNetwork::$address='1.1.1.1';
+    PagesNetwork::$status=302;
+    $run();
+    must(!$view()['domain']['active'],'redirect');
+    PagesNetwork::$status=200;
+    PagesNetwork::$body='incorrect';
+    $run();
+    must(!$view()['domain']['active']&&count($provider->calls)===$calls,'wrong site proof');
+    PagesNetwork::$body=$row['proof'];
+    $provider->swap=true;
+    $run();
+    must(!$view()['domain']['active']&&$view()['pages']['job']['error']!=='','wrong project after upload');
+    $provider->swap=false;
+    $provider->foreign=true;
+    $run();
+    must(!$view()['domain']['active']&&$view()['pages']['job']['error']!=='','replaced deployment');
+    $provider->foreign=false;
+    $run();
+    must(!$view()['domain']['active']&&$view()['pages']['job']['error']==='','pending certificate');
+    $provider->domainStatus='active';
+    $provider->host='other.example.org';
+    $run();
+    must(!$view()['domain']['active'],'wrong active domain');
+    $provider->host=$row['host'];
+    $provider->denied=true;
+    $run();
+    must(!$view()['domain']['active']&&$view()['pages']['job']['error']!=='','revoked access');
+    $provider->denied=false;
+    must(WebsiteDnsProof::check($row,fn():bool=>true)['route'],'direct CNAME');
+    PagesNetwork::$aliases=[];
+    $provider->domainStatus='pending';
+    $run();
+    must(!$view()['domain']['active']&&$view()['pages']['job']['error']==='','flattened record pending');
+    $provider->domainStatus='active';
     $db->run('UPDATE website_pages_jobs SET checked=0');
     $service->work();
+    must(PagesNetwork::$edgeLookups===0,'automatic activation skips edge lookups');
+    must(!WebsiteDnsProof::check($row)['route'],'manual flattened record needs edge proof');
+    PagesNetwork::$edge='1.0.0.1';
+    must(WebsiteDnsProof::check($row)['route'],'manual second proof');
     must($view()['domain']['active']&&$view()['pages']['job']===null&&$view()['entry']==='https://www.shop.example.org/admin/login','automatic verified login');
     must(WebsitePanel::entryFor($db,4)==='fiesta'&&WebsitePanel::entryFor($db,5)==='shop-5','isolation');
     must($db->one('SELECT published_version FROM website_projects WHERE company_id=5')['published_version']===null,'no draft publication');
