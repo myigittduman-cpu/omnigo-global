@@ -153,6 +153,7 @@ final class WebsiteOwnerDomain
             if($zip->open($tmp)!==true)throw new \RuntimeException('Invalid package');
             try{
                 $data=['company'=>$company,'store'=>$row['store'],'host'=>$row['host'],'label'=>htmlspecialchars($shop['name'],ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8')];
+                if($upload)$data['pagesHost']=$row['target'];
                 $config=['project'=>$row['project'],'proof'=>$row['proof']];
                 $replace=static function(string $name,array $changes)use($zip){
                     $source=$zip->getFromName($name);

@@ -147,8 +147,25 @@ require __DIR__.'/pages-fixture.php';
     $run();
     must(!$view()['domain']['active']&&$view()['pages']['job']['error']==='','flattened record pending');
     $provider->domainStatus='active';
+    must(PagesNetwork::$dnsQueries===0,'no redundant query or retry for private address');
+    PagesNetwork::$missing=true;
+    must(!WebsiteDnsProof::check($row,fn():bool=>false)['https']&&PagesNetwork::$dnsQueries===0,'inactive project');
+    must(!WebsiteDnsProof::check($row)['https']&&PagesNetwork::$dnsQueries===0,'manual setup');
+    $answer=static fn(string $target,string $ip):array=>['Status'=>0,'Answer'=>[
+        ['type'=>5,'name'=>$row['host'].'.','data'=>$target.'.'],['type'=>1,'name'=>$target.'.','data'=>$ip]
+    ]];
+    foreach([['Status'=>3],$answer('other.pages.dev','1.1.1.1'),$answer($row['target'],'127.0.0.1'),
+        $answer($row['target'],'10.0.0.1'),['TC'=>true]+$answer($row['target'],'1.1.1.1')] as $reply){
+        PagesNetwork::$reply=$reply;
+        must(!WebsiteDnsProof::check($row,fn():bool=>true)['https'],'untrusted DNS response');
+    }
+    PagesNetwork::$reply=$answer($row['target'],PagesNetwork::$address);
+    PagesNetwork::$body='another site';
+    must(!WebsiteDnsProof::check($row,fn():bool=>true)['https'],'DNS never replaces HTTPS proof');
+    PagesNetwork::$body=$row['proof'];
     $db->run('UPDATE website_pages_jobs SET checked=0');
     $service->work();
+    PagesNetwork::$missing=false;
     must(PagesNetwork::$edgeLookups===0,'automatic activation skips edge lookups');
     must(!WebsiteDnsProof::check($row)['route'],'manual flattened record needs edge proof');
     PagesNetwork::$edge='1.0.0.1';

@@ -5,14 +5,53 @@ namespace Omnigo;
 /** Never follow a submitted URL or send credentials. Pin probes to public IPv4 answers. */
 final class WebsiteDnsProof
 {
-    private static function addresses(string $host):array
+    private static function addresses(string $host,?bool &$missing=null):array
     {
         $addresses=[];
-        foreach(@dns_get_record($host,DNS_A)?:[] as $row){
+        $records=@dns_get_record($host,DNS_A)?:[];
+        $missing=!array_column($records,'ip');
+        foreach($records as $row){
             $ip=$row['ip']??null;
             if(is_string($ip)&&filter_var($ip,FILTER_VALIDATE_IP,FILTER_FLAG_IPV4|FILTER_FLAG_GLOBAL_RANGE))$addresses[]=$ip;
         }
         return $addresses;
+    }
+
+    /** Only for an owned custom hostname with an active deployment and no local A answer. */
+    private static function publishedAddress(string $host,string $target):?string
+    {
+        $curl=curl_init();
+        if(!$curl)return null;
+        $body='';
+        try{
+            if(!curl_setopt_array($curl,[
+                CURLOPT_URL=>'https://cloudflare-dns.com/dns-query?name='.rawurlencode($host).'&type=A',
+                CURLOPT_PROTOCOLS=>CURLPROTO_HTTPS,CURLOPT_PROXY=>'',CURLOPT_FOLLOWLOCATION=>false,
+                CURLOPT_SSL_VERIFYPEER=>true,CURLOPT_SSL_VERIFYHOST=>2,CURLOPT_CONNECTTIMEOUT=>3,CURLOPT_TIMEOUT=>5,
+                CURLOPT_HTTPHEADER=>['Accept: application/dns-json'],
+                CURLOPT_WRITEFUNCTION=>static function($handle,string $part)use(&$body):int{
+                    if(strlen($body)+strlen($part)>16384)return 0;
+                    $body.=$part;
+                    return strlen($part);
+                }
+            ])||curl_exec($curl)===false||curl_getinfo($curl,CURLINFO_RESPONSE_CODE)!==200)return null;
+            $reply=json_decode($body,true,12);
+            if(($reply['Status']??null)!==0||!empty($reply['TC'])||!is_array($reply['Answer']??null))return null;
+            $alias=false;$addresses=[];
+            foreach($reply['Answer'] as $record){
+                if(!is_string($record['name']??null)||!is_string($record['data']??null))return null;
+                $owner=strtolower(rtrim($record['name'],'.'));
+                if(($record['type']??null)===5){
+                    if($owner!==$host||strtolower(rtrim($record['data'],'.'))!==$target)return null;
+                    $alias=true;
+                }elseif(($record['type']??null)===1){
+                    $ip=$record['data'];
+                    if(!filter_var($ip,FILTER_VALIDATE_IP,FILTER_FLAG_IPV4|FILTER_FLAG_GLOBAL_RANGE))return null;
+                    $addresses[$owner]=$ip;
+                }
+            }
+            return $addresses[$alias?$target:$host]??null;
+        }finally{curl_close($curl);}
     }
 
     private static function probe(string $host,string $ip,string $proof):bool
@@ -47,7 +86,14 @@ final class WebsiteDnsProof
             if(isset($item['target']))$cnames[]=strtolower(rtrim($item['target'],'.'));
         $route=array_unique($cnames)===[$row['target']];
         if($txt&&($route||!$cnames)){
-            $ips=self::addresses($host);
+            $ips=self::addresses($host,$missing);
+            if($missing&&$confirmPages!==null){
+                // A cached negative answer must not prevent an active custom domain from being verified.
+                $route=$confirmPages()===true;
+                $ip=$route?self::publishedAddress($host,$row['target']):null;
+                $https=$ip!==null&&self::probe($host,$ip,$row['proof']);
+                return compact('txt','route','https');
+            }
             $https=$ips&&self::probe($host,$ips[0],$row['proof']);
             if($https&&$confirmPages!==null){
                 // Confirm the exact deployment without depending on public DNS for pages.dev.

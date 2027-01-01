@@ -16,7 +16,33 @@ const {pathToFileURL}=require('node:url'),JSZip=require('jszip'),{createBLAKE3}=
   if(!manifest[p])return new Response('not found',{status:404});
   return new Response(await zip.file(p.slice(1)).async('nodebuffer'));
  }}});
- assert.equal((await fetch('https://'+domain.target+'/')).status,404);
+ const alias='https://'+domain.target;
+ assert.equal((await fetch(alias+'/')).status,404);
+ assert.equal((await fetch(alias+'/admin/login','POST')).status,404);
+ assert.equal((await fetch(alias+'/admin/api/me')).status,404);
+ assert.equal((await fetch('https://other.pages.dev/admin/login')).status,404);
+ assert.equal((await fetch('http://'+domain.target+'/admin/login')).status,404);
+ const original=globalThis.fetch;
+ try{
+  globalThis.fetch=async()=>new Response('unrelated');
+  assert.equal((await fetch(alias+'/admin/login')).status,503);
+  globalThis.fetch=async()=>{throw new Error('not ready')};
+  assert.equal((await fetch(alias+'/admin')).status,503);
+  globalThis.fetch=async(url,options)=>{
+   assert.equal(url,origin+'/.well-known/omnigo-site');
+   assert.equal(options.redirect,'error');
+   assert.equal(options.credentials,'omit');
+   assert(!new Headers(options.headers).has('cookie'));
+   return fetch(url);
+  };
+  for(const [p,m] of [['/admin/login?next=https://unrelated.example.org','GET'],['/admin/','HEAD']]){
+   const result=await fetch(alias+p,m);
+   assert.equal(result.status,303);
+   assert.equal(result.headers.get('location'),origin+'/admin/login');
+   assert.equal(result.headers.get('set-cookie'),null);
+   assert.match(result.headers.get('cache-control'),/no-store/);
+  }
+ }finally{globalThis.fetch=original;}
  assert.equal((await fetch('https://www.fiestaankastre.com/')).status,404);
  assert.equal((await fetch('/api/website-public?site=another-company')).status,403);
  assert.equal((await fetch('/admin/login')).status,200);

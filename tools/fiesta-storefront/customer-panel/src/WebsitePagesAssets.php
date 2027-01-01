@@ -36,8 +36,27 @@ final class WebsitePagesAssets
             if($hits!==1)throw new \RuntimeException('Unexpected module entry');
             $worker.="\nconst siteFiles=".json_encode($dynamic,JSON_THROW_ON_ERROR|JSON_UNESCAPED_SLASHES).";\n";
             $worker.=<<<'JS'
+// The Pages alias can only point to this package's HTTPS login. Never proxy a session.
+async function pagesLogin(){
+ const origin='https://'+loginSite.host;
+ try{
+  const proof=await fetch(origin+'/.well-known/omnigo-site',{
+   method:'GET',redirect:'error',credentials:'omit',headers:{'Cache-Control':'no-cache'},signal:AbortSignal.timeout(5000)
+  });
+  if(proof.status===200&&proof.headers.get('content-type')?.startsWith('text/plain')&&
+     Number(proof.headers.get('content-length')||0)<=128&&await proof.text()===shopConfig.proof)
+   return new Response(null,{status:303,headers:{...privateHeaders,Location:origin+'/admin/login'}});
+ }catch{}
+ return new Response('Mağaza bağlantısı henüz doğrulanamadı. Lütfen daha sonra tekrar deneyin.',{
+  status:503,headers:{...privateHeaders,'Retry-After':'60','Content-Type':'text/plain; charset=utf-8'}
+ });
+}
 export default {
  fetch(request,env,ctx){
+  const u=new URL(request.url);
+  if(u.protocol==='https:'&&u.host===loginSite.pagesHost&&u.host!==loginSite.host&&
+     (request.method==='GET'||request.method==='HEAD')&&['/admin','/admin/','/admin/login','/admin/login/'].includes(u.pathname))
+   return pagesLogin();
   const ASSETS={async fetch(input){
    const path=new URL(input.url).pathname;
    const asset=siteFiles[path==='/index.html'?'/':path];
