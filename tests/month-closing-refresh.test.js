@@ -1,6 +1,26 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {bindClosingRefresh,visibleClosing} from '../public/month-closing-refresh.js';
+import {api} from '../public/api.js';
+import {clearPageSnapshots,invalidateTransferPages} from '../public/workspace-page-cache.js';
+
+test('Both closing routes reread a response overtaken by an edit or a remote deletion',async t=>{
+ let reads=0;
+ t.mock.method(globalThis,'fetch',async url=>{
+  reads++;
+  if(reads===1){
+   if(url.includes('/admin/'))clearPageSnapshots('/admin/month-closing/entries',{companyId:1});
+   else invalidateTransferPages(1);
+  }
+  return Response.json({revenue:reads===1?12500:10000});
+ });
+ for(const route of ['/admin/month-closing','/overview/monthly-closing']){
+  reads=0;
+  const result=await api(route+'?company=1&month=2027-01');
+  assert.equal(result.revenue,10000);
+  assert.equal(reads,2);
+ }
+});
 
 function fixture(){
  const input={value:'2026-12'},tab={hidden:false};

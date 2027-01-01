@@ -31,7 +31,7 @@ export async function api(path,method='GET',data,{confirmed=false,signal,accessR
  if(!confirmed)await confirmMutation(path,method,data);
  await restoreNativeSession();
  const saveOwner=csrf,operatorOwner=operatorToken;
- const tracked=method==='GET'&&/^\/(?:(?:admin|management)\/)?(?:dashboard|orders|returns|shipments|deliveries|city-products|analytics|payments|finance|inbox|marketplace-questions|notifications|shopify|support|file-center|inventory|delivery|reports|connection-health|marketplaces)(?:[/?]|$)/.test(path);
+ const tracked=method==='GET'&&/^\/(?:(?:admin|management)\/)?(?:dashboard|month-closing|overview\/monthly-closing|orders|returns|shipments|deliveries|city-products|analytics|payments|finance|inbox|marketplace-questions|notifications|shopify|support|file-center|inventory|delivery|reports|connection-health|marketplaces)(?:[/?]|$)/.test(path);
  const valid=tracked?transferReadGuard(path):null;
  const response=await fetch('/api'+path,{method,signal,cache:'no-store',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf,'X-Omnigo-Operator':operatorToken,...accessHeaders(path,method,data)},...(data?{body:JSON.stringify(data)}:{})});
  const result=await readApiResponse(response);if(!response.ok){

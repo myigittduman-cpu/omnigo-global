@@ -135,6 +135,51 @@ $db->run("UPDATE finance_sync SET payload=? WHERE company_id=4 AND provider='man
     [json_encode($legacy,JSON_THROW_ON_ERROR)]);
 $oldRows=$service->entries(4,'2027-02-01','2027-02-28');
 verifyEntry(count($oldRows)===2&&array_column($oldRows,'orderNumber')===['B'],'Legacy entries stay readable without invented references');
+// Exercise the upgrade path with neither a revision nor a historical receipt.
+$db->run("DELETE FROM finance_sync WHERE company_id=4 AND provider='manual_closing_ops'");
+unset($legacy[$february['requestId']]['revision']);
+$db->run("UPDATE finance_sync SET payload=? WHERE company_id=4 AND provider='manual_closing'",
+    [json_encode($legacy,JSON_THROW_ON_ERROR)]);
+$edit=['action'=>'update','entryId'=>$february['requestId'],'revision'=>1,'requestId'=>'51ba283f-f732-4e20-84d5-ba00ad5521d0',
+    'orderNumber'=>'FIXED','amountCents'=>980,'note'=>'Corrected note']+$february;
+$delete=['companyId'=>4,'month'=>'2027-02','action'=>'delete','entryId'=>$edit['entryId'],'revision'=>2,
+    'requestId'=>'51ba283f-f732-4e20-84d5-ba00ad5521d1','confirmed'=>true];
+$change=static fn(array $data)=>$service->save($admin,4,$data,new DateTimeImmutable('2027-03-03T09:00:00+03:00'));
+foreach([$edit,$delete] as $command){
+    foreach([$client,$web,$admin+['company_id'=>2]] as $actor)entryError(403,fn()=>$service->save($actor,4,$command,$later));
+    entryError(409,fn()=>$service->save($admin,2,['companyId'=>2]+$command,$later));
+    entryError(409,fn()=>$change(['month'=>'2027-01']+$command));
+    foreach([['entryId'=>[]],['revision'=>null],['revision'=>'1'],['action'=>'remove'],['action'=>null],['action'=>'create']] as $bad){
+        entryError(400,fn()=>$change($bad+$command));
+    }
+}
+entryError(409,fn()=>$change(['orderNumber'=>'B']+$edit));
+entryError(409,fn()=>$change(['requestId'=>$otherId]+$edit));
+entryError(400,fn()=>$change(['channel'=>'n11']+$edit));
+entryError(409,fn()=>$change($delete));
+verifyEntry($change($edit)===['ok'=>true]&&$change($edit)===['ok'=>true],'An edit can be retried without a second change');
+$edited=array_column($service->entries(4,'2027-02-01','2027-02-28'),null,'entryId')[$edit['entryId']];
+verifyEntry($edited['revision']===2&&$edited['amountCents']===980&&$edited['orderNumber']==='FIXED'&&$edited['note']==='Corrected note'
+    &&$edited['date']==='2027-02-01'&&$edited['createdAt']===$legacy[$edit['entryId']]['createdAt'],'Preserve original period on edit');
+entryError(409,fn()=>$change(['amountCents'=>1550]+$edit));
+entryError(409,fn()=>$change(['requestId'=>$delete['requestId']]+$edit));
+entryError(400,fn()=>$change(array_diff_key($delete,['confirmed'=>true])));
+foreach([false,'true',1,null] as $flag)entryError(400,fn()=>$change(['confirmed'=>$flag]+$delete));
+$db->pdo->exec("CREATE TEMP TRIGGER fail_test_delete BEFORE INSERT ON audit BEGIN SELECT RAISE(ABORT,'test failure'); END");
+entryError(503,fn()=>$change($delete));
+verifyEntry(count($service->entries(4,'2027-02-01','2027-02-28'))===2,'Rollback includes the ledger and receipt');
+$db->pdo->exec('DROP TRIGGER fail_test_delete');
+verifyEntry($change($delete)===['ok'=>true]&&$change($delete)===['ok'=>true]&&$change($edit)===['ok'=>true],'Late retries cannot undo a delete');
+entryError(409,fn()=>$change($february));
+entryError(409,fn()=>$change(['requestId'=>'51ba283f-f732-4e20-84d5-ba00ad5521d2']+$edit));
+verifyEntry(array_column($service->entries(4,'2027-02-01','2027-02-28'),'orderNumber')===['B'],'Delete just one entry');
+$audit=$db->all('SELECT action,before_value,after_value FROM audit WHERE company_id=4 ORDER BY id');
+verifyEntry(count($audit)===8&&$audit[6]['before_value']&&$audit[6]['after_value']&&$audit[7]['before_value']&&$audit[7]['after_value']===null
+    &&!preg_match('/Corrected note|FIXED/',json_encode($audit,JSON_THROW_ON_ERROR)),'Audit each change once without notes or order references');
+verifyEntry($snapshot()===$before&&$store->state(4,'payout_adjustments')===$unrelated,'Changing the ledger never alters operational records');
+$drop=['entryId'=>$input['requestId'],'month'=>'2027-01','revision'=>1,'requestId'=>'51ba283f-f732-4e20-84d5-ba00ad5521d3']+$delete;
+verifyEntry($change($drop)===['ok'=>true]&&$change($input)===['ok'=>true]&&count($service->entries(4,'2027-01-01','2027-01-31'))===3,
+    'Late create retries cannot reintroduce deleted records');
 $db->run("UPDATE finance_sync SET payload='invalid' WHERE company_id=4 AND provider='manual_closing'");
 entryError(503,fn()=>$service->entries(4,'2027-01-01','2027-01-31'));
 entryError(503,fn()=>$save());

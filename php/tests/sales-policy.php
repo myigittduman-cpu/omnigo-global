@@ -169,6 +169,67 @@ expectPolicy($late['stats']['revenue']===4200&&$late['stats']['panel']===4200
     &&$lateClient['totals']['policyRevenueCents']===4200,'A fully imported sale replaces its credit for both roles');
 expectPolicy(!preg_match('/orderNumber|LATE|SECOND|Missing order|manualEntries|panelCancellationCents/',json_encode($lateClient,JSON_THROW_ON_ERROR)),
     'The customer payload has no internal references, explanations or amounts');
+
+// One real order exists on the second day. Corrections can only contribute the unimported balance on day three.
+$sourceRows=$db->all('SELECT * FROM records ORDER BY id');
+$checkCorrections=static function(int $panel,int $credit,int $count)use($db,$admin,$emptyClient,$emptyCompany,$service,$clock):array{
+    $expected=2700+$credit;
+    $report=$service->report($admin,$emptyCompany,'2027-01',true,$clock);
+    $share=AdminMonthClosing::forStore($report);
+    expectPolicy(!$report['partial']&&count($report['manualEntries'])===$count&&$report['stats']['panel']===$panel,
+        'Only active references contribute to the operator total');
+    foreach([$report['stats'],$report['rows'][0],$share['stats'],$share['rows'][0]] as $row){
+        expectPolicy($row['orders']===1&&$row['gross']===$expected&&$row['revenue']===$expected,
+            'Manager and store share count the actual order and the missing amount only once');
+    }
+    $customer=(new MonthlyClosingReport($db))->report($emptyClient,$emptyCompany,'2027-01',$clock);
+    expectPolicy($customer['totals']['orders']===1&&$customer['totals']['policyGrossCents']===$expected
+        &&$customer['totals']['policyRevenueCents']===$expected&&$customer['totals']['policyAdjustmentCents']===0,
+        'The customer receives the revised total without operator deductions');
+    foreach([$admin,$emptyClient] as $actor){
+        $clientView=$actor['role']==='client';
+        $analysis=(new ReportingService($db))->report($actor,$emptyCompany,'2027-01-01','2027-01-03','all',$clock);
+        $overview=(new Omnigo\MarketplaceSalesSummary($db))->dashboard($emptyCompany,[['name'=>'idefix']],'2027-01',$clock,
+            includePeriodMetrics:!$clientView,customerView:$clientView,homeMonth:true);
+        $days=$analysis['series'][0]['days'];
+        expectPolicy($days[1]['policyRevenueCents']===2700&&$days[2]['policyRevenueCents']===$credit,
+            'An edit or deletion cannot remove the imported amount or duplicate it on a different day');
+        foreach([$analysis['totals'],$overview['channels'][0]['periods']['month']] as $value){
+            expectPolicy($value['orders']===1&&$value['policyGrossCents']===$expected&&$value['policyRevenueCents']===$expected,
+                'Corrections reach both roles without generating orders');
+            if(!$clientView)expectPolicy($value['panelCancellationCents']===$panel,'Revised operator total in admin reports');
+        }
+        if($clientView){
+            $payload=json_encode([$customer,$share,$analysis,$overview],JSON_THROW_ON_ERROR);
+            expectPolicy(!preg_match('/"panel"|panelCancellationCents|manualEntries|entryId|revision|orderNumber|LATE|SECOND|Missing order|Edited memo|ab0eb7f7-/',$payload),
+                'Customer reports and shares exclude manual details after edits and deletion');
+        }
+    }
+    return array_column($report['manualEntries'],null,'orderNumber');
+};
+$active=$checkCorrections(4200,1500,2);
+$original=$active['LATE'];
+expectPolicy(is_string($original['entryId']??null)&&is_int($original['revision']??null)&&$original['revision']>0,
+    'The administrator receives a stable record identifier and a revision');
+$edit=['action'=>'update','entryId'=>$original['entryId'],'revision'=>$original['revision'],
+    'requestId'=>'ab0eb7f7-6765-48c3-b1a5-4651f892e335','amountCents'=>3600,'note'=>'Edited memo']+$entry;
+expectPolicy($ledger->save($admin,$emptyCompany,$edit,$clock)===['ok'=>true],'Update a partially imported reference');
+$active=$checkCorrections(5100,2400,2);
+expectPolicy($active['LATE']['entryId']===$original['entryId']&&$active['LATE']['revision']>$original['revision']
+    &&$active['LATE']['note']==='Edited memo'&&$active['LATE']['amountCents']===3600,'Edit replaces the same entry');
+$blocked(['orderNumber'=>'SECOND','revision'=>$active['LATE']['revision'],'requestId'=>'ab0eb7f7-6765-48c3-b1a5-4651f892e336']+$edit);
+$remove=static function(array $row,string $requestId)use($ledger,$admin,$emptyCompany,$clock):void{
+    $command=['companyId'=>$emptyCompany,'month'=>'2027-01','action'=>'delete','entryId'=>$row['entryId'],
+        'revision'=>$row['revision'],'requestId'=>$requestId,'confirmed'=>true];
+    expectPolicy($ledger->save($admin,$emptyCompany,$command,$clock)===['ok'=>true],'Delete a confirmed manual reference');
+};
+$remove($active['LATE'],'ab0eb7f7-6765-48c3-b1a5-4651f892e337');
+$remaining=$checkCorrections(1500,1500,1);
+expectPolicy(isset($remaining['SECOND'])&&!isset($remaining['LATE']),'Delete only the selected reference');
+$remove($remaining['SECOND'],'ab0eb7f7-6765-48c3-b1a5-4651f892e338');
+expectPolicy($checkCorrections(0,0,0)===[],'The last deletion restores imported sales alone');
+expectPolicy($sourceRows===$db->all('SELECT * FROM records ORDER BY id'),'Corrections never mutate operational records');
+
 foreach([0,150000,200000] as $included){
     $index=new Omnigo\ManualSalesTotals([['month'=>'2027-01','date'=>'2027-01-02','channel'=>'n11',
         'orderNumber'=>'ONE','amountCents'=>200000]]);

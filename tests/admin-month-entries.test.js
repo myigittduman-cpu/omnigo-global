@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {entryRequest,entryHistory,manualPeriod} from '../public/admin-month-entries.js';
+import {entryRequest,deleteEntryRequest,entryHistory,manualPeriod} from '../public/admin-month-entries.js';
 import {closingDocument} from '../public/admin-month-closing.js';
 
 const channel='Örnek & Mağaza';
@@ -11,6 +11,7 @@ const entries=[{channel,orderNumber:'ORDER-0001',amountCents:25000,note:'<img on
  {channel:'Diğer',amountCents:900,note:'İlgisiz',createdAt:'2027-01-01T10:02:00Z'}];
 const report={admin:true,month:'2027-01',from:'2027-01-01',to:'2027-01-31',store:'Test',rows,stats:rows[0],manualEntries:entries};
 const values={channel,orderNumber:'  AB-12_3.4/5  ',amount:'1.234,56',note:'  İlk kayıt  '};
+const records=entries.map((entry,i)=>({...entry,entryId:'367e503c-19f6-48f2-8cd6-ad99d398c31'+i,revision:i+1,month:report.month}));
 
 test('Manual controls belong only to the interactive manager statement from January 2027',()=>{
  for(const input of [{...report,admin:false},{...report,month:'2026-12'},{...report,month:'2027-13'}]){
@@ -78,4 +79,59 @@ test('History uses the selected channel and Istanbul timestamps, escapes notes a
  assert.match(html,/İkinci kayıt.*&lt;img onerror=x&gt;/s);
  assert.doesNotMatch(html,/İlgisiz|<img /);
  assert.doesNotMatch(entryHistory(report,entries.slice(1),channel),/İkinci kayıt/);
+});
+
+test('Versioned rows have edit and delete actions only in the manager history',()=>{
+ const html=entryHistory(report,records,channel);
+ assert.equal((html.match(/data-close-edit/g)||[]).length,2);
+ assert.equal((html.match(/data-close-delete/g)||[]).length,2);
+ assert.doesNotMatch(entryHistory(report,entries,channel),/data-close-edit|data-close-delete/);
+ assert.doesNotMatch(closingDocument({...report,manualEntries:records}),/data-entry-id|data-close-edit|data-close-delete/);
+ assert.equal(entryHistory({...report,admin:false},records,channel),'');
+});
+
+test('Updates retain the month and revision, skip the original row and reject another matching order',()=>{
+ const original=records[1];
+ const other='Başka kanal';
+ const data={...report,rows:[...rows,{...rows[0],channel:other}]};
+ const update=entryRequest(data,11,records,original);
+ const own={...values,orderNumber:original.orderNumber,month:'2027-03',revision:100,createdAt:'2027-03-01'};
+ const body=update(own);
+ assert.deepEqual(body,{companyId:11,month:report.month,action:'update',entryId:original.entryId,revision:2,
+  channel,amountCents:123456,orderNumber:original.orderNumber,note:'İlk kayıt',requestId:body.requestId});
+ assert.equal(update(own).requestId,body.requestId);
+ assert.throws(()=>update({...values,orderNumber:'order-0001'}),/zaten kayıt var/);
+ const changed=update({...values,channel:other});
+ assert.equal(changed.channel,other);
+ assert.equal(changed.entryId,body.entryId);
+ assert.notEqual(changed.requestId,body.requestId);
+ const legacy={...original,orderNumber:undefined};
+ assert.equal(entryRequest(data,11,[legacy],legacy)(values).orderNumber,'AB-12_3.4/5');
+ for(const change of [{revision:0},{entryId:'invalid'},{month:'2027-03'}]){
+  const modified={...original,...change};
+  assert.throws(()=>entryRequest(data,11,[modified],modified)(values));
+ }
+});
+
+test('Delete confirmation identifies the entry, defaults to cancel and rechecks the workspace',async()=>{
+ const entry=records[0];
+ const remove=deleteEntryRequest(report,11,records,entry);
+ const current=()=>true;
+ assert.equal(await remove(current,async(message,options)=>{
+  assert.ok(options.scope.includes(report.store)&&options.scope.includes('01.2027')&&options.scope.includes(channel));
+  assert.ok(message.includes(entry.orderNumber)&&message.includes('250,00'));
+  assert.equal(options.focusApprove,false);
+  assert.equal(options.approveLabel,'Sil');
+  return false;
+ }),null);
+ let valid=true;
+ assert.equal(await remove(()=>valid,async()=>{valid=false;return true;}),null);
+ const accept=async()=>true;
+ const body=await remove(current,accept);
+ assert.deepEqual(body,{companyId:11,month:report.month,action:'delete',entryId:entry.entryId,revision:1,requestId:body.requestId,confirmed:true});
+ assert.equal((await remove(current,accept)).requestId,body.requestId);
+ assert.equal(await remove(current,async()=>false),null);
+ assert.equal(await deleteEntryRequest({...report,admin:false},11,records,entry)(current,accept),null);
+ assert.equal(await deleteEntryRequest({...report,month:'2026-12'},11,records,entry)(current,accept),null);
+ await assert.rejects(deleteEntryRequest(report,11,[],entry)(current,accept));
 });

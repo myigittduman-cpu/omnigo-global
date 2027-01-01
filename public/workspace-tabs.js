@@ -3,6 +3,7 @@ import {createTabDialogs} from './workspace-tab-dialogs.js';
 import {confirmPageEdits,confirmReply,watchPageEdits} from './workspace-page-edits.js';
 import {canLeaveDialogDrafts} from './dialog-drafts.js';
 import {clearMenuSnapshot} from './workspace-page-cache.js';
+import {visibleClosing} from './month-closing-refresh.js';
 import {workspaceToken} from './workspace-context.js';
 import {t} from './i18n.js';
 
@@ -187,7 +188,7 @@ export function createWorkspaceTabs(app,state,{pageHistory,showHome,allowed,noti
   main.scrollTop=saved.inner;app.scrollTop=saved.scroll;window.scrollTo({top:saved.y,behavior:'instant'});
   for(const [el,x,y] of saved.offsets){el.scrollLeft=x;el.scrollTop=y;}
   saved.focus?.focus({preventScroll:true});
-  if(main.querySelector('[aria-busy=true],.loading,.content-state--loading'))refresh(main);
+  if(visibleClosing(main)||main.querySelector('[aria-busy=true],.loading,.content-state--loading'))refresh(main);
  }
  function activate(key){
   const modal=surfaces.get(key);

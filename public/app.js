@@ -610,7 +610,9 @@ async function refreshWorkspaceData({manual=false}={}){
   if(closing){
    const tabs=closing.closest('[data-overview-sections]');
    if(tabs&&JSON.stringify(data)!==JSON.stringify(state.data))tabs.dataset.refreshPending='true';
+   const salesChanged=['homeDay','homeMonth'].some(key=>JSON.stringify(data[key])!==JSON.stringify(state.data[key]));
    state.data=data;
+   if(salesChanged)refreshWorkspaceShortcuts(app);
    return closing.closingRefresh();
   }
   // Keep the active operations table and its pager alive during dashboard polling.
