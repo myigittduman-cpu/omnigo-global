@@ -18,10 +18,13 @@ final class FiestaParasutStockSync
         return new self($db,static function(string $provider)use($db,$vault,$pilot):array{
             if(!MarketplaceStockJob::allowed($db,$pilot,4)||!MarketplaceStockJob::writeScope($db,4,$provider)||
                ($provider==='pazarama'&&!MarketplaceStockJob::pazaramaEnabled($db,$pilot,4))||
-               ($provider==='idefix'&&!IdefixStockGrant::approved($db,4)))throw new \DomainException();
+               ($provider==='idefix'&&!IdefixStockGrant::parasutApproved($db,4)))throw new \DomainException();
             $cfg=MarketplaceStockJob::configuration($db,$vault,4,$provider);
             if(!$cfg)throw new \DomainException();
-            if($provider==='idefix')$cfg['_idefixWriteApproved']=true;
+            if($provider==='idefix'){
+                $cfg['_idefixWriteApproved']=false;
+                $cfg['_idefixStockApproved']=true;
+            }
             return [MarketplaceStockJob::gateway($provider,$db,4),$cfg];
         },true);
     }
@@ -108,6 +111,8 @@ final class FiestaParasutStockSync
                 if($status==='pending'||$status==='waiting')return $target;
                 if($status!=='done')throw new \DomainException();
             }
+            // A zero update can deactivate the listing. Only pre-submit reads require an open listing.
+            if($target['provider']==='idefix')$config['_requireOpenListing']=$target['state']==='ready';
             $listing=MarketplaceStockJob::read($gateway,$config,$target['sku'],$target['remote'],$deadline);
             if(($listing['merchantSku']??null)!==$target['sku']||!in_array($target['remote'],$listing['remoteIds']??[],true))throw new \DomainException();
             if(($listing['quantity']??null)===$target['quantity']&&($target['provider']!=='amazontr'||($listing['configuredQuantity']??null)===$target['quantity'])){

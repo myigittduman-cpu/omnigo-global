@@ -38,7 +38,7 @@ final class FiestaWarehouseHealth
                 $result['channels'][$provider]['permitted']=$result['modelEnabled']
                     &&MarketplaceStockJob::writeScope($this->db,$company,$provider)
                     &&($provider!=='pazarama'||MarketplaceStockJob::pazaramaEnabled($this->db,$pilot,$company))
-                    &&($provider!=='idefix'||IdefixStockGrant::approved($this->db,$company));
+                    &&($provider!=='idefix'||IdefixStockGrant::parasutApproved($this->db,$company));
             }
         }catch(\Throwable){
             // An unreadable permission stays unknown; warehouse checks remain independent.

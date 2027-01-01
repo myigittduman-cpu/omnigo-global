@@ -121,7 +121,7 @@ final class MarketplaceStockWorker
                 $this->requireCurrentCommonStock($company,$job);
                 if(IdefixStockGrant::automatic($job['request_id'])&&empty($configuration['_idefixWriteApproved'])){
                     if(!IdefixStockGrant::approved($this->db,$company))throw new \DomainException('İdefix stok gönderim yetkisi doğrulanamadı.');
-                    $configuration['_idefixWriteApproved']=true;
+                    $configuration['_idefixStockApproved']=true;
                 }
                 FiestaParasutCards::requireLegacyWrites($this->db,$company);
                 $this->update($job,['state'=>'sending','submitted_at'=>time(),'error'=>null]);$state='sending';

@@ -74,7 +74,7 @@ final class IdefixStockGateway implements MarketplaceStockGateway,MarketplaceAsy
     }
     private function submitItem(array $configuration,array $listing,array $change,int $quantity,int $deadline):string
     {
-        [$base,$vendor,$headers]=$this->connection($configuration,true);
+        [$base,$vendor,$headers]=$this->connection($configuration,true,isset($change['inventoryQuantity']));
         if(($listing['sellerId']??null)!==$vendor||count($listing['remoteIds']??[])!==1)throw new \DomainException('İdefix gönderim hedefi doğrulanamadı.');
         $barcode=StockGatewayReceipt::code($listing['remoteIds'][0]);
         $reply=$this->http->request('POST',$base.'/catalog/'.$vendor.'/inventory-upload',$headers,['items'=>[['barcode'=>$barcode]+$change]],$deadline,true);
@@ -96,11 +96,15 @@ final class IdefixStockGateway implements MarketplaceStockGateway,MarketplaceAsy
         if(($items[0]['status']??null)==='decline'||!empty($items[0]['failureReasons']))return 'failed';
         return ($items[0]['status']??null)==='completed'?'done':'pending';
     }
-    private function connection(array $config,bool $write=false):array
+    private function connection(array $config,bool $write=false,bool $stockOnly=false):array
     {
         if(empty($config['enabled']))throw new \DomainException('İdefix bağlantısı kapalı.');
-        $stage=($config['environment']??'prod')==='stage';
-        if($write&&!$stage&&($config['_idefixWriteApproved']??false)!==true)throw new \DomainException('İdefix için test ortamı doğrulaması ve stok/fiyat gönderim yetkisi gerekiyor.');
+        $environment=$config['environment']??'prod';
+        $stage=$environment==='stage';
+        if(!$stage&&(!in_array($environment,['prod','production'],true)||StockGatewayReceipt::seller($config['vendorId']??null)==='954'))
+            throw new \DomainException('İdefix bağlantı ortamı satıcıyla uyuşmuyor.');
+        $stockApproved=$stockOnly&&($config['_idefixStockApproved']??false)===true&&($config['_requireOpenListing']??false)===true;
+        if($write&&!$stage&&!$stockApproved&&($config['_idefixWriteApproved']??false)!==true)throw new \DomainException('İdefix için test ortamı doğrulaması ve stok/fiyat gönderim yetkisi gerekiyor.');
         foreach(['apiKey','apiSecret'] as $field)if(!is_string($config[$field]??null)||$config[$field]===''||preg_match('/[\r\n]/',$config[$field]))throw new \DomainException('İdefix bağlantı bilgileri eksik.');
         $base=$stage?'https://ide-pimapi.idefiks.net/api/connector':'https://merchantapi.idefix.com/pim';
         return [$base,StockGatewayReceipt::seller($config['vendorId']??null),['X-API-KEY: '.base64_encode($config['apiKey'].':'.$config['apiSecret'])]];

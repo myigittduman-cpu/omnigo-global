@@ -87,6 +87,18 @@ try{
         (new FiestaWebReservations($db,$cipher,true))->add($website,['20'=>2]);
     });
     $save(FiestaWebReservations::key($website),'offered',['hold'=>['20'=>2]]);
+    $offers=new Omnigo\FiestaWebStock($db,$ledger,$cipher,$stock,[],[]);
+    $offerKey=hash('sha256','fiesta:parasut:20');
+    verifyWarehouse($offers->matchesOfferQuantity($offerKey,'PRIVATE-20','12345',6),'Holds must be subtracted only once.');
+    verifyWarehouse(!$offers->matchesOfferQuantity($offerKey,'PRIVATE-20','12345',8),'Stale draft stock.');
+    verifyWarehouse(!$offers->matchesOfferQuantity($offerKey,'PRIVATE-20','99999',6),'Wrong barcode.');
+    verifyWarehouse(!$offers->matchesOfferQuantity($offerKey,'PRIVATE-25','12345',6),'Wrong SKU.');
+    verifyWarehouse(!$offers->matchesOfferQuantity(hash('sha256','fiesta:parasut:25'),'PRIVATE-25','12345',0),'Unknown balance is not zero.');
+    $duplicate=$stock;
+    $duplicate['rows']['other']=$stock['rows'][$offerKey];
+    $duplicate['stats']['total']++;
+    $ambiguous=new Omnigo\FiestaWebStock($db,$ledger,$cipher,$duplicate,[],[]);
+    verifyWarehouse(!$ambiguous->matchesOfferQuantity($offerKey,'PRIVATE-20','12345',6),'Duplicate SKU.');
     $targets=[];
     foreach(['n11'=>'verified','hepsiburada'=>'accepted','idefix'=>'uncertain','pazarama'=>'blocked','trendyol'=>'verified'] as $provider=>$state){
         $targets[]=['provider'=>$provider,'state'=>$state,'product'=>'20','sku'=>'PRIVATE-20','listing'=>'listing',

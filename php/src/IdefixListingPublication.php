@@ -215,6 +215,8 @@ final class IdefixListingPublication
     {
         if(empty($config['enabled'])||(!$metadataOnly&&($config['_publicationApproved']??false)!==true))
             throw new \DomainException('İdefix ilan gönderim yetkisi doğrulanmadı.');
+        if(($config['environment']??'prod')!=='stage'&&(string)($config['vendorId']??'')==='954')
+            throw new \DomainException('İdefix test mağazası canlı ortamda kullanılamaz.');
         $base=match($config['environment']??'prod'){
             'prod'=>'https://merchantapi.idefix.com/pim',
             'stage'=>'https://ide-pimapi.idefiks.net/api/connector',

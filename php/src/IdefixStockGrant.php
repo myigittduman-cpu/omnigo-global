@@ -15,17 +15,46 @@ final class IdefixStockGrant
         }
     }
 
+    /** A warehouse-only grant must never be usable by the common-stock queue. */
+    public static function parasutApproved(Database $db,int $company):bool
+    {
+        if($company!==4)return false;
+        try{
+            return self::check($db,$company,dirname(__DIR__).'/storage/backup.key','parasut_main');
+        }catch(\Throwable $error){
+            error_log('Idefix warehouse grant unavailable: '.get_class($error));
+            return false;
+        }
+    }
+
+    public static function source(Database $db,int $company):?string
+    {
+        if(!FiestaParasutCards::protectedStock($db,$company)){
+            return (new InventoryCommonStock($db))->enabled($company)?'common':null;
+        }
+        if($company!==4||!FiestaParasutCards::trial($company)
+            ||!MarketplaceStockJob::allowed($db,MarketplaceStockPilot::load(),$company)
+            ||!MarketplaceStockJob::writeScope($db,$company,'idefix'))return null;
+        try{
+            return FiestaParasutInventory::current(FiestaParasutInventory::local()->snapshot(),time())?'parasut_main':null;
+        }catch(\Throwable){
+            return null;
+        }
+    }
+
     public static function automatic(string $request): bool
     {
         return preg_match('/^pilot:idefix:(?:init|sync)-[a-f0-9]{24}-[a-f0-9]{16}$/D',$request)===1;
     }
 
-    private static function check(Database $db,int $company,string $path): bool
+    private static function check(Database $db,int $company,string $path,string $source='common'): bool
     {
         $key='idefix-stock-grant:'.$company;
         $saved=$db->one('SELECT preference_value,version FROM application_preferences WHERE preference_key=?',[$key]);
-        if(!$saved||(int)$saved['version']<1||!(new InventoryCommonStock($db))->enabled($company))return false;
+        if(!$saved||(int)$saved['version']<1||self::source($db,$company)!==$source)return false;
         $data=(new DeliveryCipher($path))->open($company,$key.':'.$saved['version'],$saved['preference_value']);
+        if(($data['stockSource']??'common')!==$source)return false;
+        if($source==='parasut_main'&&(($data['writer']??null)!=='omnigo_only'||($data['integrator']??null)!=='omnigo_dev'))return false;
         foreach(['revoked','revokedAt','cancelled','cancelledAt','denied','deniedAt','rejected','rejectedAt'] as $field){
             if(!empty($data[$field]))return false;
         }

@@ -174,7 +174,10 @@ final class MarketplaceStockJob
             // connection, without rotating credentials or changing the stored connection.
             $config=self::gateway($provider,$db,$company)->configuration($config,time()+12);
         }
-        if($provider==='idefix'&&is_array($config))$config['_idefixWriteApproved']=MarketplaceProviderWrites::idefixApproved($db,$company);
+        if($provider==='idefix'&&is_array($config)){
+            unset($config['_idefixStockApproved']);
+            $config['_idefixWriteApproved']=MarketplaceProviderWrites::idefixApproved($db,$company);
+        }
         if($provider==='n11'&&is_array($config)){
             $record=$db->one("SELECT payload FROM records WHERE company_id=? AND kind='sync_n11'",[$company]);
             $state=json_decode($record['payload']??'{}',true,64,JSON_THROW_ON_ERROR);

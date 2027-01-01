@@ -77,8 +77,10 @@ final class IdefixActivation
             ||!in_array($input['writer']??null,['omnigo_only','parallel_approved'],true)
             ||!is_int($input['expiresAt']??null)||$input['expiresAt']<=time()
             ||!preg_match('/^[a-zA-Z0-9._-]{1,100}$/D',$input['reference']??''))throw new \DomainException();
+        $source=IdefixStockGrant::source($this->db,$id);
+        if(!$source||($source==='parasut_main'&&$input['writer']!=='omnigo_only'))throw new \DomainException();
         $this->save($id,$key,['revoked'=>true]);
-        $this->save($id,'idefix-platform:'.$id,$binding+array_intersect_key($input,array_flip(['approved','integrator','scope','writer','expiresAt','reference']))+['revision'=>bin2hex(random_bytes(16))]);
+        $this->save($id,'idefix-platform:'.$id,$binding+array_intersect_key($input,array_flip(['approved','integrator','scope','writer','expiresAt','reference']))+['stockSource'=>$source,'revision'=>bin2hex(random_bytes(16))]);
     }
 
     public function stage(?IdefixStockGateway $gateway=null):array
@@ -92,15 +94,17 @@ final class IdefixActivation
     public function activate(int $id):string
     {
         if(!in_array($id,self::STORES,true))throw new \DomainException();
-        if(!(new InventoryCommonStock($this->db))->enabled($id))return 'ownership_hold';
+        $source=IdefixStockGrant::source($this->db,$id);
+        if(!$source)return 'ownership_hold';
         $stage=$this->load(0,'idefix-stage-progress');
         if(($stage['state']??'')!=='verified'||!IdefixStageAcceptance::hasQuantityChange($stage))return 'stage_pending';
         $approval=$this->load($id,'idefix-platform:'.$id);
-        if(empty($approval['approved'])||$approval['expiresAt']<=time())return 'approval_required';
+        if(empty($approval['approved'])||$approval['expiresAt']<=time()||($approval['stockSource']??'common')!==$source)return 'approval_required';
         foreach($this->binding($id) as $field=>$value)if($approval[$field]!==$value)return 'connection_changed';
         $key='idefix-stock-grant:'.$id;
         $grant=$approval+['stageVerified'=>true,'stageReceipt'=>$stage['receipt'],'stageBarcode'=>$stage['barcode']];
         if($this->load($id,$key)!==$grant)$this->save($id,$key,$grant);
+        if($source==='parasut_main')return IdefixStockGrant::parasutApproved($this->db,$id)?'parasut_ready':'approval_conflict';
         return IdefixStockGrant::approved($this->db,$id)?'ready':'approval_conflict';
     }
 }

@@ -7,6 +7,7 @@ final class FiestaWebStock
 {
     private array $cards=[];
     private array $held=[];
+    private readonly array $warehouseRows;
     public readonly int $orderCheckedAt;
 
     public static function locked(\Closure $place):array
@@ -37,7 +38,8 @@ final class FiestaWebStock
     {
         if(!FiestaParasutInventory::current($snapshot,time()))
             throw new \RuntimeException('Warehouse unavailable.');
-        foreach($snapshot['rows'] as $card)$this->cards[trim($card['sku'])][]=$card;
+        $this->warehouseRows=$snapshot['rows'];
+        foreach($this->warehouseRows as $card)$this->cards[trim($card['sku'])][]=$card;
         $this->registry=new FiestaWebReservations($db,$cipher,$write);
         $pending=$this->registry->pending($ledger);
         $stmt=$ledger->query("SELECT job_key,version,state,payload FROM fiesta_parasut_orders
@@ -66,6 +68,18 @@ final class FiestaWebStock
     public function reservations(?string $product=null):int
     {
         return $product===null?array_sum($this->held):($this->held[$product]??0);
+    }
+
+    /** Validate a queued offer against one snapshot and the same holds used at checkout. */
+    public function matchesOfferQuantity(string $key,string $sku,string $barcode,int $quantity):bool
+    {
+        $card=$this->warehouseRows[$key]??null;
+        if(!$card||($card['key']??null)!==$key||empty($card['parasutId'])
+            ||$key!==hash('sha256','fiesta:parasut:'.$card['parasutId'])
+            ||(FiestaParasutInventory::skuIndex($this->warehouseRows)[$sku]??null)!==$key
+            ||$barcode===''||trim((string)($card['barcode']??''))!==$barcode)return false;
+        $held=$this->reservations((string)$card['parasutId']);
+        return $quantity===FiestaParasutInventory::freeUnits($card,$held);
     }
 
     private function resolve(string $sku):array

@@ -787,6 +787,16 @@ final class MarketplacePublicationQueue
                 $limit=$row['state']==='queued'?self::SEND_WINDOW:$this->reviewLimit($provider);
                 $this->requireSender($company,$actor,$now-(int)$row['created'],$limit);
                 (new InventoryVisibility($this->db))->requireVisible($company,$row['product_key']);
+                if($provider==='idefix'&&FiestaParasutCards::protectedStock($this->db,$company)){
+                    // Never substitute a stale draft quantity when creating, matching or activating an offer.
+                    if(!FiestaParasutStockSync::local($this->db,(int)$row['created'])->enabled()
+                        ||IdefixStockGrant::source($this->db,$company)!=='parasut_main'
+                        ||($payload['barcode']??null)!==$barcode||!is_string($payload['vendorStockCode']??null)
+                        ||!is_int($payload['inventoryQuantity']??null)
+                        ||!FiestaWebStock::local($this->db,[],[])->matchesOfferQuantity(
+                            $row['product_key'],$payload['vendorStockCode'],$barcode,$payload['inventoryQuantity']
+                        ))throw new \DomainException('İdefix ilanı için güncel Ana Depo miktarı veya gönderim izni doğrulanamadı.');
+                }
                 if($provider==='hepsiburada'&&$row['state']==='queued'&&(!empty($payload['fastListing'])||isset($payload['_hbRejectedOffer'])))
                     HepsiburadaCatalogOffer::confirmSource($this->db,$company,$row['product_key'],$payload,$deadline);
                 if($row['state']==='match_queued'&&in_array($provider,self::MATCH_PROVIDERS,true)){

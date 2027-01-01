@@ -110,6 +110,7 @@ try{
             }
             $report['stores'][$id]['idefix']=$result;
             $message=match($result['state']){
+                'parasut_ready'=>'İdefix stok izni yalnız Paraşüt Ana Depo için doğrulandı. İlan gönderimleri ayrıca kontrol edilir.',
                 'ownership_hold','disabled'=>'Mevcut stok yönetimi korunuyor. İkinci gönderici açılmadı.',
                 'stage_pending'=>$stageMessage,
                 'approval_required'=>'Test tamamlandı. Mağazanın yazılı stok yetkisi bekleniyor.',
