@@ -45,6 +45,10 @@ final class SystemHealthActions
     public function runPending(SystemHealth $health,Database $db):void
     {
         if(PHP_SAPI!=='cli')throw new \LogicException('Bakım işlemleri yalnız komut satırında çalıştırılır.');
+        if(class_exists(WebsitePages::class)&&method_exists(WebsiteOwnerDomain::class,'work')){
+            try{(new WebsiteOwnerDomain($db,$this->storage))->work();}
+            catch(\Throwable $error){error_log('Pages worker unavailable '.get_class($error));}
+        }
         if(class_exists(WebsiteRecovery::class)){
             try{(new WebsiteRecovery($db,$this->storage))->work();}
             catch(\Throwable $error){error_log('Recovery worker unavailable '.get_class($error));}

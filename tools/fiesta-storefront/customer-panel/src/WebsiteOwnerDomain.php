@@ -5,14 +5,17 @@ namespace Omnigo;
 final class WebsiteOwnerDomain
 {
     private Database $registry;
-    public function __construct(private Database $db,private string $storage)
+    private WebsitePages $pages;
+    public function __construct(private Database $db,private string $storage,?\Closure $transport=null)
     {
         $this->registry=WebsitePanelMember::registry($db)??Http::fail(503,'Web erişim kaydı açılamadı.');
+        $this->pages=new WebsitePages($db,$this->registry,$storage,$transport);
     }
 
     public static function install(Database $registry):void
     {
         if(PHP_SAPI!=='cli')throw new \LogicException();
+        WebsitePages::install($registry);
         $registry->run('CREATE TABLE IF NOT EXISTS website_owner_domains (
             company_id INTEGER PRIMARY KEY, project TEXT NOT NULL UNIQUE, host TEXT NOT NULL UNIQUE, store TEXT NOT NULL UNIQUE,
             target TEXT NOT NULL UNIQUE, token TEXT NOT NULL, proof TEXT NOT NULL, revision TEXT NOT NULL,
@@ -59,14 +62,32 @@ final class WebsiteOwnerDomain
                 'domain'=>$row['domain'],'published'=>$row['published_version']!==null];
         }
         $current=$this->row($company);
-        return $shop+['company'=>$company,'fixed'=>$fixed['host']??null,'projects'=>$projects,'entry'=>WebsiteDomainLogin::loginUrl($this->db,$company),
+        return $shop+['pages'=>$this->pages->status($company),'company'=>$company,'fixed'=>$fixed['host']??null,'projects'=>$projects,'entry'=>WebsiteDomainLogin::loginUrl($this->db,$company),
             'domain'=>$current?['host'=>$current['host'],'target'=>$current['target'],'project'=>$current['project'],'active'=>(bool)$current['active'],
                 'txtName'=>'_omnigo.'.$current['host'],'txtValue'=>'omnigo-site='.$current['token'],'revision'=>$current['revision']]:null];
     }
 
-    public function prepare(array $actor,int $company,array $input):void
+    public function configure(array $actor,int $company,#[\SensitiveParameter] array $input):void
+    {
+        $this->pages->configure($actor,$company,$input,$input['action']==='pagesDisconnect');
+    }
+
+    public function prepare(array $actor,int $company,array $input,bool $automatic=false):void
     {
         WebsiteOwnerAccess::requireOwner($this->db,$actor);
+        $this->pages->locked(function()use($actor,$company,$input,$automatic){
+            if($this->pages->job($company))Http::fail(409,'Önce mevcut kurulumu tamamlayın veya durdurun.');
+            if($automatic){
+                $status=$this->pages->status($company);
+                if(!$status['connected']||$status['revision']!==($input['connection']??null))
+                    Http::fail(409,'Önce Cloudflare Pages hesabını bağlayın.');
+            }
+            $this->prepareDomain($actor,$company,$input,$automatic);
+        });
+    }
+
+    private function prepareDomain(array $actor,int $company,array $input,bool $automatic):void
+    {
         $shop=$this->store($company);
         if(!$shop['ready'])Http::fail(409,'Önce aktif bir ana web hesabı oluşturun.');
         $host=WebsiteDomains::hostname($input['hostname']??null);
@@ -76,7 +97,8 @@ final class WebsiteOwnerDomain
         if(WebsiteDomainLogin::reserved($company,$host,$code))Http::fail(409,'Bu mağazanın veya adresin mevcut bağlantısı korunuyor.');
         $existing=$this->row($company);
         if($existing&&($existing['active']||($input['revision']??null)!==$existing['revision']))Http::fail(409,'Önce mevcut kaydı kontrol edin.');
-        $target=strtolower(trim(Validation::text($input['target']??null,'Pages adresi',85)));
+        $revision=bin2hex(random_bytes(16));
+        $target=$automatic?'og-'.substr($revision,0,24).'.pages.dev':strtolower(trim(Validation::text($input['target']??null,'Pages adresi',85)));
         if(!preg_match('/^[a-z0-9](?:[a-z0-9-]{0,56}[a-z0-9])?\.pages\.dev$/D',$target))Http::fail(400,'Projenizin proje-adi.pages.dev adresini girin.');
         $key=$input['project']??null;
         if(!is_string($key))Http::fail(400,'Site seçin.');
@@ -87,15 +109,17 @@ final class WebsiteOwnerDomain
         }
         $project=$projects->row($company,$key);
         if(!empty($project['domain'])||$this->db->one('SELECT project_key FROM website_projects WHERE domain=?',[$host]))Http::fail(409,'Mevcut bir site bağlantısı değiştirilemez.');
-        $revision=bin2hex(random_bytes(16));
         $params=[$key,$host,$code,$target,bin2hex(random_bytes(24)),bin2hex(random_bytes(32)),$revision,time(),(int)$actor['id'],$company];
         try{
-            if($existing){
+            $this->registry->transaction(function()use($existing,$params,$automatic,$company,$revision,$input){
+              if($existing){
                 $updated=$this->registry->run('UPDATE website_owner_domains SET project=?,host=?,store=?,target=?,token=?,proof=?,revision=?,created=?,actor_id=? WHERE company_id=? AND active=0 AND revision=?',[...$params,$existing['revision']]);
                 if(!$updated->rowCount())Http::fail(409,'Alan adı kaydı değişti.');
-            }else{
+              }else{
                 $this->registry->run('INSERT INTO website_owner_domains(project,host,store,target,token,proof,revision,created,actor_id,company_id) VALUES(?,?,?,?,?,?,?,?,?,?)',$params);
-            }
+              }
+              if($automatic)$this->pages->queue($company,$revision,$input['connection']);
+            });
         }catch(\PDOException $error){
             if((string)$error->getCode()==='23000')Http::fail(409,'Adres veya proje başka bir kayıtta kullanılıyor.');
             throw $error;
@@ -106,6 +130,11 @@ final class WebsiteOwnerDomain
     {
         WebsiteOwnerAccess::requireOwner($this->db,$actor);
         $row=$this->request($company,$input);
+        return $this->build($company,$row,false);
+    }
+
+    private function build(int $company,array $row,bool $upload):array
+    {
         $shop=$this->store($company);
         $template=$this->storage.'/website-panel-template';
         $bytes='';
@@ -140,6 +169,7 @@ final class WebsiteOwnerDomain
                 if($index===false)throw new \RuntimeException('Missing navigation');
                 $replace($zip->getNameIndex($index),['companyId=987654321'=>'companyId='.$company]);
             }finally{if(!$zip->close())throw new \RuntimeException('Cannot finalize archive');}
+            if($upload)return WebsitePagesAssets::read($this->storage,$tmp);
             $result=file_get_contents($tmp);
             if($result===false)throw new \RuntimeException('Cannot read package');
             return ['file'=>$row['host'].'.zip','data'=>base64_encode($result)];
@@ -150,6 +180,12 @@ final class WebsiteOwnerDomain
     {
         WebsiteOwnerAccess::requireOwner($this->db,$actor);
         $row=$this->request($company,$input);
+        if($this->pages->job($company))Http::fail(409,'Otomatik kurulumun doğrulama adımını kullanın.');
+        return $this->bind($actor,$company,$row);
+    }
+
+    private function bind(array $actor,int $company,array $row):array
+    {
         $checks=WebsiteDnsProof::check($row);
         if(!$checks['txt']||!$checks['https']||!$checks['route']||$row['active'])return $checks+['connected'=>(bool)$row['active']];
         if(!$this->store($company)['ready']||WebsiteDomainLogin::reserved($company,$row['host'],$row['store']))Http::fail(409,'Ana hesap veya kayıt değişti.');
@@ -157,6 +193,7 @@ final class WebsiteOwnerDomain
             $result=$this->registry->run('UPDATE website_owner_domains SET active=1,checked=?,actor_id=? WHERE company_id=? AND active=0 AND revision=?',
                 [time(),$actor['id'],$company,$row['revision']]);
             if(!$result->rowCount())Http::fail(409,'Bağlantı değişti. Listeyi yenileyin.');
+            $this->registry->run('DELETE FROM website_pages_jobs WHERE company_id=? AND revision=?',[$company,$row['revision']]);
             $bind=function()use($row,$actor,$company){
                 $this->db->one('SELECT id FROM companies WHERE id=?'.$this->db->lock(),[$company]);
                 $project=(new WebsiteProjects($this->db))->row($company,$row['project']);
@@ -167,5 +204,55 @@ final class WebsiteOwnerDomain
             if($this->registry===$this->db)$bind();else $this->db->transaction($bind);
         });
         return $checks+['connected'=>true];
+    }
+
+    public function advance(array $actor,int $company,array $input):void
+    {
+        WebsiteOwnerAccess::requireOwner($this->db,$actor);
+        $this->pages->locked(function()use($actor,$company,$input){
+            $row=$this->request($company,$input);
+            if($row['active'])return;
+            if($input['action']==='pagesStop'){
+                $this->registry->transaction(function()use($company,$row){
+                    $removed=$this->registry->run('DELETE FROM website_pages_jobs WHERE company_id=? AND revision=?',[$company,$row['revision']]);
+                    if(!$removed->rowCount())Http::fail(409,'Kurulum değişti.');
+                    $this->registry->run('DELETE FROM website_owner_domains WHERE company_id=? AND revision=? AND active=0',[$company,$row['revision']]);
+                });
+                WebsiteOwnerOperations::audit($this->db,$company,$actor,'Pages kurulumu durduruldu',$row['project']);
+                return;
+            }
+            $this->process($actor,$company,$row,$input['action']==='pagesRetry');
+        });
+    }
+
+    private function process(array $actor,int $company,array $row,bool $retry):void
+    {
+        $job=$this->pages->job($company);
+        if(!$job||$row['active']||(int)$row['actor_id']!==(int)$actor['id'])Http::fail(409,'Kurulum kaydı bulunamadı.');
+        if(!$this->pages->status($company)['connected'])Http::fail(409,'Cloudflare Pages hesabını yeniden bağlayın.');
+        $site=(new WebsiteProjects($this->db))->row($company,$row['project']);
+        if(!empty($site['domain'])||!$this->store($company)['ready']||WebsiteDomainLogin::reserved($company,$row['host'],$row['store']))
+            Http::fail(409,'Ana hesap veya alan adı değişti. Kurulum durduruldu.');
+        $this->pages->step($row,$job,fn()=>$this->build($company,$row,true),fn()=>$this->bind($actor,$company,$row),$retry);
+    }
+
+    public function work():void
+    {
+        if(PHP_SAPI!=='cli')throw new \LogicException();
+        $company=$this->pages->pending();
+        if(!$company)return;
+        $this->pages->locked(function()use($company){
+            $row=$this->row($company);
+            $pin=$this->registry->one('SELECT user_id FROM website_panel_owner WHERE singleton=1');
+            if(!$row||!$pin||(int)$pin['user_id']!==(int)$row['actor_id'])return;
+            $actor=$this->db->one("SELECT u.id,u.role FROM users u LEFT JOIN account_controls c ON u.id=c.user_id
+                LEFT JOIN account_profiles p ON u.id=p.user_id WHERE u.id=? AND u.role='admin' AND COALESCE(c.active,1)=1 AND p.deleted_at IS NULL",[$pin['user_id']]);
+            if(!$actor)return;
+            try{$this->process($actor,$company,$row,false);}
+            catch(HttpError){
+                $this->registry->run("UPDATE website_pages_jobs SET message=?,checked=? WHERE company_id=? AND revision=?",
+                    ['Mağaza hesabını ve site bağlantısını kontrol edip yeniden deneyin.',time(),$company,$row['revision']]);
+            }
+        });
     }
 }

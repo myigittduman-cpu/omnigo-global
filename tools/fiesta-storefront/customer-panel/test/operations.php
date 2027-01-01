@@ -18,7 +18,7 @@ $root=sys_get_temp_dir().'/og-private-'.bin2hex(random_bytes(12));
 try{
     $portal=$argv[1];require $portal.'/bootstrap.php';
     $source=$argv[2]??dirname(__DIR__).'/src';
-    foreach(['WebsiteOwnerAccess','WebsitePanelMember','WebsiteDomainLogin','WebsiteOwnerOperations','WebsiteOwnerDomain','WebsiteRecovery','WebsiteRecoveryArchive','WebsitePanel'] as $name){
+    foreach(['WebsitePagesApi','WebsitePagesAssets','WebsitePages','WebsiteOwnerAccess','WebsitePanelMember','WebsiteDomainLogin','WebsiteOwnerOperations','WebsiteOwnerDomain','WebsiteRecovery','WebsiteRecoveryArchive','WebsitePanel'] as $name){
         $path=$source.'/'.$name.'.php';
         if(!is_file($path))$path=dirname(__DIR__).'/src/'.$name.'.php';
         require_once $path;
