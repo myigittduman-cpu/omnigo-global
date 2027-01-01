@@ -1,4 +1,5 @@
 import {closingShell,bindMonthlyClosing} from './monthly-closing.js';
+import {adminClosingShell,bindAdminClosing,canUseAdminClosing} from './admin-month-closing.js';
 import {customerTurnover,isVizyonaReport} from './sales-turnover.js';
 import {analysisMeasures,formatSalesMeasure,visibleSalesBreakdown} from './analysis-metrics.js';
 import {html,t} from './i18n.js';
@@ -32,7 +33,7 @@ export function overviewSections(state,{summary,sales,header=''}){
  const selected=state.overviewSections?.company===state.company?state.overviewSections.tab:'summary';
  const active=Object.hasOwn(sections,selected)?selected:Object.keys(sections)[0];
  const tabs=Object.entries(sections).map(([key,label])=>html`<button class="btn" type="button" role="tab" id="overview-tab-${key}" data-overview-tab="${key}" aria-selected="${active===key}" aria-controls="overview-panel-${key}" tabindex="${active===key?0:-1}">${t(label)}${key==='attention'?'<span class="attention-count" data-attention-count hidden></span>':''}</button>`).join('');
- const contents={closing:()=>closingShell(),summary:()=>summary,sales:()=>sales,top:()=>topShell(state),attention:()=>attentionShell(state)};
+ const contents={closing:()=>canUseAdminClosing(state)?adminClosingShell():closingShell(),summary:()=>summary,sales:()=>sales,top:()=>topShell(state),attention:()=>attentionShell(state)};
  const panels=Object.keys(sections).map(key=>html`<div id="overview-panel-${key}" role="tabpanel" aria-labelledby="overview-tab-${key}" ${key===active?'':'hidden'}>${contents[key]()}</div>`).join('');
  const web=webOrdersEntry(state);
  return html`<section class="overview-sections" data-overview-sections>${header}${web?html`<div class="toolbar">${web}<span class="form-help">Seçili dönemin web siparişleri pazaryeri toplamlarına dahil değildir.</span></div>`:''}<nav class="overview-section-tabs ${state.user?.role==='admin'?'overview-section-tabs--admin':usesCustomerOverviewTabs(state)?'overview-section-tabs--customer':''}" role="tablist" aria-label="Genel bakış bölümleri">${tabs}</nav>${panels}</section>`;
@@ -75,7 +76,7 @@ export function overviewTopResult(data,canViewReport=false){
 }
 export function bindOverviewSections(root,state,options={}){
  bindAttentionCenter(root,state,options);
- const loadClosing=bindMonthlyClosing(root,state);
+ const loadClosing=canUseAdminClosing(state)?bindAdminClosing(root,state):bindMonthlyClosing(root,state);
  bindOverviewSalesDistribution(root);
  const workspace=root.querySelector('[data-overview-sections]');
  if(state.view!=='overview'||!workspace)overviewMeasureVisits.delete(root);

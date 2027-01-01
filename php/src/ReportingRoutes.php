@@ -43,6 +43,20 @@ final class ReportingRoutes
             if(isset($data['manual'])&&!is_bool($data['manual']))Http::fail(400,'Onay yöntemi geçersiz.');
             Http::json((new UpcomingPayoutReviewService($this->db))->approve($user,$company,$key,$revision,$data['manual']??false));
         }
+        if($path==='/api/admin/month-closing'){
+            Security::admin($user);
+            if(!empty($user['websiteOnly']))Http::fail(403,'Bu ekrana erişemezsiniz.');
+            if($method!=='GET')Http::fail(405,'Ay kapanışı yalnızca görüntülenebilir.');
+            $company=$this->security->company($user,$_GET['company']??null);
+            $month=$_GET['month']??'';
+            if(!is_string($month))Http::fail(400,'Geçerli bir ay seçin.');
+            header('Cache-Control: private, no-store');
+            $report=(new AdminMonthClosing($this->db))->report($user,$company,$month,true);
+            $store=$this->db->one('SELECT name FROM companies WHERE id=?',[$company]);
+            if(!$store)Http::fail(404,'Mağaza bulunamadı.');
+            Http::json(['company'=>$company,'store'=>$store['name'],'manager'=>$report,
+                'customer'=>AdminMonthClosing::forStore($report)]);
+        }
         if($path==='/api/overview/monthly-closing'&&$method==='GET'){
             $company=$this->security->company($user,$_GET['company']??null);
             $month=$_GET['month']??'';

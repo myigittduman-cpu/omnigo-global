@@ -60,7 +60,7 @@ export function bindTablePageActions(app,state){
  }
  function sync(){
   scheduled=0;
-  if(!current()){clear();return;}
+  if(!current()||view==='overview'&&main.querySelector('[data-admin-closing]')?.getClientRects().length){clear();return;}
   const hasTables=topLevelPageTables(main).length>0||view==='overview'&&overviewExportCards(main).length>0;
   if(fileOutput){
    if(!toolbar){

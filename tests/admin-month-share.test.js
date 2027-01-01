@@ -1,0 +1,109 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createMonthClosingFile,shareMonthClosing} from '../public/admin-month-share.js';
+import {canUseAdminClosing,closingDocument,shareable} from '../public/admin-month-closing.js';
+
+function report(admin){
+ const stats={orders:3,gross:140050,returned:9000,customer:10000,
+  ...(admin?{panel:3050,unclassified:2050}:{}),revenue:admin?118000:121050};
+ return {store:'Örnek Mağaza',month:'2026-12',from:'2026-12-01',to:'2026-12-31',
+  admin,rows:[{channel:'Çiçeksepeti',...stats}],stats};
+}
+
+test('Ay kapanışı ilk aşamada yalnız yetkili yöneticiye açılır',()=>{
+ const user={role:'admin'};
+ assert.equal(canUseAdminClosing({user}),true);
+ for(const state of [{user:{role:'client'}},{user:{...user,websiteOnly:true}},{user,demo:true},
+  {user,data:{publicDemo:true}},{user,data:{workspaceAccess:{overviewSections:['attention']}}}]){
+  assert.equal(canUseAdminClosing(state),false);
+ }
+});
+
+test('Kaynağı belirsiz tutar yöneticiye ayrıca gösterilir, iki cirodan da düşülmez',async()=>{
+ const manager={...report(true),partial:false,issues:['Kaynağı belirsiz']};
+ const customer=report(false);
+ assert.ok(shareable(manager)&&shareable(customer));
+ assert.match(closingDocument(manager),/data-unclassified/);
+ assert.doesNotMatch(closingDocument(customer),/belirsiz|Omnigo iptali|satıcı|data-panel|data-unclassified/i);
+ assert.equal((closingDocument(customer).match(/scope="col"/g)||[]).length,6);
+ assert.ok((await createMonthClosingFile(manager)).blob.size>0);
+ for(const data of [customer,manager]){
+  data.rows[0].revenue-=manager.stats.unclassified;
+  data.stats.revenue-=manager.stats.unclassified;
+  assert.equal(shareable(data),false);
+  await assert.rejects(createMonthClosingFile(data),/doğrulanamadı/);
+ }
+});
+
+test('İki farklı ciro hesabı yalnız kendi PDF görünümünde paylaşılır',async()=>{
+ const files=[];
+ const web={File,navigator:{canShare:()=>true,share:async payload=>files.push(...payload.files)}};
+ for(const admin of [true,false]){
+  const button={disabled:false};
+  const pending=shareMonthClosing(report(admin),button,()=>true,web);
+  assert.equal(button.disabled,true);
+  assert.equal(await shareMonthClosing(report(admin),button,()=>true,web),'stale');
+  assert.equal(await pending,'opened');
+  assert.equal(button.disabled,false);
+  const file=files.at(-1);
+  assert.equal(file.type,'application/pdf');
+  assert.equal(await file.slice(0,5).text(),'%PDF-');
+  assert.ok(file.name.endsWith(admin?'Yönetici.pdf':'Mağaza.pdf'));
+ }
+ assert.equal(files.length,2);
+});
+
+test('Önizlemenin dosyası korunur, paylaşım kapsamı değişirse yeni PDF üretilir',async()=>{
+ const data=report(true);
+ const first=await createMonthClosingFile(data);
+ assert.equal(first,await createMonthClosingFile(data));
+ Object.assign(data,report(false));
+ const next=await createMonthClosingFile(data);
+ assert.notEqual(next.blob,first.blob);
+ assert.ok(next.filename.endsWith('Mağaza.pdf'));
+ data.stats.gross++;
+ await assert.rejects(createMonthClosingFile(data),/doğrulanamadı/);
+});
+
+test('Mağaza çıktısı yönetici kesintisini içeremez, uyumsuz veya eksik toplam paylaşılamaz',async()=>{
+ for(const mutate of [
+  r=>{r.admin=false;},
+  r=>{r.issues=['Eksik veri'];},
+  r=>{r.partial=true;},
+  r=>{r.stats.revenue=null;},
+  r=>{r.rows[0].revenue+=r.stats.panel;},
+  r=>{r.rows[0].orders++;},
+  r=>{r.rows.push(r.rows[0]);},
+ ]){
+  const data=report(true);
+  mutate(data);
+  await assert.rejects(createMonthClosingFile(data),/doğrulanamadı/);
+ }
+});
+
+test('Görünüm değiştiğinde paylaşım durur, vazgeçme başarı sayılmaz',async()=>{
+ const web={File,navigator:{canShare:()=>true,share:async()=>{throw new DOMException('cancel','AbortError');}}};
+ let active=true;
+ const pending=shareMonthClosing(report(false),{},()=>active,web);
+ active=false;
+ assert.equal(await pending,'stale');
+ assert.equal(await shareMonthClosing(report(false),{},()=>true,web),'cancelled');
+ await assert.rejects(shareMonthClosing(report(false),{},()=>true,{File,navigator:{}}),/desteklemiyor/);
+});
+
+test('Windows köprüsüne yalnız doğrulanmış PDF ve uyumlu dosya adı verilir',async()=>{
+ class Reader{
+  readAsDataURL(blob){
+   blob.arrayBuffer().then(data=>{
+    this.result='data:application/pdf;base64,'+Buffer.from(data).toString('base64');
+    this.onload();
+   }).catch(()=>this.onerror());
+  }
+ }
+ const desktop={File,FileReader:Reader,__OMNIGO_DESKTOP__:true,__OMNIGO_SHARE_REPORT__:async(name,encoded)=>{
+  assert.equal(name,'Omnigo-Ornek Magaza 2026-12 Ay Kapanisi Magaza.pdf');
+  assert.equal(Buffer.from(encoded,'base64').subarray(0,5).toString(),'%PDF-');
+  return 'opened';
+ }};
+ assert.equal(await shareMonthClosing(report(false),{},()=>true,desktop),'opened');
+});

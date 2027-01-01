@@ -4,6 +4,7 @@ import {salesTurnoverVisible} from './sales-turnover.js';
 import {webChannel,isWebLabel} from './marketplace-branding.js';
 import {api} from './api.js';
 import {calendarToday} from './calendar-date.js';
+import {canUseAdminClosing} from './admin-month-closing.js';
 import {currentLocale,t} from './i18n.js';
 import {esc,money} from './ui.js';
 import {sameWorkspace,workspaceToken} from './workspace-context.js';
@@ -13,10 +14,14 @@ const minute=60_000;
 const dailyRim='<svg class="home-daily-rim" aria-hidden="true" focusable="false" fill="none">'+
  '<rect width="100%" height="100%" rx="11.5" stroke="#edc776"/>'+
  '</svg>';
-export function dailyOrdersSection(web=''){
+function dailyActions(canClose,orders){
+ const link=orders?'<button type="button" data-nav="orders" class="home-daily-orders">'+esc(t('Siparişlerim'))+' <span aria-hidden="true">→</span></button>':'';
+ return canClose?'<div class="closing-daily-actions"><button type="button" class="home-daily-orders" data-month-close>'+esc(t('Ay Kapanış Raporu'))+'</button>'+link+'</div>':link;
+}
+export function dailyOrdersSection(web='',canClose=false){
  return '<section class="home-daily" aria-labelledby="home-daily-title">'+dailyRim+'<h2 id="home-daily-title">'+esc(t('Günün özeti'))+'</h2>'+
   '<div class="home-daily-flow" data-daily-orders aria-live="polite" title="'+esc(t('Bugün aktarılan pazaryeri siparişleri ve sipariş tutarları'))+'">'+esc(t('Siparişler yükleniyor…'))+web+'</div>'+
-  '<button type="button" data-nav="orders" class="home-daily-orders">'+esc(t('Siparişlerim'))+' <span aria-hidden="true">→</span></button></section>';
+  dailyActions(canClose,true)+'</section>';
 }
 
 function channelStart(row){
@@ -100,6 +105,9 @@ function bindDailyWeb(holder,state,signal,navigate){
 }
 
 export function bindDailyOrders(holder,state,signal,navigate){
+ holder.addEventListener?.('click',event=>{
+  if(event.target.closest('[data-month-close]')&&canUseAdminClosing(state))void navigate('overview',{position:{section:'closing'}});
+ },{signal});
  const web=bindDailyWeb(holder,state,signal,navigate);
  let scope='',markup='',expires=0,request=null,previous=null,rendered='',showAmounts=false;
  function paint(){
@@ -157,7 +165,7 @@ function dashboardDaySection(state,ordersLink,web){
  return '<div class="home-daily" aria-labelledby="home-daily-title">'+dailyRim+'<h2 id="home-daily-title">'+esc(t('Günün özeti'))+'</h2>'+
   '<div class="home-daily-flow">'+total+rows.map(row=>channelStart(row)+count(row.orders)+
    (moneyAllowed?' · '+price(row.turnoverCents):'')+'</b></span>').join('')+web+'</div>'+
-  (ordersLink?'<button type="button" data-nav="orders" class="home-daily-orders">'+esc(t('Siparişlerim'))+' <span aria-hidden="true">→</span></button>':'')+'</div>';
+  dailyActions(canUseAdminClosing(state),ordersLink)+'</div>';
 }
 
 export function homeSalesSection(state,ordersLink,restricted){
@@ -165,7 +173,7 @@ export function homeSalesSection(state,ordersLink,restricted){
  const web=channel?'<span role="button" tabindex="0" data-web-today data-amounts="'+
   (restricted&&state.data.homeDay?.showAmounts===true)+'" aria-haspopup="dialog" title="'+esc(t('Web siparişleri toplama dahil değildir.'))+'">'+
   esc(channel.id==='website'?'Fiestaankastre Web':channel.label)+' <b>—</b></span>':'';
- const daily=ordersLink&&!restricted?dailyOrdersSection(web):dashboardDaySection(state,ordersLink,web);
+ const daily=ordersLink&&!restricted?dailyOrdersSection(web,canUseAdminClosing(state)):dashboardDaySection(state,ordersLink,web);
  const month=state.data?.homeMonth;
  if(!month&&!restricted)return '<section class="home-sales-summary">'+daily+'<p class="report-empty">'+esc(t('Aylık satış dağılımı bu hesap için kullanılamıyor.'))+'</p></section>';
  const amounts=month?.showAmounts===true&&salesTurnoverVisible(state.data);
