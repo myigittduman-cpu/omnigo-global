@@ -34,12 +34,8 @@ final class SalesAnalytics
         $read=function() use($company,$base,$start,$end,$from,$to,$page,$limit,$provider,$customerView,$map,$channel,$closing,$web) {
             $closed=$closing?->includes($channel)===true;
             $onlyClosed=$closed&&$from>=ClosingSales::MONTH.'-01'&&$to<=ClosingSales::MONTH.'-31';
-            $sync=$web?null:$this->db->one('SELECT payload FROM records WHERE company_id=? AND kind=?',[$company,'sync_'.$provider]);
-            $state=$sync?json_decode($sync['payload'],true,32,JSON_THROW_ON_ERROR):[];
             $direct=DirectOrderSales::supports($provider);
-            if($direct)$state=DirectOrderSales::state($this->db,$company,$provider);
-            if($provider==='shopify')$state=ShopifySales::state($this->db,$company);
-            if($provider==='hepsiburada')$state=HepsiburadaSalesOrders::reportingState($state);
+            $state=$web?[]:$this->salesState($company,$provider);
             if($web)$state=['startDate'=>$start->format(DATE_ATOM),'watermark'=>$end->format('Y-m-d\TH:i:s.uP')];
             $hasLive=!empty($state['watermark'])&&!empty($state['startDate'])&&!isset($state['scanEnd']);
             $liveStart=$hasLive?new \DateTimeImmutable($state['startDate']):null;
@@ -171,11 +167,9 @@ final class SalesAnalytics
                 unset($value);
             }
             if($policyPeriod){
-                if(!$customerView){
-                    $manual=$this->manualTotals??ManualSalesTotals::load($this->db,$company,$from,$to);
-                    $totals['panelCancellationCents']=$manual->amount($channel,$from,$to);
-                    $manual->applyDays($days,$channel,$from,$to);
-                }
+                $manual=$this->manualTotals??ManualSalesTotals::load($this->db,$company,$from,$to);
+                $manual->apply($totals,$channel,$from,$to);
+                $manual->applyDays($days,$channel,$from,$to,$customerView);
                 SalesPolicy::decorate($totals,$customerView,$refundsVerified);
                 foreach($days as &$daily)SalesPolicy::decorate($daily,$customerView,$refundsVerified);
                 unset($daily);
@@ -193,6 +187,39 @@ final class SalesAnalytics
                 'asOf'=>$useLive&&!$onlyClosed?$state['watermark']:$coverageEnd->format('Y-m-d\TH:i:s.uP')];
         };
         return $this->db->pdo->inTransaction()?$read():$this->db->transaction($read);
+    }
+
+    private function salesState(int $company,string $provider):array
+    {
+        $sync=$this->db->one('SELECT payload FROM records WHERE company_id=? AND kind=?',[$company,'sync_'.$provider]);
+        $state=$sync?json_decode($sync['payload'],true,32,JSON_THROW_ON_ERROR):[];
+        $direct=DirectOrderSales::supports($provider);
+        if($direct)$state=DirectOrderSales::state($this->db,$company,$provider);
+        if($provider==='shopify')$state=ShopifySales::state($this->db,$company);
+        if($provider==='hepsiburada')$state=HepsiburadaSalesOrders::reportingState($state);
+        return $state;
+    }
+
+    /** Match against whole calendar months even for a one-day report. No buyer details leave the reader. */
+    public function includedOrders(int $company,string $provider,string $firstMonth,string $lastMonth):\Generator
+    {
+        $zone=new \DateTimeZone('Europe/Istanbul');
+        $start=new \DateTimeImmutable($firstMonth.'-01',$zone);
+        $end=(new \DateTimeImmutable($lastMonth.'-01',$zone))->modify('last day of this month')->setTime(23,59,59,999999);
+        $state=$this->salesState($company,$provider);
+        $live=!empty($state['watermark'])&&!empty($state['startDate'])&&!isset($state['scanEnd']);
+        $since=$live?new \DateTimeImmutable($state['startDate']):null;
+        $archive=(!$live||$start<$since)?($this->archive??=new HistoricalSalesArchive($this->db))->snapshot($company,$provider,$start,$end):null;
+        $limit=$archive['untilExclusive']??null;
+        if($limit&&$since)$limit=min($since,$limit);
+        if($live)$end=min($end,max(new \DateTimeImmutable($state['watermark']),$limit??$start));
+        foreach($this->reportOrders($company,$provider,$since,$archive['orders']??[],$limit,$start,$end) as $entry){
+            $order=$entry['source'];
+            $time=new \DateTimeImmutable($order['createdAt']);
+            if(empty($order['orders'])||$time<$start||$time>$end)continue;
+            yield [substr(SalesCalendar::day($order['createdAt']),0,7),
+                $order['orderNumber']??$order['externalId']??null,TurnoverAmounts::order($provider,$order)['turnoverCents']];
+        }
     }
 
     private function reportOrders(int $company,string $provider,?\DateTimeImmutable $liveStart,array $archive,?\DateTimeImmutable $archiveLimit,\DateTimeImmutable $start,\DateTimeImmutable $end): \Generator

@@ -1,5 +1,5 @@
 import {closingCounts} from './closing-statement.js';
-import {closingCell,monthClosingLayout} from './admin-month-share.js';
+import {closingCell,closingDeductions,monthClosingLayout,validClosingAmounts} from './admin-month-share.js';
 import {jsPDF} from './vendor/report-pdf-070.js';
 import font from './vendor/report-font-070.js';
 import {companyLogoSource,drawCompanyPdfLogo} from './company-export-brand.js';
@@ -26,9 +26,7 @@ function validate(report){
  const fields=['orders','gross','returned','customer','revenue',...(admin?['panel','unclassified']:[])];
  const seen=new Set();
  for(const row of [...rows,stats]){
-  check(row&&Object.hasOwn(row,'panel')===admin&&Object.hasOwn(row,'unclassified')===admin&&fields.every(field=>Number.isSafeInteger(row[field])&&row[field]>=0));
-  if(admin)check(row.unclassified===0);
-  check(row.gross-row.returned-row.customer-(admin?row.panel:0)===row.revenue);
+  check(validClosingAmounts(row,report));
   if(row!==stats){
    check(typeof row.channel==='string'&&row.channel.trim()&&!seen.has(row.channel));
    seen.add(row.channel);
@@ -175,7 +173,7 @@ function drawPage(doc,report,images,rows,index,pages,height){
  line(left,y0,right,y0);
  line(left,bottom,right,bottom);
  if(last){
-  const parts=columns.slice(2,-1).map(([key])=>closingCell(stats,key));
+  const parts=['gross',...closingDeductions(report)].map(key=>closingCell(stats,key));
   block(left,bottom+6,width,20,colors.shade);
   block(left,bottom+6,.8,20,colors.trim);
   text('Ciro hesabı',left+5,bottom+13,9,90,colors.gold);

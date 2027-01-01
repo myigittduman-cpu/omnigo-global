@@ -33,7 +33,7 @@ final class ReportingService
                 }
             }
             $series=[];$products=[];$notes=[];$current=[...SalesCalendar::ZERO,...SourceSalesAmounts::ZERO,...TurnoverAmounts::ZERO,...TurnoverAmounts::ORDER_COUNTS,'salesOrders'=>0,'orderedUnits'=>0,'soldUnits'=>0];$previous=$current;$available=0;$comparable=0;$refundsVerified=true;
-            $manual=$admin&&$to>=SalesPolicy::START?ManualSalesTotals::load($this->db,$company,$previousFrom,$to):null;
+            $manual=$to>=SalesPolicy::START?ManualSalesTotals::load($this->db,$company,$previousFrom,$to):null;
             $analytics=new SalesAnalytics($this->db,archive:$this->archive,manualTotals:$manual);
             foreach($markets as $market) {
                 $report=$analytics->report($user,$company,$market['name'],$from,$to,0,5000,$clock,$historyPreset);

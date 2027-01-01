@@ -30,7 +30,7 @@ final class SalesPolicy
         $valid=is_int($gross)&&is_int($panel)&&$panel>=0&&$beforePanel!==null&&$beforePanel>=0&&$beforePanel<=$gross;
         $row['policyGrossCents']=$gross;
         $row['policyAdjustmentCents']=$valid?$gross-$beforePanel:null;
-        $row['policyRevenueCents']=$valid?$beforePanel-$panel:null;
+        $row['policyRevenueCents']=$valid?$beforePanel:null;
     }
 
     public function apply(array $entry):array

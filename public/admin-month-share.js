@@ -25,6 +25,21 @@ export function monthClosingLayout({month,admin}){
  return {columns,meters,grouped};
 }
 
+// From January 2027 the server includes any missing sale in gross. The panel column is informational.
+export function closingDeductions({admin,month}){
+ return month>='2027-01'?['combined']:['returned','customer',...(admin?['panel']:[])];
+}
+
+export function validClosingAmounts(row,{admin,month}){
+ if(!row||Object.hasOwn(row,'panel')!==admin||Object.hasOwn(row,'unclassified')!==admin)return false;
+ const nonnegative=value=>Number.isSafeInteger(value)&&value>=0;
+ if(![row.orders,row.gross,row.returned,row.customer].every(nonnegative))return false;
+ if(admin&&(!nonnegative(row.panel)||row.unclassified!==0))return false;
+ const deductions=closingDeductions({admin,month}).map(key=>closingCell(row,key));
+ return nonnegative(row.revenue)&&deductions.every(nonnegative)&&
+  row.revenue===deductions.reduce((remaining,value)=>remaining-value,row.gross);
+}
+
 export function closingCell(row,key){
  if(key!=='combined')return row[key];
  if(!Number.isSafeInteger(row.returned)||!Number.isSafeInteger(row.customer))return null;

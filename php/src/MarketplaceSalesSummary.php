@@ -30,7 +30,7 @@ final class MarketplaceSalesSummary
         if($web&&!in_array(ClosingSales::WEB,array_column($channels,'name'),true))$channels[]=['name'=>ClosingSales::WEB];
         $coverage=$closing?ClosingDashboard::archive($zone):null;
         $read=function()use($company,$channels,$clock,$month,$monthStart,$monthEnd,$archiveStart,$oldest,$zone,$range,$windows,$customerView,$homeMonth,$closing,$coverage,$web,$salesView,&$metrics,&$items){
-            $manual=$salesView&&!$customerView?ManualSalesTotals::load($this->db,$company,min($oldest->modify('-4 days'),$archiveStart)->format('Y-m-d'),$clock->format('Y-m-d')):null;
+            $manual=$salesView?ManualSalesTotals::load($this->db,$company,min($oldest->modify('-4 days'),$archiveStart)->format('Y-m-d'),$clock->format('Y-m-d')):null;
             foreach($channels as $channel){
                 $isWeb=$web!==null&&$channel['name']===ClosingSales::WEB;
                 $statement=$closing?->includes($channel['name'])?$closing:null;
@@ -62,7 +62,10 @@ final class MarketplaceSalesSummary
                                 continue;
                             }
                             $snapshot['salesOrders']=$snapshot['orders'];
-                            if($manual)$snapshot['panelCancellationCents']=$manual->amount($channel['name'],$windows[$key][0]->format('Y-m-d'),$windows[$key][1]->format('Y-m-d'));
+                            if($manual&&$manual->amount($channel['name'],$windows[$key][0]->format('Y-m-d'),$windows[$key][1]->format('Y-m-d'))>0){
+                                unset($completed[$key]);
+                                continue;
+                            }
                             if($customerView)$snapshot['salesTurnoverCents']-=$snapshot['returnCents'];
                             SalesPolicy::decorate($snapshot,$customerView);
                             $completed[$key]=$snapshot;
@@ -190,7 +193,8 @@ final class MarketplaceSalesSummary
                     foreach([...array_keys(TurnoverAmounts::ZERO),'amountCents','salesCents','panelSalesCents','platformDiscountCents','sellerDiscountCents','grossCents','cancelCents','returnCents','quantity','salesQuantity','orderedQuantity'] as $key)$entry[$key]=$known?$value[$key]:null;
                     if($direct&&!$closedDay&&!DirectOrderSales::refundsVerified($state,$value['from'],$value['to']))$entry['amountCents']=$entry['returnCents']=null;
                     if($salesView&&$entry['date']>=SalesPolicy::START){
-                        if($manual)$entry['panelCancellationCents']=$known?$manual->amount($channel['name'],$entry['date'],$entry['date']):null;
+                        if($known)$manual?->apply($entry,$channel['name'],$entry['date'],$entry['date']);
+                        elseif(!$customerView)$entry['panelCancellationCents']=null;
                         SalesPolicy::decorate($entry,$customerView,$known&&$verified($day,$day));
                     }
                     $chart[]=$entry;
@@ -206,8 +210,8 @@ final class MarketplaceSalesSummary
                     $window=SalesPeriodMetrics::marketplace($orders,[$key=>[$start,$end]],$overlap?$from:$sourceFrom,$overlap?$through:$sourceThrough,$verified($start,$end),$customerView,$direct,$state,$statement,$salesView);
                     if(!isset($window[$key]))continue;
                     if($manual&&$start->format('Y-m-d')>=SalesPolicy::START){
-                        $window[$key]['panelCancellationCents']=$manual->amount($channel['name'],$start->format('Y-m-d'),$end->format('Y-m-d'));
-                        SalesPolicy::decorate($window[$key],false,$verified($start,$end));
+                        $manual->apply($window[$key],$channel['name'],$start->format('Y-m-d'),$end->format('Y-m-d'));
+                        SalesPolicy::decorate($window[$key],$customerView,$verified($start,$end));
                     }
                     if($incomplete($start,$end))$window[$key]['partial']=true;
                     $metrics[$channel['name']][$key]=$window[$key];

@@ -4,12 +4,26 @@ import {salesTurnoverVisible} from './sales-turnover.js';
 import {webChannel,isWebLabel} from './marketplace-branding.js';
 import {api} from './api.js';
 import {calendarToday} from './calendar-date.js';
-import {canUseAdminClosing} from './admin-month-closing.js';
+import {adminClosingShell,bindAdminClosing,canUseAdminClosing} from './admin-month-closing.js';
+import {bindMonthlyClosing,closingShell} from './monthly-closing.js';
+import {customerPageVisible} from './customer-access.js';
+import {usesVizyonaInventory} from './customer-workspace-standard.js';
 import {currentLocale,t} from './i18n.js';
 import {esc,money} from './ui.js';
 import {sameWorkspace,workspaceToken} from './workspace-context.js';
 
 const minute=60_000;
+const adminReport={shell:()=>adminClosingShell(true),bind:bindAdminClosing};
+const customerReport={shell:closingShell,bind:bindMonthlyClosing};
+
+// Resolve the page and its data source together, including on a workspace change.
+export function dailyClosingReport(state){
+ if(canUseAdminClosing(state))return adminReport;
+ if(!usesVizyonaInventory(state)||state.user.websiteOnly||state.data.publicDemo||!customerPageVisible(state,'overview'))return null;
+ const allowed=state.data.workspaceAccess.overviewSections;
+ return !Array.isArray(allowed)||allowed.includes('summary')?customerReport:null;
+}
+
 // Keep the entire rim stationary. Only its opacity changes.
 const dailyRim='<svg class="home-daily-rim" aria-hidden="true" focusable="false" fill="none">'+
  '<rect width="100%" height="100%" rx="11.5" stroke="#edc776"/>'+
@@ -106,7 +120,7 @@ function bindDailyWeb(holder,state,signal,navigate){
 
 export function bindDailyOrders(holder,state,signal,navigate){
  holder.addEventListener?.('click',event=>{
-  if(event.target.closest('[data-month-close]')&&canUseAdminClosing(state))void navigate('overview',{position:{section:'closing'}});
+  if(event.target.closest('[data-month-close]')&&dailyClosingReport(state))void navigate('overview',{position:{section:'closing'}});
  },{signal});
  const web=bindDailyWeb(holder,state,signal,navigate);
  let scope='',markup='',expires=0,request=null,previous=null,rendered='',showAmounts=false;
@@ -165,7 +179,7 @@ function dashboardDaySection(state,ordersLink,web){
  return '<div class="home-daily" aria-labelledby="home-daily-title">'+dailyRim+'<h2 id="home-daily-title">'+esc(t('Günün özeti'))+'</h2>'+
   '<div class="home-daily-flow">'+total+rows.map(row=>channelStart(row)+count(row.orders)+
    (moneyAllowed?' · '+price(row.turnoverCents):'')+'</b></span>').join('')+web+'</div>'+
-  dailyActions(canUseAdminClosing(state),ordersLink)+'</div>';
+  dailyActions(Boolean(dailyClosingReport(state)),ordersLink)+'</div>';
 }
 
 export function homeSalesSection(state,ordersLink,restricted){
@@ -173,7 +187,7 @@ export function homeSalesSection(state,ordersLink,restricted){
  const web=channel?'<span role="button" tabindex="0" data-web-today data-amounts="'+
   (restricted&&state.data.homeDay?.showAmounts===true)+'" aria-haspopup="dialog" title="'+esc(t('Web siparişleri toplama dahil değildir.'))+'">'+
   esc(channel.id==='website'?'Fiestaankastre Web':channel.label)+' <b>—</b></span>':'';
- const daily=ordersLink&&!restricted?dailyOrdersSection(web,canUseAdminClosing(state)):dashboardDaySection(state,ordersLink,web);
+ const daily=ordersLink&&!restricted?dailyOrdersSection(web,Boolean(dailyClosingReport(state))):dashboardDaySection(state,ordersLink,web);
  const month=state.data?.homeMonth;
  if(!month&&!restricted)return '<section class="home-sales-summary">'+daily+'<p class="report-empty">'+esc(t('Aylık satış dağılımı bu hesap için kullanılamıyor.'))+'</p></section>';
  const amounts=month?.showAmounts===true&&salesTurnoverVisible(state.data);

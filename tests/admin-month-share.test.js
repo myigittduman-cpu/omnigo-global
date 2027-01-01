@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {closingCell,monthClosingLayout,createMonthClosingFile,shareMonthClosing} from '../public/admin-month-share.js';
-import {canUseAdminClosing,closingDocument,shareable} from '../public/admin-month-closing.js';
+import {closingCell,closingDeductions,monthClosingLayout,createMonthClosingFile,shareMonthClosing} from '../public/admin-month-share.js';
+import {canUseAdminClosing,closingDocument,matchingRevenue,shareable} from '../public/admin-month-closing.js';
 
 function report(admin,month='2026-12'){
  const stats={orders:3,gross:140050,returned:9000,customer:10000,
-  ...(admin?{panel:5100,unclassified:0}:{}),revenue:admin?115950:121050};
+  ...(admin?{panel:5100,unclassified:0}:{}),revenue:admin&&month<'2027-01'?115950:121050};
  return {store:'Örnek Mağaza',month,from:month+'-01',to:month+'-31',
   admin,rows:[{channel:'Çiçeksepeti',...stats}],stats};
 }
@@ -28,7 +28,8 @@ test('The report month determines whether adjustments are split in the table and
    if(combined){
     assert.doesNotMatch(html,/rowspan=|colspan=|>İade<|>İptal</);
     assert.deepEqual(columns.slice(2).map(([key])=>closingCell(data.stats,key)),
-     admin?[140050,19000,5100,115950]:[140050,19000,121050]);
+     admin?[140050,19000,5100,121050]:[140050,19000,121050]);
+    assert.deepEqual(closingDeductions(data),['combined']);
    }else{
     assert.match(html,/>İade</);
     assert.match(html,/>İptal</);
@@ -40,6 +41,32 @@ test('The report month determines whether adjustments are split in the table and
    assert.ok(file.filename.includes(month));
   }
  }
+});
+
+test('From January the gross sale already includes missing manual amounts and neither PDF deducts them',async()=>{
+ const manager=report(true,'2027-01'),store=report(false,'2027-01');
+ for(const data of [manager,store]){
+  const amounts={orders:0,gross:12500,returned:0,customer:0,revenue:12500};
+  if(data.admin)Object.assign(amounts,{panel:12500});
+  for(const row of [data.stats,...data.rows])Object.assign(row,amounts);
+  assert(shareable(data));
+  assert.equal(await (await createMonthClosingFile(data)).blob.slice(0,5).text(),'%PDF-');
+ }
+ assert.match(closingDocument(manager),/Omnigo iptali/);
+ assert.match(closingDocument(store),/125,00/);
+ assert.doesNotMatch(closingDocument(store),/Omnigo iptali/);
+ assert.ok(matchingRevenue(manager,store));
+ assert.equal(matchingRevenue(manager,report(false,'2027-01')),false);
+ for(const [data,change] of [[store,{customer:1,revenue:-1}],[manager,{revenue:0}],[manager,{panel:-1}]]){
+  const bad=structuredClone(data);
+  for(const row of [bad.stats,...bad.rows])Object.assign(row,change);
+  assert.equal(shareable(bad),false);
+  await assert.rejects(createMonthClosingFile(bad));
+ }
+ Object.assign(manager,{month:'2026-12',from:'2026-12-01',to:'2026-12-31'});
+ assert.deepEqual(closingDeductions(manager),['returned','customer','panel']);
+ assert.equal(shareable(manager),false);
+ await assert.rejects(createMonthClosingFile(manager));
 });
 
 test('A missing adjustment cannot become a zero in a combined statement',async()=>{

@@ -19,7 +19,7 @@ final class MonthlyClosingReport
         $read=function()use($user,$company,$month,$clock,$from,$to,$access,$protected,$detailed){
             $channels=CustomerMarketplaces::reportingChannels($this->db,$company,(new Repository($this->db))->records($company,'channels',$user));
             $channels=array_values(array_filter($channels,static fn($c)=>MarketplaceVisibility::visible($c['name'])&&($user['role']==='admin'||$c['status']==='active'||!empty($c['historical']))));
-            $manual=$user['role']==='admin'&&$from>=SalesPolicy::START?ManualSalesTotals::load($this->db,$company,$from,$to):null;
+            $manual=$from>=SalesPolicy::START?ManualSalesTotals::load($this->db,$company,$from,$to):null;
             $sales=new SalesAnalytics($this->db,archive:new HistoricalSalesArchive($this->db),manualTotals:$manual);$rows=[];
             if($channels&&$user['role']==='admin'&&!in_array(ClosingSales::WEB,array_column($channels,'name'),true)
                 &&ClosingSales::open($this->db,$company,new \DateTimeImmutable($from,$clock->getTimezone()),new \DateTimeImmutable($to,$clock->getTimezone()),false)?->webEntry()){
@@ -44,6 +44,12 @@ final class MonthlyClosingReport
                     }
                 }
                 $rows[]=$row;
+            }
+            if($manual&&$user['role']==='client'&&$company===1&&!in_array('Vizyona Web',array_column($rows,'channel'),true)){
+                $start=new \DateTimeImmutable($from,$clock->getTimezone());
+                $end=min($clock,(new \DateTimeImmutable($to,$clock->getTimezone()))->setTime(23,59,59,999999));
+                $web=(new AdminMonthClosing($this->db))->customerWeb($company,$start,$end,$manual);
+                if($web!==null)$rows[]=$web;
             }
             $result=self::summarize($rows);
             if($from>=SalesPolicy::START&&$user['role']==='client'){

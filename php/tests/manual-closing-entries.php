@@ -38,7 +38,7 @@ unset($_SERVER['HTTP_X_CSRF_TOKEN']);
 entryError(403,fn()=>$routes->handle($endpoint,'POST',$admin));
 
 $clock=new DateTimeImmutable('2027-01-01T21:15:00Z');
-$input=['companyId'=>4,'month'=>'2027-01','channel'=>FiestaWebOrders::LABEL,'amountCents'=>1200,
+$input=['companyId'=>4,'month'=>'2027-01','channel'=>FiestaWebOrders::LABEL,'orderNumber'=>'  web-00.1_a/01  ','amountCents'=>1200,
     'note'=>'  Örnek kayıt  ','requestId'=>'51ba283f-f732-4e20-84d5-ba00ad5521bc'];
 $service=new ManualClosingEntries($db);
 $save=static fn(array $changes=[])=>$service->save($admin,4,array_replace($input,$changes),$clock);
@@ -54,7 +54,7 @@ $db->run('INSERT INTO website_projects (project_key,company_id,payload,domain_to
     [FiestaWebOrders::PROJECT,4,'{}','test',$stamp,$stamp]);
 foreach(['paid','awaiting_transfer','cancelled'] as $key=>$status){
     $db->run('INSERT INTO website_orders (project_key,order_key,request_id,request_hash,method,status,total_cents,payload,created,updated) VALUES(?,?,?,?,?,?,?,?,?,?)',
-        [FiestaWebOrders::PROJECT,(string)$key,(string)$key,'hash','eft',$status,5000,'{}',$stamp,$stamp]);
+        [FiestaWebOrders::PROJECT,$status==='paid'?'WEB-PAID-001':'UNPAID-'.$key,'REQUEST-'.$key,'hash','eft',$status,5000,'{}',$stamp,$stamp]);
 }
 $snapshot=static fn()=>[$db->all('SELECT * FROM website_orders'),$db->all('SELECT * FROM records'),$db->all('SELECT * FROM finance_entries')];
 $before=$snapshot();
@@ -63,47 +63,78 @@ foreach([$client,$web,$admin+['company_id'=>2]] as $actor){
 }
 foreach([['companyId'=>2],['amountCents'=>0],['amountCents'=>-1],['amountCents'=>'1'],['amountCents'=>1.2],
     ['amountCents'=>100000000001],['month'=>'2026-12'],['month'=>'2027-02'],['month'=>'2027-13'],['month'=>null],
+    ['orderNumber'=>null],['orderNumber'=>1234],['orderNumber'=>[]],['orderNumber'=>'  '],['orderNumber'=>'-./_'],
+    ['orderNumber'=>"A\0"],['orderNumber'=>'A Ç'],['orderNumber'=>'A B'],['orderNumber'=>'#1'],['orderNumber'=>str_repeat('1',81)],
     ['channel'=>'n11'],['channel'=>null],['note'=>" \t\n "],['note'=>"\u{200B}"],['note'=>str_repeat('ş',501)],
     ['requestId'=>'anything'],['requestId'=>'51ba283f-f732-3e20-84d5-ba00ad5521bc']] as $change){
     entryError(400,fn()=>$save($change));
 }
-entryError(409,fn()=>$save(['amountCents'=>5001]));
+entryError(400,fn()=>$service->save($admin,4,array_diff_key($input,['orderNumber'=>true]),$clock));
 // A failed audit must roll back the ledger and leave the request eligible for retry.
 $db->pdo->exec("CREATE TEMP TRIGGER fail_test_audit BEFORE INSERT ON audit BEGIN SELECT RAISE(ABORT,'test failure'); END");
 entryError(503,fn()=>$save());
 verifyEntry($store->state(4,'manual_closing')===null,'Audit failure rolls back the financial write');
 $db->pdo->exec('DROP TRIGGER fail_test_audit');
 verifyEntry($save()===['ok'=>true],'Create manual entry');
-verifyEntry($save(['requestId'=>strtoupper($input['requestId'])])===['ok'=>true],'Idempotent retry');
+verifyEntry($save(['requestId'=>strtoupper($input['requestId']),'orderNumber'=>'WEB-00.1_A/01'])===['ok'=>true],'Idempotent retry');
 entryError(409,fn()=>$save(['amountCents'=>100]));
+entryError(409,fn()=>$save(['orderNumber'=>'DIFFERENT']));
 $otherId='51ba283f-f732-4e20-84d5-ba00ad5521bd';
-verifyEntry($save(['requestId'=>'51ba283f-f732-4e20-84d5-ba00ad5521bf'])===['ok'=>true],
-    'A new request may add another entry with identical amount, note and time');
-entryError(409,fn()=>$save(['requestId'=>$otherId,'amountCents'=>2601]));
+verifyEntry($save(['requestId'=>'51ba283f-f732-4e20-84d5-ba00ad5521bf','orderNumber'=>'0'])===['ok'=>true],
+    'A different order may have the same amount, note and time');
+entryError(409,fn()=>$save(['requestId'=>$otherId,'orderNumber'=>'WeB-00.1_A/01','amountCents'=>2601]));
 entryError(409,fn()=>$service->save($admin,4,array_replace($input,['month'=>'2027-02']),new DateTimeImmutable('2027-02-02T12:00:00Z')));
 $rows=$service->entries(4,'2027-01-02','2027-01-02');
 verifyEntry(count($rows)===2&&$rows[0]['note']==='Örnek kayıt'&&$rows[0]['date']==='2027-01-02'
     &&$rows[0]['createdAt']==='2027-01-02T00:15:00+03:00'&&$rows[0]['amountCents']===1200,'Local date and normalized note');
+verifyEntry(array_column($rows,'orderNumber')===['WEB-00.1_A/01','0'],'Store normalized references, including zero');
 verifyEntry(!isset($rows[0]['actor'])&&!isset($rows[0]['requestId']),'No internal identifiers');
 verifyEntry($service->entries(2,'2027-01-01','2027-01-31')===[],'Company isolation');
 verifyEntry($service->entries(4,'2026-12-15','2027-01-01')===[],'Previous date excluded');
 entryError(400,fn()=>$service->entries(4,'2027-01-03','2027-01-02'));
 entryError(400,fn()=>$service->entries(4,'2027-02-29','2027-03-01'));
 $later=new DateTimeImmutable('2027-02-01T14:00:00+03:00');
-$past=array_replace($input,['requestId'=>$otherId,'amountCents'=>2600,'note'=>str_repeat('ç',500)]);
-verifyEntry($service->save($admin,4,$past,$later)===['ok'=>true],'Can exhaust the remaining balance');
+$past=array_replace($input,['requestId'=>$otherId,'orderNumber'=>str_repeat('A',80),'amountCents'=>13700,'note'=>str_repeat('ç',500)]);
+verifyEntry($service->save($admin,4,$past,$later)===['ok'=>true],'Missing order value is not capped by recorded revenue');
 verifyEntry($service->save($admin,4,$input,$later)===['ok'=>true],'A replay in a later month retains the original date');
 verifyEntry(count($service->entries(4,'2027-01-31','2027-02-28'))===1,'Past month entry lands on the final day');
-entryError(409,fn()=>$save(['requestId'=>'51ba283f-f732-4e20-84d5-ba00ad5521be','amountCents'=>1]));
+$missing=(new AdminMonthClosing($db))->report($admin,4,'2027-01',true,$later);
+verifyEntry(count($missing['manualEntries'])===3&&$missing['stats']['panel']===16100
+    &&$missing['stats']['gross']===21100&&$missing['stats']['revenue']===21100,'Missing orders increase sales and revenue once');
+$matched=['requestId'=>'51ba283f-f732-4e20-84d5-ba00ad5521be','amountCents'=>5000,'orderNumber'=>'web-paid-001']+$input;
+verifyEntry($service->save($admin,4,$matched,$later)===['ok'=>true],'Allow tracking an already included order');
 $closing=(new AdminMonthClosing($db))->report($admin,4,'2027-01',true,$later);
-verifyEntry(count($closing['manualEntries'])===3&&$closing['stats']['panel']===5000&&$closing['stats']['revenue']===0,
-    'Administrator summary deducts manual entries exactly once');
+verifyEntry(count($closing['manualEntries'])===4&&$closing['stats']['panel']===21100
+    &&$closing['stats']['gross']===$missing['stats']['gross']&&$closing['stats']['revenue']===$missing['stats']['revenue'],
+    'An included order is tracked but does not change sales or revenue');
 $customer=AdminMonthClosing::forStore($closing);
-verifyEntry(!isset($customer['manualEntries'])&&!isset($customer['stats']['panel'])&&$customer['stats']['revenue']===5000,
-    'Customer summary excludes operator adjustments');
-verifyEntry(count($db->all('SELECT id FROM audit WHERE company_id=4'))===3,'One audit per successful write');
+verifyEntry(!isset($customer['manualEntries'])&&!isset($customer['stats']['panel'])&&$customer['stats']['revenue']===21100
+    &&$customer['stats']['gross']===21100&&!str_contains(json_encode($customer,JSON_THROW_ON_ERROR),'orderNumber'),
+    'Customer sees corrected sales and revenue without internal records');
+verifyEntry(count($db->all('SELECT id FROM audit WHERE company_id=4'))===4,'One audit per successful write');
 verifyEntry($snapshot()===$before&&$store->state(4,'payout_adjustments')===$unrelated,'No operational records or other feeds changed');
 verifyEntry($store->state(2,'manual_closing')===null,'No write into a different company');
+
+// A separate month can reuse an order number. The retry must not duplicate the amount.
+$february=['month'=>'2027-02','requestId'=>'51ba283f-f732-4e20-84d5-ba00ad5521ce']+$input;
+foreach([$february,$february,['requestId'=>'51ba283f-f732-4e20-84d5-ba00ad5521cf','orderNumber'=>'B','amountCents'=>700]+$february] as $attempt){
+    verifyEntry($service->save($admin,4,$attempt,$later)===['ok'=>true],'Allow a confirmed zero-order month');
+}
+$empty=(new AdminMonthClosing($db))->report($admin,4,'2027-02',true,$later);
+verifyEntry(!$empty['partial']&&count($empty['manualEntries'])===2&&$empty['issues']===[]
+    &&$empty['stats']['gross']===1900&&$empty['stats']['panel']===1900
+    &&$empty['rows'][0]['revenue']===1900&&$empty['stats']['revenue']===1900,'Zero-order period accepts missing sales');
+$shared=AdminMonthClosing::forStore($empty);
+verifyEntry(!$shared['partial']&&$shared['stats']['gross']===1900&&$shared['stats']['revenue']===1900&&$shared['rows'][0]['revenue']===1900
+    &&!isset($shared['manualEntries'])&&!isset($shared['rows'][0]['panel']),'Customer projection includes only corrected amounts');
+verifyEntry(count($db->all('SELECT id FROM audit WHERE company_id=4'))===6&&$snapshot()===$before,
+    'Only unique ledger entries are audited, without generating orders');
+$legacy=json_decode($store->state(4,'manual_closing')['payload'],true,8,JSON_THROW_ON_ERROR);
+unset($legacy[$february['requestId']]['orderNumber']);
+$db->run("UPDATE finance_sync SET payload=? WHERE company_id=4 AND provider='manual_closing'",
+    [json_encode($legacy,JSON_THROW_ON_ERROR)]);
+$oldRows=$service->entries(4,'2027-02-01','2027-02-28');
+verifyEntry(count($oldRows)===2&&array_column($oldRows,'orderNumber')===['B'],'Legacy entries stay readable without invented references');
 $db->run("UPDATE finance_sync SET payload='invalid' WHERE company_id=4 AND provider='manual_closing'");
 entryError(503,fn()=>$service->entries(4,'2027-01-01','2027-01-31'));
 entryError(503,fn()=>$save());

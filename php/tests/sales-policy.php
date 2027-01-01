@@ -52,14 +52,14 @@ expectPolicy($initial['stats']['panel']===0&&$initial['stats']['revenue']===2420
 $ledger=new Omnigo\ManualClosingEntries($db);
 foreach([1100,2200] as $index=>$amount){
     $ledger->save($admin,$company,['companyId'=>$company,'month'=>'2027-01','channel'=>'idefix',
-        'amountCents'=>$amount,'note'=>'Internal memo '.$index,'requestId'=>'d29da30b-d189-46b9-be78-4ab897ac2e0'.$index],
+        'orderNumber'=>'item-'.(2+$index),'amountCents'=>$amount,'note'=>'Internal memo '.$index,'requestId'=>'d29da30b-d189-46b9-be78-4ab897ac2e0'.$index],
         $clock->modify('-2 days')->modify('+'.$index.' minutes'));
 }
 $report=$service->report($admin,$company,'2027-01',true,$clock);
 $share=AdminMonthClosing::forStore($report);
 expectPolicy(count($report['manualEntries'])===2&&!isset($share['manualEntries']),'Entry history is private');
 expectPolicy($report['stats']['gross']===25400&&$report['stats']['orders']===5,'Order totals');
-expectPolicy($report['stats']['panel']===3300&&$report['stats']['revenue']===20900,'Only manual operator cancellations');
+expectPolicy($report['stats']['panel']===3300&&$report['stats']['revenue']===24200,'Only manual operator cancellations');
 expectPolicy($report['stats']['customer']===0&&$report['stats']['returned']===1200,'Settled deductions');
 expectPolicy($share['stats']['revenue']===24200&&!str_contains(json_encode($share,JSON_THROW_ON_ERROR),'"panel"'),'Customer share');
 try{
@@ -68,7 +68,7 @@ try{
 }catch(HttpError $error){expectPolicy($error->getCode()===403,'Admin-only access');}
 foreach([$client,$admin] as $actor){
     $isClient=$actor['role']==='client';
-    $net=$isClient?24200:20900;
+    $net=24200;
     $dashboard=$repo->dashboard($actor,$company,'2027-01');
     expectPolicy($dashboard['summary']['policyRevenueCents']===$net&&$dashboard['sales'][0]['policyRevenueCents']===$net,'Dashboard ledger');
     expectPolicy(!str_contains(json_encode($dashboard,JSON_THROW_ON_ERROR),'Internal memo'),'Notes stay out of overview');
@@ -95,4 +95,93 @@ foreach([$client,$admin] as $actor){
     expectPolicy($hb->apply($entry)===$entry,'No duplicate adjustment');
 }
 expectPolicy($before===$db->all('SELECT * FROM records ORDER BY id'),'No order mutations');
+
+// A missing or incomplete feed is different from a complete period without any orders.
+$emptyCompany=$repo->createCompany('Zero',['idefix']);
+$emptyClient=dashboardTestActor($db,'client',$emptyCompany);
+$emptyPolicy=new Omnigo\CustomerPermissions($db,$emptyCompany);
+$emptyPolicy->save($admin,['version'=>$emptyPolicy->configuration()['version'],'pages'=>$config['pages'],
+    'userChanges'=>[$emptyClient['id']=>$grants]]);
+$entry=['companyId'=>$emptyCompany,'month'=>'2027-01','channel'=>'idefix','amountCents'=>2700,
+    'orderNumber'=>'LATE','note'=>'Missing order','requestId'=>'ab0eb7f7-6765-48c3-b1a5-4651f892e332'];
+$blocked=static function(array $data)use($admin,$emptyCompany,$ledger,$clock):void{
+    try{
+        $ledger->save($admin,$emptyCompany,$data,$clock);
+        throw new RuntimeException('Unexpected entry');
+    }catch(HttpError $error){expectPolicy($error->getCode()===409,'Expected an unavailable amount or a duplicate');}
+};
+$blocked($entry);
+$sync=['startDate'=>'2027-01-01T00:00:00+03:00','watermark'=>$clock->modify('-1 day')->format(DATE_ATOM),
+    'ordersPublished'=>true,'refundsVerified'=>true];
+$db->run('INSERT INTO records(company_id,kind,payload,updated) VALUES(?,?,?,?)',
+    [$emptyCompany,'sync_idefix',json_encode($sync,JSON_THROW_ON_ERROR),gmdate('c')]);
+$blocked($entry);
+$sync['watermark']=$clock->format(DATE_ATOM);
+$db->run("UPDATE records SET payload=? WHERE company_id=? AND kind='sync_idefix'",
+    [json_encode(['refundsVerified'=>false]+$sync,JSON_THROW_ON_ERROR),$emptyCompany]);
+$blocked($entry);
+$db->run("UPDATE records SET payload=? WHERE company_id=? AND kind='sync_idefix'",
+    [json_encode($sync,JSON_THROW_ON_ERROR),$emptyCompany]);
+$ledger->save($admin,$emptyCompany,$entry,$clock);
+$newEntry=['requestId'=>'ab0eb7f7-6765-48c3-b1a5-4651f892e333','amountCents'=>1500,'orderNumber'=>'SECOND']+$entry;
+$ledger->save($admin,$emptyCompany,$newEntry,$clock);
+$zero=$service->report($admin,$emptyCompany,'2027-01',true,$clock);
+expectPolicy(!$zero['partial']&&$zero['stats']['orders']===0&&$zero['stats']['panel']===4200
+    &&$zero['stats']['revenue']===4200,'Zero-order channel can receive multiple entries');
+foreach([$admin,$emptyClient] as $actor){
+    $clientView=$actor['role']==='client';
+    $expected=4200;
+    $analytics=(new ReportingService($db))->report($actor,$emptyCompany,'2027-01-01','2027-01-03','all',$clock);
+    $overview=(new Omnigo\MarketplaceSalesSummary($db))->dashboard($emptyCompany,[['name'=>'idefix']],'2027-01',$clock,
+        includePeriodMetrics:!$clientView,customerView:$clientView,homeMonth:true);
+    $market=$overview['channels'][0]['periods'];
+    foreach([$analytics['totals'],$analytics['series'][0]['days'][2],$market['month'],$market['today']] as $value){
+        expectPolicy($value['orders']===0&&$value['policyGrossCents']===4200&&$value['policyRevenueCents']===$expected,
+            'No fictitious orders in overview or analytics');
+    }
+    expectPolicy($market['homeMonth']['salesTurnoverCents']===$expected,'Home month follows the same rule');
+    if($clientView){
+        $clientReport=(new MonthlyClosingReport($db))->report($actor,$emptyCompany,'2027-01',$clock);
+        expectPolicy($clientReport['totals']['policyRevenueCents']===4200&&$clientReport['totals']['orders']===0
+            &&!str_contains(json_encode([$clientReport,$analytics,$overview],JSON_THROW_ON_ERROR),'panelCancellationCents'),
+            'The operator field never reaches customer reports');
+    }
+}
+$laterOrder=['externalId'=>'late','createdAt'=>'2027-01-02T13:00:00+03:00','orders'=>1,
+    'grossCents'=>1000,'cancelCents'=>0,'returnCents'=>0,'netCents'=>1000];
+$db->run('INSERT INTO records(company_id,kind,payload,updated) VALUES(?,?,?,?)',
+    [$emptyCompany,'order_idefix',json_encode($laterOrder,JSON_THROW_ON_ERROR),gmdate('c')]);
+$withSale=$service->report($admin,$emptyCompany,'2027-01',true,$clock);
+expectPolicy(!$withSale['partial']&&$withSale['stats']['orders']===1&&$withSale['stats']['revenue']===4200
+    &&AdminMonthClosing::forStore($withSale)['stats']['revenue']===4200,'Credit only the missing portion of a late sale');
+$blocked(['requestId'=>'ab0eb7f7-6765-48c3-b1a5-4651f892e334','amountCents'=>1]+$entry);
+// A late snapshot moves the included share to the actual sale day, not to both dates.
+foreach([$admin,$emptyClient] as $actor){
+    $day=(new ReportingService($db))->report($actor,$emptyCompany,'2027-01-03','2027-01-03','all',$clock);
+    expectPolicy($day['totals']['policyRevenueCents']===3200,'A narrow range still matches the entire calendar month');
+}
+$laterOrder['grossCents']=$laterOrder['netCents']=2700;
+$db->run("UPDATE records SET payload=? WHERE company_id=? AND kind='order_idefix'",
+    [json_encode($laterOrder,JSON_THROW_ON_ERROR),$emptyCompany]);
+$late=$service->report($admin,$emptyCompany,'2027-01',true,$clock);
+$lateClient=(new MonthlyClosingReport($db))->report($emptyClient,$emptyCompany,'2027-01',$clock);
+expectPolicy($late['stats']['revenue']===4200&&$late['stats']['panel']===4200
+    &&$lateClient['totals']['policyRevenueCents']===4200,'A fully imported sale replaces its credit for both roles');
+expectPolicy(!preg_match('/orderNumber|LATE|SECOND|Missing order|manualEntries|panelCancellationCents/',json_encode($lateClient,JSON_THROW_ON_ERROR)),
+    'The customer payload has no internal references, explanations or amounts');
+foreach([0,150000,200000] as $included){
+    $index=new Omnigo\ManualSalesTotals([['month'=>'2027-01','date'=>'2027-01-02','channel'=>'n11',
+        'orderNumber'=>'ONE','amountCents'=>200000]]);
+    $index->observe('n11','2027-01','one',$included);
+    $index->observe('n11','2026-12','one',200000);
+    $index->observe('n11','2027-01','different',200000);
+    $index->observe('idefix','2027-01','one',200000);
+    foreach([true,false] as $clientView){
+        $row=['turnoverCents'=>800000+$included,'salesTurnoverCents'=>800000+$included,'returnCents'=>0];
+        $index->apply($row,'n11','2027-01-01','2027-01-31');
+        SalesPolicy::decorate($row,$clientView);
+        expectPolicy($row['policyRevenueCents']===1000000&&$row['policyGrossCents']===1000000,
+            'The same 2,000 TRY sale counts only once in 10,000 TRY');
+    }
+}
 echo "sales-policy ok\n";

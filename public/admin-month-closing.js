@@ -7,7 +7,7 @@ import {t} from './i18n.js';
 import {marketplaceLogo} from './marketplace-branding.js';
 import {esc,openDialog} from './ui.js';
 import {sameWorkspace,workspaceToken} from './workspace-context.js';
-import {closingCell,monthClosingLayout,createMonthClosingFile,shareMonthClosing} from './admin-month-share.js';
+import {closingCell,monthClosingLayout,createMonthClosingFile,shareMonthClosing,validClosingAmounts} from './admin-month-share.js';
 import {downloadStatus,saveReportFile} from './report-download.js';
 
 const money=new Intl.NumberFormat('tr-TR',{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -66,11 +66,15 @@ export function closingDocument(report,interactive=false){
 }
 
 export function shareable(report){
- const fields=['orders','gross','returned','customer','revenue',...(report.admin?['panel','unclassified']:[])];
- return closingCounts(report)!==null&&!report.partial&&report.rows.length>0&&[...report.rows,report.stats].every(r=>
-  fields.every(k=>Number.isSafeInteger(r[k])&&r[k]>=0)&&
-  (report.admin?r.unclassified===0:!Object.hasOwn(r,'panel')&&!Object.hasOwn(r,'unclassified'))&&
-  r.gross-r.returned-r.customer-(report.admin?r.panel:0)===r.revenue);
+ return closingCounts(report)!==null&&!report.partial&&report.rows.length>0&&
+  [...report.rows,report.stats].every(row=>validClosingAmounts(row,report));
+}
+
+export function matchingRevenue(manager,customer){
+ if(!manualPeriod(manager))return true;
+ const storeRows=new Map(customer.rows.map(row=>[row.channel,row]));
+ return manager.stats.revenue===customer.stats.revenue&&manager.rows.length===storeRows.size&&
+  manager.rows.every(row=>row.revenue===storeRows.get(row.channel)?.revenue);
 }
 
 function preview({manager,customer},current){
@@ -161,7 +165,7 @@ export function bindAdminClosing(root,state){
     report.store=store;
     if(Number(brand?.id)===company)report.company={id:company,name:store,hasLogo:brand.hasLogo,brandingVersion:brand.brandingVersion};
    }
-   const ready=shareable(manager)&&shareable(customer);
+   const ready=shareable(manager)&&shareable(customer)&&matchingRevenue(manager,customer);
    const markup=closingDocument(manager,Array.isArray(manualEntries))+(ready?'':'<p class="sales-warning">'+label('Tutarlar doğrulanana kadar paylaşım kapalı.')+'</p>');
    return {markup,commit(){
     share.disabled=!ready;

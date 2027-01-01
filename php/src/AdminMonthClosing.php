@@ -30,7 +30,7 @@ final class AdminMonthClosing
             $archive=new HistoricalSalesArchive($this->db);
             $policyPeriod=$from>=SalesPolicy::START;
             $entries=$policyPeriod?(new ManualClosingEntries($this->db))->entries($company,$from,$to):[];
-            $manual=new ManualSalesTotals($entries);
+            $manual=new ManualSalesTotals($entries,$this->db,$company,$this->cipher);
             // Operational non-delivery adjustments are not marketplace cancellations.
             $reader=new UndeliveredSalesReader($this->db,companies:[]);
             $receipts=$this->receipts??ClosingCancellationEvidence::receipts();
@@ -48,24 +48,13 @@ final class AdminMonthClosing
                     error_log('Month closing channel read failed ('.get_class($error).')');
                     $result=['issue'=>'Satış kayıtları okunamadı.'];
                 }
-                $rows[]=self::project($channel,$result,$issues);
+                $rows[]=self::project($channel,$result,$issues,$policyPeriod);
                 $coverageGap=$coverageGap||!empty($result['partial']);
             }
-            if($company===1&&(new UpcomingPayoutStore($this->db))->pilot()===$company){
-                $sync=new VizyonaWebSync($this->db,dirname(__DIR__).'/storage');
-                $health=$sync->health();
-                if($health['configured']){
-                    try{
-                        $source=$sync->history($company);
-                        $result=self::webHistory($source,$health,$start,$end);
-                    }catch(\Throwable $error){
-                        error_log('Web history unavailable ('.get_class($error).')');
-                        $result=['issue'=>'Web siparişleri okunamadı.'];
-                    }
-                    if($policyPeriod)$result=self::requestedWeb($result,$manual->amount('Vizyona Web',$from,$to));
-                    $rows[]=self::project('Vizyona Web',$result,$issues);
-                    $coverageGap=$coverageGap||!empty($result['partial']);
-                }
+            $result=$this->vizyonaWeb($company,$start,$end,$policyPeriod?$manual:null);
+            if($result!==null){
+                $rows[]=self::project('Vizyona Web',$result,$issues,$policyPeriod);
+                $coverageGap=$coverageGap||!empty($result['partial']);
             }
             $sites=[];
             foreach(WebsiteCommonOrders::projects($this->db,$company) as $key){
@@ -75,12 +64,15 @@ final class AdminMonthClosing
             foreach($sites as $label=>$keys){
                 try{
                     $result=$this->checkout($company,$keys,$start,$end);
+                    if($policyPeriod){
+                        if($manual->amount($label,$from,$to)>0)$this->matchCheckout($manual,$label,$company,$keys,$start,$end);
+                        $result=self::requestedWeb($result,$manual,$label,$from,$to);
+                    }
                 }catch(\Throwable $error){
                     error_log('Website checkout unavailable ('.get_class($error).')');
                     $result=['issue'=>'Web siparişleri okunamadı.'];
                 }
-                if($policyPeriod)$result=self::requestedWeb($result,$manual->amount($label,$from,$to));
-                $rows[]=self::project($label,$result,$issues);
+                $rows[]=self::project($label,$result,$issues,$policyPeriod);
             }
             if(!$rows)$issues[]='Bu mağazanın rapora açık satış kanalı bulunmuyor.';
             $stats=self::totals($coverageGap?[]:$rows,true);
@@ -136,17 +128,17 @@ final class AdminMonthClosing
         $returned=($data['refundsVerified']??false)===true?self::amount($totals['returnCents']??null):null;
         $asOf=new DateTimeImmutable($data['asOf']);
         $partial=!empty($data['partialHistory'])||$asOf->setTimezone($end->getTimezone())->format('Y-m-d')<$end->format('Y-m-d');
-        if($orders===null||($orders===0&&($partial||$gross!==0||$cancelled!==0))){
+        $manualOnly=!empty($data['salesPolicy'])&&$gross!==null&&$gross<=($totals['panelCancellationCents']??0);
+        if($orders===null||($orders===0&&($partial||$cancelled!==0||($gross!==0&&!$manualOnly)))){
             return ['issue'=>'Dönemin sipariş kapsamı doğrulanamadı.'];
         }
-        if($orders===0)$returned=0;
+        if($orders===0&&empty($data['salesPolicy']))$returned=0;
         $issue=$partial?'Dönemin yalnızca aktarılan kısmı gösteriliyor.':'';
         $customer=$panel=$cancelled===null?null:0;
         $platform=0;
         if(($data['salesPolicy']??false)===true){
             $panel=self::amount($totals['panelCancellationCents']??null);
             $customer=$cancelled;
-            $cancelled=isset($customer,$panel)?self::amount($customer+$panel):null;
             if(!empty($data['unresolvedCancellationCents'])){
                 $issue=trim($issue.' Talep kaydı bulunmayan iptaller otomatik düşülmedi.');
             }
@@ -355,7 +347,46 @@ final class AdminMonthClosing
             'customer'=>0,'panel'=>0,'cancelled'=>0];
     }
 
-    private static function webHistory(array $source,array $health,DateTimeImmutable $start,DateTimeImmutable $end):array
+    /** Resolve the same paid order keys used for the aggregate. Never count unpaid checkouts. */
+    private function matchCheckout(ManualSalesTotals $manual,string $label,int $company,array $keys,DateTimeImmutable $start,DateTimeImmutable $end):void
+    {
+        $marks=implode(',',array_fill(0,count($keys),'?'));
+        $rows=$this->db->run("SELECT w.order_key,w.total_cents FROM website_orders w JOIN website_projects p ON p.project_key=w.project_key
+            WHERE p.company_id=? AND w.project_key IN ($marks) AND w.status IN ('paid','returned')
+            AND w.created>=? AND w.created<=?",[$company,...$keys,gmdate('c',$start->getTimestamp()),gmdate('c',$end->getTimestamp())]);
+        foreach($rows as $row)$manual->observe($label,$start->format('Y-m'),$row['order_key'],(int)$row['total_cents']);
+    }
+
+    /** Shared local Vizyona summary. The customer projection below permits only public totals. */
+    private function vizyonaWeb(int $company,DateTimeImmutable $start,DateTimeImmutable $end,?ManualSalesTotals $manual):?array
+    {
+        if($company!==1||(new UpcomingPayoutStore($this->db))->pilot()!==$company)return null;
+        $sync=new VizyonaWebSync($this->db,dirname(__DIR__).'/storage');
+        try{
+            $health=$sync->health();
+            if(!$health['configured'])return null;
+            $source=$sync->history($company);
+            $result=self::webHistory($source,$health,$start,$end,$manual);
+            return $manual===null?$result:self::requestedWeb($result,$manual,'Vizyona Web',$start->format('Y-m-d'),$end->format('Y-m-d'));
+        }catch(Throwable $error){
+            error_log('Web history unavailable ('.get_class($error).')');
+            return ['issue'=>'Web siparişleri okunamadı.'];
+        }
+    }
+
+    public function customerWeb(int $company,DateTimeImmutable $start,DateTimeImmutable $end,ManualSalesTotals $manual):?array
+    {
+        $result=$this->vizyonaWeb($company,$start,$end,$manual);
+        if($result===null)return null;
+        $available=isset($result['gross'],$result['orders']);
+        $partial=!empty($result['partial']);
+        return ['channel'=>'Vizyona Web','state'=>!$available?'unavailable':($partial?'partial':'complete'),
+            'message'=>!$available?'Veri bekleniyor':($partial?'Eksik tarih kapsamı':'Aktarılmış kayıtlar doğrulandı'),
+            'orders'=>$result['orders']??null,'policyGrossCents'=>$result['gross']??null,
+            'policyAdjustmentCents'=>$available?0:null,'policyRevenueCents'=>$result['gross']??null];
+    }
+
+    private static function webHistory(array $source,array $health,DateTimeImmutable $start,DateTimeImmutable $end,?ManualSalesTotals $manual=null):array
     {
         $orders=$gross=$returned=0;
         $incomplete=false;
@@ -366,6 +397,7 @@ final class AdminMonthClosing
             if(!in_array($row['status'],['approved','completed','returned'],true))continue;
             $orders++;
             $gross+=$row['totalCents'];
+            $manual?->observe('Vizyona Web',$start->format('Y-m'),($row['orderNo']??'')?:$row['externalId'],$row['totalCents']);
             if($row['status']==='returned')$returned+=$row['totalCents'];
         }
         $partial=$incomplete||$health['sourceState']==='unavailable'||empty($source['checkedAt']);
@@ -375,16 +407,17 @@ final class AdminMonthClosing
     }
 
     /** Both web feeds expose order status, with no independent buyer request. */
-    private static function requestedWeb(array $source,int $manual):array
+    private static function requestedWeb(array $source,ManualSalesTotals $manual,string $label,string $from,string $to):array
     {
         if(!isset($source['cancelled']))return $source;
         if(!empty($source['returned']))$source['issue']=trim(($source['issue']??'').' Talep kaydı bulunmayan iadeler düşülmedi.');
         $source['returned']=$source['customer']=0;
-        $source['cancelled']=$source['panel']=$manual;
+        $source['gross']+=$manual->missing($label,$from,$to);
+        $source['panel']=$manual->amount($label,$from,$to);
         return $source;
     }
 
-    private static function project(string $channel,array $source,array &$issues):array
+    private static function project(string $channel,array $source,array &$issues,bool $manualPeriod):array
     {
         $orders=self::amount($source['orders']??null);
         $gross=self::amount($source['gross']??null);
@@ -393,9 +426,12 @@ final class AdminMonthClosing
         $merchant=self::amount($source['panel']??null);
         $platform=self::amount($source['platform']??0);
         $cancelled=self::amount($source['cancelled']??null);
-        // Older reports allocate the residual. New reports pass only the two evidenced deductions.
+        // Only historical reports deduct the residual. New panel values are manually recorded for reference.
         $panel=$unclassified=null;
-        if(isset($cancelled,$customer,$merchant,$platform)&&$customer+$merchant+$platform<=$cancelled){
+        if($manualPeriod){
+            $panel=$merchant;
+            $unclassified=isset($panel)?0:null;
+        }elseif(isset($cancelled,$customer,$merchant,$platform)&&$customer+$merchant+$platform<=$cancelled){
             $panel=$cancelled-$customer-$platform;
             $unclassified=0; // No unallocated balance for clients using the previous report contract.
         }
@@ -416,7 +452,7 @@ final class AdminMonthClosing
                 $notes[]='İade ile iptal tutarları satışla uyuşmuyor.';
                 $customer=$panel=$unclassified=null;
             }elseif(isset($gross,$returned,$customer,$panel)){
-                $revenue=self::amount($gross-$returned-$customer-$panel);
+                $revenue=self::amount($gross-$returned-$customer-($manualPeriod?0:$panel));
             }
         }
         if($notes)$issues[]=$channel.' · '.implode(' ',$notes);
