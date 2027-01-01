@@ -1,0 +1,11 @@
+[Unit]
+Description=Check Fiesta renewal independently of the payout reader
+
+[Timer]
+OnCalendar=*-*-* *:01/5:00
+Persistent=yes
+AccuracySec=10s
+Unit=omnigo-fiesta-renewal.service
+
+[Install]
+WantedBy=timers.target

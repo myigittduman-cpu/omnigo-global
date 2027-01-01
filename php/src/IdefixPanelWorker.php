@@ -85,6 +85,9 @@ final class IdefixPanelWorker
         }
         if ($input===['mode'=>'config']) return ['store'=>$store,...$expected];
 
+        if (($input['mode']??null)==='fiesta-renewal') {
+            return (new FiestaRenewalWatch(dirname(__DIR__).'/storage'))->receive($db,$scope,$input,time());
+        }
         $rows=$input['rows']??null;
         $at=$input['observedAt']??null;
         if (count($input)!==5 || ($input['store']??null)!==$store || ($input['identity']??null)!==$expected['identity']

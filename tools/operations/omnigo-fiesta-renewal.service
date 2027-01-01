@@ -1,0 +1,25 @@
+[Unit]
+Description=Observe Fiesta payout renewal and report a single outcome
+After=network-online.target
+ConditionPathExists=!/var/lib/omnigo-fiesta-renewal/finished
+
+[Service]
+Type=oneshot
+DynamicUser=yes
+SupplementaryGroups=systemd-journal
+StateDirectory=omnigo-fiesta-renewal
+StateDirectoryMode=0700
+LoadCredential=idefix-token:/etc/omnigo/idefix-fiesta.token
+ExecStart=/usr/bin/python3 -IB /opt/omnigo/fiesta-ptt/fiesta-renewal.py
+TimeoutStartSec=60
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectHome=yes
+ProtectSystem=strict
+NoNewPrivileges=yes
+RestrictSUIDSGID=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+ProtectKernelModules=yes
+InaccessiblePaths=-/var/lib/og-fin-fiesta -/etc/omnigo
+UMask=0077
