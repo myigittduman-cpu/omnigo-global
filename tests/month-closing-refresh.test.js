@@ -18,13 +18,24 @@ function fixture(){
   querySelector:s=>s==='[data-closing-warning]'?state.warning:null,
   set innerHTML(html){state.html=html;state.writes++;state.warning=null;}
  };
- const {load}=bindClosingRefresh({
+ const {load,reload}=bindClosingRefresh({
   panel,form,input,result,valid:()=>state.valid,select(){},disable(){state.enabled=false;},
   read:(month,signal)=>new Promise((resolve,reject)=>requests.push({month,signal,resolve,reject})),
   render:markup=>({markup,commit(){state.enabled=true;}})
  });
- return {panel,tab,input,requests,state,load,refresh:panel.closingRefresh};
+ return {panel,tab,input,requests,state,load,reload,refresh:panel.closingRefresh};
 }
+
+test('a saved manual entry supersedes a pending read of the same month',async()=>{
+ const {load,reload,requests,state}=fixture();
+ const before=load(),after=reload();
+ assert.equal(requests[0].signal.aborted,true);
+ requests[1].resolve('Saved total');
+ assert.equal(await after,true);
+ requests[0].resolve('Old total');
+ assert.equal(await before,false);
+ assert.equal(state.html,'Saved total');
+});
 
 test('only a visible bound report owns dashboard updates',()=>{
  const {panel,tab}=fixture(),root={querySelector:()=>panel};

@@ -16,17 +16,21 @@ final class AdminMonthClosing
     public function report(array $user,int $company,string $month,bool $includePanel,?DateTimeImmutable $now=null):array
     {
         Security::admin($user);
+        if(!empty($user['websiteOnly']))Http::fail(403,'Bu ekrana erişemezsiniz.');
         $clock=($now??new DateTimeImmutable())->setTimezone(new DateTimeZone('Europe/Istanbul'));
         [$from,$to]=MonthlyClosingReport::range($month,$clock);
         $read=function()use($user,$company,$month,$includePanel,$clock,$from,$to):array{
             if(!$this->db->one('SELECT id FROM companies WHERE id=?',[$company]))Http::fail(404,'Mağaza bulunamadı.');
-            if($month<$clock->format('Y-m')){
+            if($from<SalesPolicy::START&&$month<$clock->format('Y-m')){
                 $statement=ClosingStatement::read($this->db,$company,$month,$this->statementDirectory??dirname(__DIR__).'/storage');
                 if($statement!==null)return $includePanel?$statement:self::forStore($statement);
             }
             $start=new DateTimeImmutable($from,$clock->getTimezone());
             $end=min($clock,(new DateTimeImmutable($to,$clock->getTimezone()))->setTime(23,59,59,999999));
             $archive=new HistoricalSalesArchive($this->db);
+            $policyPeriod=$from>=SalesPolicy::START;
+            $entries=$policyPeriod?(new ManualClosingEntries($this->db))->entries($company,$from,$to):[];
+            $manual=new ManualSalesTotals($entries);
             // Operational non-delivery adjustments are not marketplace cancellations.
             $reader=new UndeliveredSalesReader($this->db,companies:[]);
             $receipts=$this->receipts??ClosingCancellationEvidence::receipts();
@@ -35,8 +39,9 @@ final class AdminMonthClosing
                 if(!MarketplaceVisibility::visible($channel))continue;
                 try{
                     $provider=MarketplaceSalesSummary::REPORT_PROVIDERS[$channel]??'';
-                    $evidence=in_array($provider,['idefix','trendyol','n11'],true)?new ClosingCancellationEvidence($company,$receipts):null;
-                    $data=(new SalesAnalytics($this->db,$reader,$archive,$evidence))->report($user,$company,$channel,$from,$to,0,1,$clock);
+                    $evidence=!$policyPeriod&&in_array($provider,['idefix','trendyol','n11'],true)?new ClosingCancellationEvidence($company,$receipts):null;
+                    $data=(new SalesAnalytics($this->db,$reader,$archive,$evidence,decisionCipher:$this->cipher,decisionReceipts:$receipts,manualTotals:$manual))
+                        ->report($user,$company,$channel,$from,$to,0,1,$clock);
                     $result=$this->marketplace($company,$channel,$data,$archive,$start,$end);
                     if($evidence!==null&&isset($result['cancelled']))$result['customer']=$evidence->buyer($result['cancelled']);
                 }catch(\Throwable $error){
@@ -57,6 +62,7 @@ final class AdminMonthClosing
                         error_log('Web history unavailable ('.get_class($error).')');
                         $result=['issue'=>'Web siparişleri okunamadı.'];
                     }
+                    if($policyPeriod)$result=self::requestedWeb($result,$manual->amount('Vizyona Web',$from,$to));
                     $rows[]=self::project('Vizyona Web',$result,$issues);
                     $coverageGap=$coverageGap||!empty($result['partial']);
                 }
@@ -73,12 +79,14 @@ final class AdminMonthClosing
                     error_log('Website checkout unavailable ('.get_class($error).')');
                     $result=['issue'=>'Web siparişleri okunamadı.'];
                 }
+                if($policyPeriod)$result=self::requestedWeb($result,$manual->amount($label,$from,$to));
                 $rows[]=self::project($label,$result,$issues);
             }
             if(!$rows)$issues[]='Bu mağazanın rapora açık satış kanalı bulunmuyor.';
             $stats=self::totals($coverageGap?[]:$rows,true);
             $partial=in_array(null,$stats,true);
             $report=compact('month','from','to','rows','stats','issues','partial')+['admin'=>true];
+            if($policyPeriod&&$includePanel)$report['manualEntries']=$entries;
             return $includePanel?$report:self::forStore($report);
         };
         try{
@@ -135,6 +143,15 @@ final class AdminMonthClosing
         $issue=$partial?'Dönemin yalnızca aktarılan kısmı gösteriliyor.':'';
         $customer=$panel=$cancelled===null?null:0;
         $platform=0;
+        if(($data['salesPolicy']??false)===true){
+            $panel=self::amount($totals['panelCancellationCents']??null);
+            $customer=$cancelled;
+            $cancelled=isset($customer,$panel)?self::amount($customer+$panel):null;
+            if(!empty($data['unresolvedCancellationCents'])){
+                $issue=trim($issue.' Talep kaydı bulunmayan iptaller otomatik düşülmedi.');
+            }
+            return compact('orders','gross','returned','cancelled','customer','panel','platform','issue','partial');
+        }
         if($channel==='Hepsiburada'&&$cancelled>0){
             try{
                 $split=$this->hepsiburadaCancellations($company,$archive,$start,min($end,$asOf),$cancelled);
@@ -357,6 +374,16 @@ final class AdminMonthClosing
         return compact('orders','gross','returned','issue','partial')+['customer'=>0,'panel'=>0,'cancelled'=>0];
     }
 
+    /** Both web feeds expose order status, with no independent buyer request. */
+    private static function requestedWeb(array $source,int $manual):array
+    {
+        if(!isset($source['cancelled']))return $source;
+        if(!empty($source['returned']))$source['issue']=trim(($source['issue']??'').' Talep kaydı bulunmayan iadeler düşülmedi.');
+        $source['returned']=$source['customer']=0;
+        $source['cancelled']=$source['panel']=$manual;
+        return $source;
+    }
+
     private static function project(string $channel,array $source,array &$issues):array
     {
         $orders=self::amount($source['orders']??null);
@@ -366,8 +393,7 @@ final class AdminMonthClosing
         $merchant=self::amount($source['panel']??null);
         $platform=self::amount($source['platform']??0);
         $cancelled=self::amount($source['cancelled']??null);
-        // Allocate only the residual of settled cancellations to the admin deduction.
-        // The reporting convention must never be written back as proof of who cancelled.
+        // Older reports allocate the residual. New reports pass only the two evidenced deductions.
         $panel=$unclassified=null;
         if(isset($cancelled,$customer,$merchant,$platform)&&$customer+$merchant+$platform<=$cancelled){
             $panel=$cancelled-$customer-$platform;

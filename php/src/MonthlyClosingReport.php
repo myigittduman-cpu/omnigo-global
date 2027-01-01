@@ -19,7 +19,8 @@ final class MonthlyClosingReport
         $read=function()use($user,$company,$month,$clock,$from,$to,$access,$protected,$detailed){
             $channels=CustomerMarketplaces::reportingChannels($this->db,$company,(new Repository($this->db))->records($company,'channels',$user));
             $channels=array_values(array_filter($channels,static fn($c)=>MarketplaceVisibility::visible($c['name'])&&($user['role']==='admin'||$c['status']==='active'||!empty($c['historical']))));
-            $sales=new SalesAnalytics($this->db,archive:new HistoricalSalesArchive($this->db));$rows=[];
+            $manual=$user['role']==='admin'&&$from>=SalesPolicy::START?ManualSalesTotals::load($this->db,$company,$from,$to):null;
+            $sales=new SalesAnalytics($this->db,archive:new HistoricalSalesArchive($this->db),manualTotals:$manual);$rows=[];
             if($channels&&$user['role']==='admin'&&!in_array(ClosingSales::WEB,array_column($channels,'name'),true)
                 &&ClosingSales::open($this->db,$company,new \DateTimeImmutable($from,$clock->getTimezone()),new \DateTimeImmutable($to,$clock->getTimezone()),false)?->webEntry()){
                 $channels[]=['name'=>ClosingSales::WEB];
@@ -33,10 +34,36 @@ final class MonthlyClosingReport
                     'coverageFrom'=>$data['coverageFrom']??null,'asOf'=>$data['asOf']??null];
                 foreach(self::FIELDS as $field)$row[$field]=$available?($totals[$field]??null):null;
                 if(($data['refundsVerified']??false)!==true)$row['returnCents']=$row['returnedOrders']=null;
-                if($row['salesTurnoverCents']!==null&&$row['returnCents']!==null)$row['afterReturnsCents']=$row['salesTurnoverCents']-$row['returnCents'];
+                if($row['salesTurnoverCents']!==null&&$row['returnCents']!==null){
+                    $row['afterReturnsCents']=$from>=SalesPolicy::START
+                        ?($totals['policyRevenueCents']??null):$row['salesTurnoverCents']-$row['returnCents'];
+                }
+                if($from>=SalesPolicy::START&&$user['role']==='client'){
+                    foreach(['policyGrossCents','policyAdjustmentCents','policyRevenueCents'] as $field){
+                        $row[$field]=$available?($totals[$field]??null):null;
+                    }
+                }
                 $rows[]=$row;
             }
             $result=self::summarize($rows);
+            if($from>=SalesPolicy::START&&$user['role']==='client'){
+                $fields=['orders'];
+                if(CustomerTurnoverDisplay::canView($access)){
+                    array_push($fields,'policyGrossCents','policyAdjustmentCents','policyRevenueCents');
+                }
+                $allowed=array_flip($fields);
+                $total=array_fill_keys($fields,0);
+                $available=0;
+                foreach($result['rows'] as &$row){
+                    $row=array_intersect_key($row,$allowed+array_flip(['channel','state','message']));
+                    if($row['state']==='unavailable')continue;
+                    $available++;
+                    foreach($fields as $field)$total[$field]=isset($total[$field],$row[$field])?$total[$field]+$row[$field]:null;
+                }
+                unset($row);
+                $result['totals']=$available?$total:array_fill_keys($fields,null);
+                return $result+compact('month','from','to','fields')+['salesPolicy'=>true,'inProgress'=>$clock->format('Y-m')===$month];
+            }
             return self::visible([...$result,'month'=>$month,'from'=>$from,'to'=>$to,'inProgress'=>$clock->format('Y-m')===$month],$user['role']==='admin',$access,$protected,$detailed);
         };
         return $this->db->pdo->inTransaction()?$read():$this->db->transaction($read);

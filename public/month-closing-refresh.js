@@ -13,7 +13,7 @@ function updateReport(result,previous,markup){
  if(previous===markup)return;
  if(!previous){result.innerHTML=markup;return;}
  const doc=result.ownerDocument;
- const values='.close-meters strong,tbody td,tfoot td,tfoot th:not(:first-child)';
+ const values='.close-meters strong,tbody td:not([data-manual]),tbody td[data-manual] [data-close-history],tfoot td,tfoot th:not(:first-child)';
  const skeleton=html=>{
   const template=doc.createElement('template');
   template.innerHTML=html;
@@ -41,12 +41,12 @@ function updateReport(result,previous,markup){
 export function bindClosingRefresh({panel,form,input,result,valid,select,read,render,disable}){
  let selected='',displayed='',previous='',pending=null;
  const dialogOpen=()=>panel.ownerDocument.querySelector('dialog[open]');
- async function load(passive=false){
+ async function load(passive=false,force=false){
   if(!valid())return false;
   const month=input.value;
   if(passive&&(pending||dialogOpen()||form.querySelector('input:focus')||!selected||month!==selected))return false;
   if(!passive&&!form.reportValidity())return false;
-  if(pending?.month===month)return false;
+  if(!force&&pending?.month===month)return false;
   pending?.controller.abort();
   const request={month,controller:new AbortController()};
   pending=request;
@@ -71,7 +71,7 @@ export function bindClosingRefresh({panel,form,input,result,valid,select,read,re
    if(!current())return false;
    disable?.();
    const restricted=[401,403,404,423].includes(error.status);
-   if(restricted)panel.ownerDocument.querySelector('#dialog.close-dialog[open]')?.close();
+   if(restricted)panel.ownerDocument.querySelector('#dialog:is(.close-dialog,.close-entry-dialog,.close-history-dialog)[open]')?.close();
    if(displayed===month&&!restricted){
     if(!result.querySelector('[data-closing-warning]')){
      const warning=result.ownerDocument.createElement('p');
@@ -93,5 +93,5 @@ export function bindClosingRefresh({panel,form,input,result,valid,select,read,re
  }
  panel.closingRefresh=()=>load(true);
  form.onsubmit=event=>{event.preventDefault();void load();};
- return {open:()=>{if(!displayed)void load();},load};
+ return {open:()=>{if(!displayed)void load();},load,reload:()=>load(false,true)};
 }

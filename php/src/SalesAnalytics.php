@@ -10,7 +10,10 @@ final class SalesAnalytics
         private ?UndeliveredSalesReader $projection=null,
         private ?HistoricalSalesArchive $archive=null,
         private ?ClosingCancellationEvidence $closingEvidence=null,
-        private ?string $statementDirectory=null
+        private ?string $statementDirectory=null,
+        private ?DeliveryCipher $decisionCipher=null,
+        private ?array $decisionReceipts=null,
+        private ?ManualSalesTotals $manualTotals=null
     ) {}
     public function report(array $user,int $company,string $channel,string $from,string $to,int $page=0,int $limit=25,?\DateTimeImmutable $cutoff=null,bool $historyPreset=false,?SalesProvinceReport $map=null): array
     {
@@ -76,7 +79,10 @@ final class SalesAnalytics
                 $separateCoverage=false;
                 $unverifiedDays=[];
             }
-            if($closed&&!$customerView)$totals+=['closingBreakdown'=>true,'panelCancellationCents'=>0];
+            $policy=$to>=SalesPolicy::START?new SalesPolicy($this->db,$company,$provider,$customerView,$this->decisionCipher,$this->decisionReceipts):null;
+            $policyPeriod=$from>=SalesPolicy::START;
+            if(($closed||$policyPeriod)&&!$customerView)$totals+=['closingBreakdown'=>true,'panelCancellationCents'=>0];
+            $unresolved=0;
             $entries=$web?[$web]:$this->reportOrders($company,$provider,$useLive?$liveStart:null,$useArchive?$archive['orders']:[],$archiveLimit,$start,$end);
             if($closed&&!$web)$entries=$closing->entries($channel,$entries);
             foreach ($entries as $entry) {
@@ -85,6 +91,12 @@ final class SalesAnalytics
                 $created=new \DateTimeImmutable($order['createdAt']);
                 $approved=!empty($entry['closedSale']);
                 if ($created<$start||$created>$end||(!$approved&&($created>$coverageEnd||$created<$coverageStart))||$order['orders']===0) continue;
+                if($policy&&!$approved){
+                    $entry=$policy->apply($entry);
+                    $order=$entry['order'];
+                    $approved=!empty($entry['closedSale']);
+                    $unresolved+=$entry['unclassifiedCents']??0;
+                }
                 if($map!==null){
                     $map->add($channel,$provider,$entry['source'],$order,$customerView);
                     continue;
@@ -99,6 +111,7 @@ final class SalesAnalytics
                 }
                 $day=SalesCalendar::day($order['createdAt']);$days[$day]??=[...SalesCalendar::ZERO,...SourceSalesAmounts::ZERO,...TurnoverAmounts::ZERO,...TurnoverAmounts::ORDER_COUNTS,'salesOrders'=>0];SalesCalendar::add($days[$day],$order);SourceSalesAmounts::add($days[$day],$sourceAmounts);TurnoverAmounts::add($days[$day],$turnover);
                 if($approved&&!$customerView){
+                    $totals+=['closingBreakdown'=>true,'panelCancellationCents'=>0];
                     $totals['panelCancellationCents']+=$entry['panelCancellationCents'];
                     $days[$day]+= ['closingBreakdown'=>true,'panelCancellationCents'=>0];
                     $days[$day]['panelCancellationCents']+=$entry['panelCancellationCents'];
@@ -157,7 +170,19 @@ final class SalesAnalytics
                 foreach($days as &$value)$value['returnedOrders']=null;
                 unset($value);
             }
-            $totals['netCents']=$direct&&!isset($totals['grossCents'],$totals['cancelCents'],$totals['returnCents'])
+            if($policyPeriod){
+                if(!$customerView){
+                    $manual=$this->manualTotals??ManualSalesTotals::load($this->db,$company,$from,$to);
+                    $totals['panelCancellationCents']=$manual->amount($channel,$from,$to);
+                    $manual->applyDays($days,$channel,$from,$to);
+                }
+                SalesPolicy::decorate($totals,$customerView,$refundsVerified);
+                foreach($days as &$daily)SalesPolicy::decorate($daily,$customerView,$refundsVerified);
+                unset($daily);
+                $base['salesPolicy']=true;
+                if(!$customerView&&$unresolved>0)$base['unresolvedCancellationCents']=$unresolved;
+            }
+            $totals['netCents']=!isset($totals['grossCents'],$totals['cancelCents'],$totals['returnCents'])
                 ?null:$totals['grossCents']-$totals['cancelCents']-$totals['returnCents'];
             return [...$base,'available'=>true,'panelBasis'=>['idefix'=>'before_discounts','pazarama'=>'buyer_payment'][$provider]??'invoice','refundsVerified'=>$refundsVerified,'totals'=>$totals,'products'=>array_slice($products,$page*$limit,$limit),'topProducts'=>$top,'productCount'=>count($products),'pageSize'=>$limit,'hasMore'=>count($products)>($page+1)*$limit,'days'=>$days,
                 'missingProductOrders'=>$missing,'unknownQuantities'=>$unknownQuantities,'partialHistory'=>$coverageStart>$start||$separateCoverage||$unverifiedDays!==[],

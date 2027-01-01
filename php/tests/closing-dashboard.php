@@ -59,8 +59,9 @@ try{
     $prior=$metrics['previousMonth'];
     verifyDashboardClosing($prior['orders']===5&&$prior['turnoverCents']===1900&&$prior['salesTurnoverCents']===1100
         &&$prior['cancelledTurnoverCents']===800&&$prior['panelCancellationCents']===500&&$prior['returnCents']===200,'Previous month including Web exactly once');
-    verifyDashboardClosing($metrics['month']['turnoverCents']===800&&!isset($metrics['month']['closingBreakdown'])
-        &&!isset($report['periodMetrics'][ClosingSales::WEB]['month']),'Other periods unchanged');
+    verifyDashboardClosing($metrics['month']['turnoverCents']===800&&$metrics['month']['closingBreakdown']
+        &&$metrics['month']['panelCancellationCents']===0&&$metrics['month']['policyRevenueCents']===800
+        &&!isset($report['periodMetrics'][ClosingSales::WEB]['month']),'Current policy excludes previous web test');
     $current=$service->dashboard($company,$channels,'2027-01',$clock,includePeriodMetrics:true);
     verifyDashboardClosing(!in_array(ClosingSales::WEB,array_column($current['channels'],'channel'),true)
         &&$current['periodMetrics']['all']['previousMonth']===$prior,'Archive only in comparisons');

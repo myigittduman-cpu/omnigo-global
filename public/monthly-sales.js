@@ -4,21 +4,24 @@ import {refundCoverageNote} from './sales-refund-notice.js';
 import {customerSensitiveVisibility} from './customer-sensitive-visibility.js';
 import {t,html,currentLocale} from './i18n.js';
 import {esc,money,platform} from './ui.js';
-import {turnoverDescription,salesTurnoverVisible} from './sales-turnover.js';
+import {turnoverDescription,salesTurnoverVisible,salesPolicyActive} from './sales-turnover.js';
 import {analysisMeasures,formatSalesMeasure,visibleSalesBreakdown} from './analysis-metrics.js';
 
 export function monthlySales(state,{grossOnly=false}={}){
  const {data,month}=state;
  const visibility=data.tableSensitiveVisibility?.overviewSales||data.sensitiveVisibility||customerSensitiveVisibility(state,{},'overviewSales');
- const amounts=salesTurnoverVisible(data);
- const fields=visibleSalesBreakdown({...data,sensitiveVisibility:visibility});
+ const policy=salesPolicyActive(data);
+ const visible=salesTurnoverVisible(data)&&visibility.turnover!==false;
+ const report={...data,role:state.user?.role,sensitiveVisibility:visible?visibility:{...visibility,turnover:false}};
+ const fields=visibleSalesBreakdown(report);
  const rows=salesChannels(state).map(channel=>({channel,sale:data.sales.find(s=>s.channel===channel.name&&s.month===month)})).filter(({channel,sale})=>channel.status==='active'||sale);
  const label=data.dateRange?[data.dateRange.from,data.dateRange.to].map(d=>d.split('-').reverse().join('.')).join(' – '):new Date(month+'-01T12:00:00+03:00').toLocaleDateString(currentLocale(),{timeZone:'Europe/Istanbul',month:'long',year:'numeric'});
  const values=rows.map(({sale})=>analysisMeasures(sale,sale?.refundsVerified));
- const primary=data.closingBreakdown===true?fields.find(([key])=>key==='afterReturns')??fields[0]:fields[0];
+ const primary=policy?fields.find(([key])=>key==='policyRevenue'):data.closingBreakdown===true?fields.find(([key])=>key==='afterReturns')??fields[0]:fields[0];
+ const amounts=visible&&Boolean(primary);
  const metric=amounts?primary?.[0]:'turnover';
- const total=amounts&&values.every(row=>Number.isSafeInteger(row[metric]))?values.reduce((sum,row)=>sum+row[metric],0):null;
- const note=amounts&&!grossOnly?[data.turnoverDisplayBasis==='after_cancellations'?'':t(turnoverDescription(data)),refundCoverageNote(data)].filter(Boolean).join(' '):'';
+ const total=amounts&&(!policy||values.length)&&values.every(row=>Number.isSafeInteger(row[metric]))?values.reduce((sum,row)=>sum+row[metric],0):null;
+ const note=amounts&&!grossOnly&&!policy?[data.turnoverDisplayBasis==='after_cancellations'?'':t(turnoverDescription(data)),refundCoverageNote(data)].filter(Boolean).join(' '):'';
  const web=fiestaSalesChannel(state);
  const webRow=web?html`<button type="button" class="fiesta-sales-row" data-web-sales-row>
   ${marketplaceLogo(web.label)}

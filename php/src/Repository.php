@@ -203,6 +203,17 @@ final class Repository
         $result['summary'] = $summary;
         $result=TurnoverAmounts::dashboard($result,customerView:$user['role']==='client');
         if($closedPeriod&&$user['role']==='admin')ClosingDashboard::breakdown($result);
+        if(($range['from']??$month.'-01')>=SalesPolicy::START){
+            $result['salesPolicy']=true;
+            $customerView=$user['role']!=='admin';
+            foreach($result['sales'] as &$sale){
+                $sale['salesOrders']=$sale['orders'];
+                SalesPolicy::decorate($sale,$customerView,$sale['refundsVerified']??true);
+            }
+            unset($sale);
+            $result['summary']['salesOrders']=$result['summary']['orders'];
+            SalesPolicy::decorate($result['summary'],$customerView,$result['summary']['refundsVerified']);
+        }
         $result=CustomerDashboardAccess::filter($this->db,$user,$company,$result,$month,$shopify);
         if($closedPeriod&&$user['role']==='admin'&&isset($result['homeMonth']['channels'])){
             $result['homeMonth']['channels']=array_values(array_filter($result['homeMonth']['channels'],

@@ -2,11 +2,12 @@ import {closingCounts} from './closing-statement.js';
 import {api} from './api.js';
 import {calendarToday,shiftMonth,validCalendarMonth} from './calendar-date.js';
 import {bindClosingRefresh} from './month-closing-refresh.js';
+import {bindClosingEntries,manualPeriod} from './admin-month-entries.js';
 import {t} from './i18n.js';
 import {marketplaceLogo} from './marketplace-branding.js';
 import {esc,openDialog} from './ui.js';
 import {sameWorkspace,workspaceToken} from './workspace-context.js';
-import {createMonthClosingFile,shareMonthClosing} from './admin-month-share.js';
+import {closingCell,monthClosingLayout,createMonthClosingFile,shareMonthClosing} from './admin-month-share.js';
 import {downloadStatus,saveReportFile} from './report-download.js';
 
 const money=new Intl.NumberFormat('tr-TR',{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -32,31 +33,35 @@ export function adminClosingShell(direct=false){
   '<div data-close-result aria-live="polite"></div></section>';
 }
 
-function summary({stats:s,admin}){
- const combined=Number.isSafeInteger(s.customer)&&Number.isSafeInteger(s.returned)?s.customer+s.returned:null;
- const adjustments=admin?[['İade / İptal',price(combined)],['Omnigo iptali',price(s.panel)]]:
-  [['İade',price(s.returned)],['İptal',price(s.customer)]];
- const fields=[['Sipariş adedi',count(s.orders)],['Toplam satış',price(s.gross)],...adjustments,['Toplam ciro',price(s.revenue)]];
- return '<div class="close-meters">'+fields.map(([name,value])=>'<div><span>'+label(name)+'</span><strong>'+value+'</strong></div>').join('')+'</div>';
-}
+const cell=(row,key)=>key==='orders'?count(row.orders):price(closingCell(row,key));
 
-export function closingDocument(report){
+export function closingDocument(report,interactive=false){
  const {store,rows,stats,admin,from,to,month,partial}=report;
+ const {columns,meters,grouped}=monthClosingLayout(report);
+ const summary='<div class="close-meters">'+meters.map(([key,name])=>'<div><span>'+label(name)+'</span><strong>'+cell(stats,key)+'</strong></div>').join('')+'</div>';
+ const manual=interactive&&manualPeriod(report);
+ const value=(r,key,total)=>{
+  if(manual&&!total&&key==='panel'&&r.panel>0)return '<td data-panel data-manual><button type="button" data-close-history="'+
+   esc(r.channel)+'" title="'+esc(r.channel)+' · '+label('Omnigo iptal geçmişi')+'">'+cell(r,key)+'</button></td>';
+  return '<td'+(key==='panel'||key==='revenue'?' data-'+key:'')+'>'+cell(r,key)+'</td>';
+ };
  const row=(r,total=false)=>'<tr><th scope="row">'+(total?label(partial?'Aktarılmış toplam':'Genel toplam'):
   '<div class="close-market">'+marketplaceLogo(r.channel,'')+esc(r.channel)+'</div>')+'</th>'+
-  '<td>'+count(r.orders)+'</td><td>'+price(r.gross)+'</td><td>'+price(r.returned)+'</td><td>'+price(r.customer)+'</td>'+
-  (admin?'<td data-panel>'+price(r.panel)+'</td>':'')+
-  '<td data-revenue>'+price(r.revenue)+'</td></tr>';
- const heading=name=>'<th scope="col"'+(admin?' rowspan="2"':'')+'>'+label(name)+'</th>';
+  columns.slice(1).map(([key])=>value(r,key,total)).join('')+'</tr>';
+ const heading=([key,name])=>{
+  if(grouped&&key==='returned')return '<th scope="colgroup" colspan="2">'+label('İade / İptal')+'</th>';
+  if(grouped&&key==='customer')return '';
+  return '<th scope="col"'+(grouped?' rowspan="2"':'')+'>'+label(name)+'</th>';
+ };
  const notes=admin&&report.issues?.length?'<ul class="close-notes">'+report.issues.map(note=>'<li>'+esc(note)+'</li>').join('')+'</ul>':'';
  const counts=closingCounts(report);
+ const title='<h3>'+label('Pazaryeri bazında aylık dağılım')+'</h3>';
  return '<div class="close-sub">'+esc(store)+' · '+day(from)+' – '+day(to)+(counts?' · '+esc(counts):'')+(month===calendarToday().slice(0,7)?' · '+label('Devam eden ay'):'')+'</div>'+
-  summary(report)+'<h3>'+label('Pazaryeri bazında aylık dağılım')+'</h3>'+
+  summary+(manual?'<div class="close-entry-heading">'+title+'<button class="btn" type="button" data-close-add>'+
+   label('Omnigo iptali ekle')+'</button></div>':title)+
   '<div class="table-scroll" role="region" tabindex="0" aria-label="'+label('Ay kapanışı')+'"><table class="corporate-table close-grid"><thead><tr>'+
-  heading('Pazaryeri')+heading('Sipariş adedi')+heading('Toplam satış')+
-  (admin?'<th scope="colgroup" colspan="2">'+label('İade / İptal')+'</th>'+heading('Omnigo iptali'):heading('İade')+heading('İptal'))+
-  heading('Ciro')+'</tr>'+
-  (admin?'<tr><th scope="col">'+label('İade')+'</th><th scope="col">'+label('İptal')+'</th></tr>':'')+'</thead>'+
+  columns.map(heading).join('')+'</tr>'+
+  (grouped?'<tr><th scope="col">'+label('İade')+'</th><th scope="col">'+label('İptal')+'</th></tr>':'')+'</thead>'+
   '<tbody>'+rows.map(r=>row(r)).join('')+'</tbody><tfoot>'+row(stats,true)+'</tfoot></table></div>'+notes;
 }
 
@@ -135,15 +140,20 @@ export function bindAdminClosing(root,state){
  const saved=state.monthlyClosing;
  input.value=saved?.company===token.company&&validCalendarMonth(saved.month)&&saved.month<=today?saved.month:today;
  input.dispatchEvent(new Event('change'));
- const disable=()=>{share.disabled=true;share.onclick=null;};
- const {open,load}=bindClosingRefresh({
+ const disable=()=>{
+  share.disabled=true;share.onclick=null;
+  for(const control of result.querySelectorAll('[data-close-add],[data-close-history]')){
+   control.disabled=true;control.onclick=null;
+  }
+ };
+ const {open,load,reload}=bindClosingRefresh({
   panel,form,input,result,valid,disable,
   select(month){
    state.monthlyClosing={company:token.company,month};
    for(const move of form.querySelectorAll('[data-move]'))move.disabled=move.dataset.move==='1'?month>=input.max:month<=input.min;
   },
   read:(month,signal)=>api('/admin/month-closing?'+new URLSearchParams({company:token.company,month}),'GET',undefined,{signal}),
-  render({manager,customer,store,company},month,current){
+  render({manager:{manualEntries,...manager},customer,store,company},month,current){
    if(company!==Number(token.company)||manager.month!==month||customer.month!==month||manager.admin!==true||customer.admin!==false)
     throw Object.assign(new Error(t('Raporun mağaza ve dönem bilgileri doğrulanamadı.')),{status:403});
    const brand=state.data?.company;
@@ -152,10 +162,11 @@ export function bindAdminClosing(root,state){
     if(Number(brand?.id)===company)report.company={id:company,name:store,hasLogo:brand.hasLogo,brandingVersion:brand.brandingVersion};
    }
    const ready=shareable(manager)&&shareable(customer);
-   const markup=closingDocument(manager)+(ready?'':'<p class="sales-warning">'+label('Tutarlar doğrulanana kadar paylaşım kapalı.')+'</p>');
+   const markup=closingDocument(manager,Array.isArray(manualEntries))+(ready?'':'<p class="sales-warning">'+label('Tutarlar doğrulanana kadar paylaşım kapalı.')+'</p>');
    return {markup,commit(){
     share.disabled=!ready;
     share.onclick=()=>{if(ready&&current())preview({manager,customer},current);};
+    bindClosingEntries(result,manager,manualEntries,company,current,()=>{disable();return reload();});
    }};
   }
  });

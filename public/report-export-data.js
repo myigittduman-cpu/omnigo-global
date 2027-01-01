@@ -1,5 +1,5 @@
-import {turnoverDescription,displayedTurnoverValue,salesTurnoverVisible,customerTurnover} from './sales-turnover.js';
-import {analysisMeasures,visibleSalesBreakdown} from './analysis-metrics.js';
+import {turnoverDescription,displayedTurnoverValue,salesTurnoverVisible,customerTurnover,salesPolicyActive} from './sales-turnover.js';
+import {analysisMeasures,visibleSalesBreakdown,policyMarketplaceRows} from './analysis-metrics.js';
 import {rankBestsellers} from './report-bestsellers.js';
 import {t as i18nT,text as i18nText,html as i18nHtml} from './i18n.js';
 import {paymentLabel} from './payment-calendar.js';
@@ -8,17 +8,25 @@ export const exportText=value=>String(value??'').replace(/[\u0000-\u0008\u000b\u
 export function reportTables(r){
  const amounts=salesTurnoverVisible(r),asLira=value=>Number.isSafeInteger(value)?value/100:null;
  const fields=visibleSalesBreakdown(r);
+ const policy=salesPolicyActive(r);
  const incomplete=r.series.some(series=>series.days.some(day=>day.coverageLimited));
  const notes=[i18nText`${r.availableChannels}/${r.selectedChannels} pazaryerinin günlük verisi mevcut.`,...r.series.filter(s=>!s.available).map(s=>s.channel+': '+s.message),...r.notes,...(incomplete?[i18nT('Toplamlar doğrulanmış kayıtları içerir.')]:[]),i18nT('Hakedişler yönetici tarafından elle girilir. Eski otomatik kayıtlar toplam ve takvim dışında tutulur.'),...(amounts&&!r.hideMarketplaceSalesCancellations?[i18nT(turnoverDescription(r))]:[]),i18nT(!r.hideMarketplaceSalesCancellations&&r.turnoverDisplayBasis==='after_cancellations'?'Sipariş sayısı, seçili dönemde tamamen iptal edilmemiş siparişleri gösterir.':'Sipariş sayısı, seçili dönemdeki sipariş kayıtlarının sayısıdır.'),i18nT('Gün içindeki veriler son aktarım saatine kadardır. Boş hücre: veri yok / teyit bekliyor.')];
  const current=analysisMeasures(r.totals,r.refundsVerified),previous=analysisMeasures(r.previousTotals,r.refundsVerified);
  const productFields=visibleSalesBreakdown(r,{orders:false});
  const value=(metrics,field,amount)=>amount?asLira(metrics[field]):metrics[field];
  const label=([,title,amount])=>i18nT(title)+(amount?' (TL)':'');
- const payments=[...r.payments.items,...(r.payments.undatedItems||[])];
+ const payments=policy&&!amounts?[]:[...(r.payments?.items??[]),...(r.payments?.undatedItems??[])];
  const received=payment=>payment.status==='paid'&&!payment.integration&&paymentIsApproved(payment);
- const summary=fields.map(entry=>[label(entry),value(current,entry[0],entry[2]),value(previous,entry[0],entry[2])]);
+ const priorPolicy=Object.hasOwn(r.previousTotals??{},'policyRevenueCents');
+ const summary=fields.map(entry=>[label(entry),value(current,entry[0],entry[2]),
+  policy&&!priorPolicy&&entry[2]?null:value(previous,entry[0],entry[2])]);
+ const marketRows=policy?policyMarketplaceRows(r):[];
+ const marketValues=values=>fields.map(([key,,amount])=>value(values,key,amount));
  return [
   {name:i18nT('Özet'),head:[i18nT('Gösterge'),i18nT('Seçili dönem'),i18nT('Önceki dönem')],rows:summary,money:amounts?[1,2]:[],integerRows:fields.flatMap(([, ,amount],index)=>amount?[]:[index])},
+  ...(marketRows.length?[{name:i18nT('Pazaryeri satışları'),head:[i18nT('Pazaryeri'),...fields.map(label)],
+   rows:[...marketRows.map(({channel,values})=>[channel,...marketValues(values)]),[i18nT('Toplam'),...marketValues(current)]],
+   money:fields.flatMap(([, ,amount],index)=>amount?[1+index]:[]),integers:[1]}]:[]),
   {name:i18nT('Günlük satışlar'),head:[i18nT('Pazaryeri'),i18nT('Gün'),...fields.map(label),i18nT('Kapsam')],rows:r.series.flatMap(s=>s.days.map(d=>{
    const known=amounts?displayedTurnoverValue(d):d.orders??null;
    const coverage=d.coverageLimited?(known===null?'Teyit bekliyor':'Kısmi veri'):known===null?'Veri yok':d.partial?'Kısmi gün':'Tam gün';

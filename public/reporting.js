@@ -13,7 +13,7 @@ import {api} from './api.js';
 import {esc,now,openDialog,toast} from './ui.js';
 import {workspaceToken,sameWorkspace} from './workspace-context.js';
 import {analysisShell,analysisResult,analysisOutputActions,dailyManagerAllowed,dailyManagerFigures,managerRange} from './report-view.js';
-import {salesTurnoverVisible} from './sales-turnover.js';
+import {salesTurnoverVisible,salesPolicyActive,withSalesPolicyAccess} from './sales-turnover.js';
 import {mountPriceVolume} from './price-volume.js';
 import {bindStockInsights} from './report-stock-insights.js';
 import {bindSalesMap} from './sales-map.js';
@@ -134,8 +134,8 @@ export function bindReporting(app,state,{navigate}={}){
  const webPaymentsSelected=()=>paymentChannel===webChannel(state.data?.company)?.label;
  const canExportUpcoming=()=>!webPaymentsSelected()&&customerCan(state,'payments');
  const exportUpcomingCurrent=()=>valid()&&canExportUpcoming();
- const reportWithVisibility=()=>({...report,sensitiveVisibility:view==='analytics'&&report.sensitiveVisibility
-  ?report.sensitiveVisibility:customerSensitiveVisibility(state,report.sensitiveVisibility)});
+ const reportWithVisibility=()=>withSalesPolicyAccess({...report,sensitiveVisibility:view==='analytics'&&report.sensitiveVisibility
+  ?report.sensitiveVisibility:customerSensitiveVisibility(state,report.sensitiveVisibility)},state);
  const canExportAnalysis=()=>valid()&&customerCan(state,'analytics','export');
  const analysisForm=view==='analytics'?root.querySelector('.report-filter'):null;
  const analyticsActionsHost=analysisForm||root;
@@ -192,7 +192,7 @@ export function bindReporting(app,state,{navigate}={}){
   }
   const monthly=Boolean(preset&&filters.period!=='history');
   const data=await api('/analytics/report?'+new URLSearchParams({company:token.company,...range}));
-  return monthly&&data.totals===null?{...data,totals:emptyMonthlyTotals}:data;
+  return monthly&&data.totals===null&&!salesPolicyActive(data)?{...data,totals:emptyMonthlyTotals}:data;
  }
  const received=receivedPaymentsDialog({getReport:()=>report,state,onSave:()=>refresh(true),onReportChanged:()=>display(),
   onMarketplaceChange:changePaymentChannel,current:valid});

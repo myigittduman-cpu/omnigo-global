@@ -22,22 +22,23 @@ final class SalesPeriodMetrics
         ];
     }
 
-    public static function marketplace(array $orders,array $windows,\DateTimeImmutable $from,\DateTimeImmutable $through,bool $refundsVerified,bool $customerView=false,bool $direct=false,array $state=[],?ClosingSales $closing=null): array
+    public static function marketplace(array $orders,array $windows,\DateTimeImmutable $from,\DateTimeImmutable $through,bool $refundsVerified,bool $customerView=false,bool $direct=false,array $state=[],?ClosingSales $closing=null,bool $salesView=false): array
     {
         $periods=[];
         foreach($windows as $key=>[$start,$end]){
             $value=SalesSummaryPeriods::window($orders,$start,$end,$from,$through);
             if(!$value['available'])continue;
             if($direct&&!ClosingDashboard::covers($closing,$start,$end))$value=DirectOrderSales::period($value,$state);
+            $policyPeriod=$salesView&&$value['from']>=SalesPolicy::START;
             $periods[$key]=[
-                'turnoverCents'=>$value[$customerView?'salesTurnoverCents':'turnoverCents'],
+                'turnoverCents'=>$value[$customerView&&!$policyPeriod?'salesTurnoverCents':'turnoverCents'],
                 'returnCents'=>$refundsVerified?$value['returnCents']:null,
                 'salesTurnoverCents'=>$value['salesTurnoverCents'],
                 'cancelledTurnoverCents'=>$value['cancelledTurnoverCents'],
                 'cancelledOrders'=>$value['cancelledOrders'],
                 'returnedOrders'=>$refundsVerified?$value['returnedOrders']:null,
-                'salesOrders'=>$value['salesOrders'],
-                'orders'=>$value[$customerView?'salesOrders':'orders'],
+                'salesOrders'=>$policyPeriod?$value['orders']:$value['salesOrders'],
+                'orders'=>$value[$customerView&&!$policyPeriod?'salesOrders':'orders'],
                 'partial'=>$value['partial'],
                 'availableFrom'=>max($start,$from)->format('Y-m-d'),
             ];
@@ -45,6 +46,7 @@ final class SalesPeriodMetrics
                 $periods[$key]['closingBreakdown']=true;
                 $periods[$key]['panelCancellationCents']=$value['panelCancellationCents']??0;
             }
+            if($policyPeriod)SalesPolicy::decorate($periods[$key],$customerView,$refundsVerified);
             if($direct&&!$customerView&&$value['orders']>0&&$value['turnoverCents']===null){
                 $verified=0;
                 $lower=max($start,$from);
@@ -60,7 +62,7 @@ final class SalesPeriodMetrics
         return $periods;
     }
 
-    public static function summarize(array $windows,array $channels,bool $allowPartial=true,array $periodOnly=[]): array
+    public static function summarize(array $windows,array $channels,bool $allowPartial=true,array $periodOnly=[],bool $salesView=false,bool $customerView=false): array
     {
         $groups=['all'=>$channels];
         foreach($channels as $channel=>$periods)$groups[$channel]=[$channel=>$periods];
@@ -101,6 +103,9 @@ final class SalesPeriodMetrics
                 $sameCoverage=($missing['turnover']??[])===($missing['orders']??[]);
                 $metrics['averageCents']=$sameCoverage&&$metrics['orders']>0&&$metrics['turnoverCents']!==null
                     ?(int)round($metrics['turnoverCents']/$metrics['orders']):null;
+                if($salesView&&$from->format('Y-m-d')>=SalesPolicy::START){
+                    SalesPolicy::decorate($metrics,$customerView,isset($metrics['returnCents']));
+                }
                 $availableFrom=$available?min(array_column($available,'availableFrom')):null;
                 $summary[$name][$key]=[
                     'from'=>$availableFrom??$from->format('Y-m-d'),'to'=>$to->format('Y-m-d'),...$metrics,

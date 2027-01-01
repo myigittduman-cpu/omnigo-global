@@ -1,14 +1,57 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createMonthClosingFile,shareMonthClosing} from '../public/admin-month-share.js';
+import {closingCell,monthClosingLayout,createMonthClosingFile,shareMonthClosing} from '../public/admin-month-share.js';
 import {canUseAdminClosing,closingDocument,shareable} from '../public/admin-month-closing.js';
 
-function report(admin){
+function report(admin,month='2026-12'){
  const stats={orders:3,gross:140050,returned:9000,customer:10000,
   ...(admin?{panel:5100,unclassified:0}:{}),revenue:admin?115950:121050};
- return {store:'Örnek Mağaza',month:'2026-12',from:'2026-12-01',to:'2026-12-31',
+ return {store:'Örnek Mağaza',month,from:month+'-01',to:month+'-31',
   admin,rows:[{channel:'Çiçeksepeti',...stats}],stats};
 }
+
+test('The report month determines whether adjustments are split in the table and PDF',async()=>{
+ for(const admin of [true,false]){
+  for(const month of ['2025-01','2026-12','2027-01','2028-12']){
+   const data=report(admin,month),html=closingDocument(data);
+   const {columns,meters,grouped}=monthClosingLayout(data);
+   const combined=month>='2027-01';
+   const adjustments=combined?['İade / İptal']:['İade','İptal'];
+   const expected=['Pazaryeri','Sipariş adedi','Toplam satış',...adjustments,...(admin?['Omnigo iptali']:[]),'Ciro'];
+   assert.equal(grouped,admin&&!combined);
+   assert.deepEqual(columns.map(([,name])=>name),expected);
+   assert.equal(columns.reduce((width,[,,size])=>width+size,0),242);
+   assert.equal(meters.length,combined&&!admin?4:5);
+   assert.equal((html.match(/scope="col"/g)||[]).length,expected.length);
+   assert.equal((html.match(/data-panel/g)||[]).length,admin?2:0);
+   assert.equal((html.match(/190,00/g)||[]).length,combined?3:admin?1:0);
+   if(combined){
+    assert.doesNotMatch(html,/rowspan=|colspan=|>İade<|>İptal</);
+    assert.deepEqual(columns.slice(2).map(([key])=>closingCell(data.stats,key)),
+     admin?[140050,19000,5100,115950]:[140050,19000,121050]);
+   }else{
+    assert.match(html,/>İade</);
+    assert.match(html,/>İptal</);
+   }
+   if(!admin)assert.doesNotMatch(html,/Omnigo iptali|51,00/);
+   assert.equal(shareable(data),true);
+   const file=await createMonthClosingFile(data);
+   assert.equal(await file.blob.slice(0,5).text(),'%PDF-');
+   assert.ok(file.filename.includes(month));
+  }
+ }
+});
+
+test('A missing adjustment cannot become a zero in a combined statement',async()=>{
+ for(const key of ['customer','returned']){
+  const data=report(true,'2027-01');
+  data.rows[0][key]=data.stats[key]=null;
+  assert.equal(closingCell(data.stats,'combined'),null);
+  assert.match(closingDocument(data),/>İade \/ İptal<\/span><strong>—</);
+  assert.equal(shareable(data),false);
+  await assert.rejects(createMonthClosingFile(data));
+ }
+});
 
 test('Ay kapanışı ilk aşamada yalnız yetkili yöneticiye açılır',()=>{
  const user={role:'admin'};

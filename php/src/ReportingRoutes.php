@@ -43,6 +43,16 @@ final class ReportingRoutes
             if(isset($data['manual'])&&!is_bool($data['manual']))Http::fail(400,'Onay yöntemi geçersiz.');
             Http::json((new UpcomingPayoutReviewService($this->db))->approve($user,$company,$key,$revision,$data['manual']??false));
         }
+        if($path==='/api/admin/month-closing/entries'){
+            Security::admin($user);
+            if(!empty($user['websiteOnly']))Http::fail(403,'Bu ekrana erişemezsiniz.');
+            if($method!=='POST')Http::fail(405,'İşlem desteklenmiyor.');
+            $this->security->csrf($user);
+            $data=Http::body(8192);
+            $company=$this->security->company($user,$data['companyId']??null);
+            header('Cache-Control: private, no-store');
+            Http::json((new ManualClosingEntries($this->db))->save($user,$company,$data));
+        }
         if($path==='/api/admin/month-closing'){
             Security::admin($user);
             if(!empty($user['websiteOnly']))Http::fail(403,'Bu ekrana erişemezsiniz.');

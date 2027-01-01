@@ -33,7 +33,8 @@ final class ReportingService
                 }
             }
             $series=[];$products=[];$notes=[];$current=[...SalesCalendar::ZERO,...SourceSalesAmounts::ZERO,...TurnoverAmounts::ZERO,...TurnoverAmounts::ORDER_COUNTS,'salesOrders'=>0,'orderedUnits'=>0,'soldUnits'=>0];$previous=$current;$available=0;$comparable=0;$refundsVerified=true;
-            $analytics=new SalesAnalytics($this->db,archive:$this->archive);
+            $manual=$admin&&$to>=SalesPolicy::START?ManualSalesTotals::load($this->db,$company,$previousFrom,$to):null;
+            $analytics=new SalesAnalytics($this->db,archive:$this->archive,manualTotals:$manual);
             foreach($markets as $market) {
                 $report=$analytics->report($user,$company,$market['name'],$from,$to,0,5000,$clock,$historyPreset);
                 if($report['hasMore'])Http::fail(422,'Rapor 5.000 ürünü aşıyor. Daha kısa bir tarih aralığı seçin.');
@@ -80,6 +81,7 @@ final class ReportingService
                         $item['days'][$lastDay]['salesOrders']=$value['salesOrders']??$value['orders']??null;
                         $item['days'][$lastDay]['cancelledOrders']=$value['cancelledOrders']??null;
                         $item['days'][$lastDay]['returnedOrders']=$report['refundsVerified']?($value['returnedOrders']??null):null;
+                        if($from>=SalesPolicy::START)SalesPolicy::decorate($item['days'][$lastDay],!$admin,$report['refundsVerified']);
                         if($limited)$item['days'][array_key_last($item['days'])]['coverageLimited']=true;
                     }
                     foreach($report['products'] as $p){
@@ -101,9 +103,12 @@ final class ReportingService
                 else self::addTotals($previous,$prior['totals'],true);
             }
             $companyRow=$this->db->one('SELECT id,name FROM companies WHERE id=?',[$company]);
+            if($from>=SalesPolicy::START)SalesPolicy::decorate($current,!$admin,$refundsVerified);
+            if($comparison&&$previousFrom>=SalesPolicy::START)SalesPolicy::decorate($previous,!$admin,isset($previous['returnCents']));
             $includePayments=$channel!=='Shopify'||$user['role']==='admin'||(new CustomerPermissions($this->db,$company))->allows($user,'payments');
             return ['company'=>[...$companyRow,...(new CustomerManagement($this->db))->profile($company,false)],'from'=>$from,'to'=>$to,'previousFrom'=>$previousFrom,'previousTo'=>$previousTo,
                 ...(!empty($current['closingBreakdown'])?['closingBreakdown'=>true]:[]),
+                ...($from>=SalesPolicy::START?['salesPolicy'=>true]:[]),
                 'refundsVerified'=>$refundsVerified,'generatedAt'=>$clock->format(DATE_ATOM),'channel'=>$channel,'availableChannels'=>$available,'selectedChannels'=>count($markets),'totals'=>$available?$total($current):null,
                 'previousTotals'=>$comparison?$total($previous):null,'comparisonAvailable'=>$comparison,'series'=>$series,'products'=>$products,'notes'=>$notes,
                 'payments'=>$includePayments?(new PaymentCalendar($this->db))->report($user,$company,$from,$to,$channel,historyPreset:$historyPreset):null];

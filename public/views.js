@@ -1,7 +1,7 @@
 import {webSettlementNotice} from './payment-calendar.js';
 import {manualSalesTotals,salesWithManualDetail} from './manual-sales-view.js';
 import {refundCoverageNote} from './sales-refund-notice.js';
-import {totalTurnoverLabel,salesTurnoverVisible,customerTurnover,isVizyonaReport} from './sales-turnover.js';
+import {totalTurnoverLabel,salesTurnoverVisible,customerTurnover,isVizyonaReport,salesPolicyActive} from './sales-turnover.js';
 import {analysisMeasures,formatSalesMeasure,visibleSalesBreakdown} from './analysis-metrics.js';
 import {salesPeriodMetrics} from './sales-period-metrics.js';
 import {customerSensitiveVisibility} from './customer-sensitive-visibility.js';
@@ -33,7 +33,7 @@ function salesStatCards(data,showDetails=true,showTurnover=true){
  const selected=data.dateRange,period=selected&&(selected.from!==now().slice(0,7)+'-01'||selected.to!==now())?'Seçili dönem':'Bu Ay';
  const monthTurnover=data.marketplaceSales?.currentMonthTurnoverCents;
  const fields=visibleSalesBreakdown(data).filter(([, ,amount])=>!amount||showTurnover);
- const details=fields.some(([key])=>key==='cancelledOrders'||key==='returnedOrders');
+ const details=salesPolicyActive(data)||fields.some(([key])=>key==='cancelledOrders'||key==='returnedOrders');
  if(details){
   const values=analysisMeasures(data.sales.length?s:null,s?.refundsVerified);
   return i18nHtml`<article class="stat featured"><span class="stat-label">${i18nT(period)}</span><dl class="turnover-card-rows">${fields.map(([key,label,amount])=>i18nHtml`<div><dt>${i18nT(label)}</dt><dd>${formatSalesMeasure(values[key],amount)}</dd></div>`).join('')}</dl>${detail}</article>`;

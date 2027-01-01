@@ -1,14 +1,14 @@
 import {brandTurnover} from './brand-turnover.js';
-import {salesTurnoverVisible} from './sales-turnover.js';
+import {salesTurnoverVisible,salesPolicyActive,withSalesPolicyAccess} from './sales-turnover.js';
 import {loadingState} from './content-state.js';
 import {documentOutputActions} from './document-output-actions.js';
 import {t as i18nT,text as i18nText,html as i18nHtml} from './i18n.js';
 import {currentLocale} from './i18n.js';
-import {esc,date,now} from './ui.js';
+import {esc,date,now,platform} from './ui.js';
 import {salesChart,chartColors} from './report-chart.js';
 import {reportProducts} from './report-products.js';
 import {marketplaceVisible} from './marketplace-visibility.js';
-import {analysisMeasures,formatSalesMeasure,visibleSalesBreakdown} from './analysis-metrics.js';
+import {analysisMeasures,formatSalesMeasure,visibleSalesBreakdown,policyMarketplaceRows} from './analysis-metrics.js';
 import {analysisPeriodButtons,analysisPeriodRange} from './analysis-periods.js';
 import {manualSalesReport} from './manual-sales-view.js';
 import {insightSection} from './report-stock-insights.js';
@@ -71,6 +71,7 @@ export function dailyManagerFigures(state,report,range=managerRange()){
    const day=matches.length===1?matches[0]:null;
    if(!series.available||!day||day.partial||day.coverageLimited)return null;
    const values=analysisMeasures(day);
+   if(Object.hasOwn(day,'policyRevenueCents'))return {...values,turnover:values.policyRevenue};
    return day.closingBreakdown===true?{...values,turnover:values.afterReturns}:values;
   });
   return {name:series.channel,values};
@@ -102,7 +103,20 @@ export function analysisOutputActions(){
   excel:{attr:'data-export',value:'xlsx'},pdf:{attr:'data-export',value:'pdf'},share:{attr:'data-report-share'},print:{attr:'data-report-print'},
  })}</div>`;
 }
+function marketplaceTable(report,fields,totals){
+ const rows=policyMarketplaceRows(report);
+ if(!rows.length)return '';
+ const cells=values=>fields.map(([key,label,amount])=>i18nHtml`<td data-label="${i18nT(label)}" class="${key==='policyRevenue'?'monthly-net':''}">${formatSalesMeasure(values[key],amount)}</td>`).join('');
+ return i18nHtml`<section class="report-panel monthly-sales" data-policy-markets>
+ <div class="report-section-title"><h2>Pazaryeri satışları</h2></div>
+ <div class="report-table-scroll" tabindex="0"><table>
+ <thead><tr><th scope="col">Pazaryeri</th>${fields.map(([,label])=>i18nHtml`<th scope="col">${i18nT(label)}</th>`).join('')}</tr></thead>
+ <tbody>${rows.map(({channel,values})=>i18nHtml`<tr><th scope="row">${platform(channel)}</th>${cells(values)}</tr>`).join('')}</tbody>
+ <tfoot><tr><th scope="row">Toplam</th>${cells(totals)}</tr></tfoot></table></div></section>`;
+}
 export function analysisResult(report,hidden=[],state=null){
+ const policy=salesPolicyActive(report);
+ report=withSalesPolicyAccess(report,state);
  const amounts=salesTurnoverVisible(report);
  const sales=state&&state.view!=='shopify'?manualSalesReport(state,report):null;
  const values=analysisMeasures(report.totals,report.refundsVerified);
@@ -115,7 +129,8 @@ export function analysisResult(report,hidden=[],state=null){
   values.combined=sales.deductions;
  }
  const chart=amounts?i18nHtml`<section class="report-panel analysis-chart" aria-labelledby="analysis-chart-title"><div class="report-section-title"><h2 id="analysis-chart-title">Satış grafiği</h2><span>${i18nT('Günlük ciro')}</span></div><div class="chart-legend">${report.series.map((s,i)=>i18nHtml`<label><input type="checkbox" data-chart-channel="${esc(s.channel)}" ${hidden.includes(s.channel)?'':'checked'} ${s.available?'':'disabled'}><span class="chart-dot color-${i%chartColors.length}"></span>${esc(s.channel)}${s.available?'':' · veri yok'}</label>`).join('')}</div><div data-chart>${salesChart(report.series,hidden)}</div></section>`:'';
- const summary=i18nHtml`<div class="report-metrics analysis-metrics" data-analysis-amounts="${amounts}">${fields.map(([key,label,monetary])=>i18nHtml`<article><div class="analysis-metric-value"><span>${i18nT(label)}</span><strong>${formatSalesMeasure(values[key],monetary)}</strong></div></article>`).join('')}</div>`;
+ const summary=i18nHtml`<div class="report-metrics analysis-metrics" data-analysis-amounts="${amounts}">${fields.map(([key,label,monetary])=>i18nHtml`<article><div class="analysis-metric-value"><span>${i18nT(label)}</span><strong>${formatSalesMeasure(values[key],monetary)}</strong></div></article>`).join('')}</div>`+
+  (policy?marketplaceTable(report,fields,values):'');
  const notes=report.notes.filter(note=>!note.endsWith(': seçilen dönemin tamamı henüz aktarılmadı.'));
  const incomplete=report.series.some(series=>series.days.some(day=>day.coverageLimited));
  const range=report.from===state?.data?.marketplaceSales?.historyStart&&report.to===now()?'':i18nHtml`<p class="report-note">Seçili dönem ${date(report.from)} – ${date(report.to)}</p>`;

@@ -107,8 +107,11 @@ final class AssistantSales
         $count=$admin?'salesOrders':'orders';
         $revenue=$admin?'salesTurnoverCents':'turnoverCents';
         // Use the same single revenue figure for totals, comparisons, rankings and chart bars.
-        $salesRow=static function(array $row)use($admin):array{
-            if($admin&&($row['closingBreakdown']??false)===true){
+        $salesRow=static function(array $row)use($admin,$revenue,$count):array{
+            if(array_key_exists('policyRevenueCents',$row)){
+                $row[$revenue]=$row['policyRevenueCents'];
+                $row[$count]=$row['orders']??null;
+            }elseif($admin&&($row['closingBreakdown']??false)===true){
                 $row['salesTurnoverCents']=isset($row['salesTurnoverCents'],$row['returnCents'])
                     ?$row['salesTurnoverCents']-$row['returnCents']:null;
             }

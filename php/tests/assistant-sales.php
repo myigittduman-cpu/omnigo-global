@@ -27,10 +27,14 @@ $date=$today->format('Y-m-d');
 $save=static function(int $company,string $kind,array $payload)use($db):void{
     $db->run('INSERT INTO records(company_id,kind,payload,updated) VALUES(?,?,?,?)',[$company,$kind,json_encode($payload,JSON_THROW_ON_ERROR),gmdate('c')]);
 };
-$save($company,'sync_koctas',['startDate'=>$today->modify('-100 days')->format(DATE_ATOM),'watermark'=>gmdate('c')]);
+$save($company,'sync_koctas',['startDate'=>$today->modify('-100 days')->format(DATE_ATOM),'watermark'=>gmdate('c'),
+    'returnRequests'=>['items'=>[['id'=>'claim','orderNumber'=>'demo','lineId'=>'sample','claimId'=>'claim','status'=>'CLOSED','quantity'=>1]]]]);
 foreach([[$company,$date,25000,5000],[$company,$previous,40000,0],[$other,$date,999999,0]] as [$store,$day,$gross,$cancel]){
-    $save($store,'order_koctas',['createdAt'=>$day.'T00:00:00+03:00','orders'=>1,'grossCents'=>$gross,'cancelCents'=>$cancel,'returnCents'=>0,
-        'products'=>[['sku'=>'private','title'=>'private','quantity'=>2,'netQuantity'=>1,'grossCents'=>$gross,'cancelCents'=>$cancel,'returnCents'=>0,'netCents'=>$gross-$cancel]]]);
+    // Use a settled return for the deduction. An unattributed cancellation must not reduce projected sales.
+    $returned=$day>=Omnigo\SalesPolicy::START?$cancel:0;
+    if($returned>0)$cancel=1000;
+    $save($store,'order_koctas',['externalId'=>'demo','createdAt'=>$day.'T00:00:00+03:00','orders'=>1,'grossCents'=>$gross,'cancelCents'=>$cancel,'returnCents'=>$returned,
+        'products'=>[['lineId'=>'sample','sku'=>'private','title'=>'private','quantity'=>3,'netQuantity'=>1,'cancelledQuantity'=>1,'grossCents'=>$gross,'cancelCents'=>$cancel,'returnCents'=>$returned,'netCents'=>$gross-$cancel-$returned]]]);
 }
 foreach([6=>12345,7=>99000] as $offset=>$amount){
     $save($company,'payments',Validation::record('payments',['channel'=>'Koçtaş','expectedDate'=>$today->modify("+$offset days")->format('Y-m-d'),
@@ -104,12 +108,20 @@ foreach($questions as $question){
     $response=$ai->ask($client,$company,$question);
     check($response['status']==='denied'&&!isset($response['bars']),'No denied data');
 }
-$ranking=$repo->createCompany('Ranking',['Koçtaş','n11','Pazarama','idefix',...array_keys(Omnigo\DirectOrderSales::PROVIDERS)]);
+$ranking=$repo->createCompany('Ranking',['Koçtaş','n11','Pazarama','idefix','Trendyol','PTT AVM',...array_keys(Omnigo\DirectOrderSales::PROVIDERS)]);
 foreach(['koctas'=>400,'n11'=>100,'pazarama'=>300,'idefix'=>200] as $provider=>$amount){
-    $save($ranking,'sync_'.$provider,['startDate'=>$today->modify('-2 days')->format(DATE_ATOM),'watermark'=>gmdate('c'),'ordersPublished'=>true]);
+    $save($ranking,'sync_'.$provider,['startDate'=>$today->modify('-2 days')->format(DATE_ATOM),'watermark'=>gmdate('c'),'ordersPublished'=>true,'refundsVerified'=>true]);
     $save($ranking,'order_'.$provider,['createdAt'=>$date.'T00:00:00+03:00','orders'=>1,'grossCents'=>$amount,'cancelCents'=>0,'returnCents'=>0]);
 }
-foreach(['amazontr'=>600,'mediamarkt'=>500,'teknosa'=>0,'ciceksepeti'=>null] as $provider=>$amount){
+// Keep the ranking test on six verified sources, alongside higher unverified direct feeds.
+foreach(['trendyol'=>500,'pttavm'=>600] as $provider=>$amount){
+    $save($ranking,'sync_'.$provider,['startDate'=>$today->modify('-2 days')->format(DATE_ATOM),'watermark'=>gmdate('c'),'ordersPublished'=>true]);
+    $order=['externalId'=>'sample','createdAt'=>$date.'T00:00:00+03:00','orders'=>1,'grossCents'=>$amount,'cancelCents'=>0,'returnCents'=>0,
+        'products'=>[['sku'=>'sample','title'=>'sample','quantity'=>1,'netQuantity'=>1,'grossCents'=>$amount,'cancelCents'=>0,'returnCents'=>0,'netCents'=>$amount,'pricing'=>['originalCents'=>$amount]]]];
+    $db->run('INSERT INTO recent_orders(company_id,provider,external_id,payload,updated) VALUES(?,?,?,?,?)',
+        [$ranking,$provider,'sample',json_encode($order,JSON_THROW_ON_ERROR),gmdate('c')]);
+}
+foreach(['amazontr'=>800,'mediamarkt'=>700,'teknosa'=>0,'ciceksepeti'=>null] as $provider=>$amount){
     $key=Omnigo\DirectMarketplaceSyncAdapter::stateKey($ranking,$provider,'orders');
     $db->run('INSERT INTO application_preferences VALUES(?,?,1,0)',[$key,json_encode(['lastThrough'=>time()],JSON_THROW_ON_ERROR)]);
     $order=['externalId'=>'item','state'=>'SHIPPED','createdAt'=>$date.'T00:00:00+03:00','orders'=>1,'grossCents'=>$amount];
@@ -117,5 +129,6 @@ foreach(['amazontr'=>600,'mediamarkt'=>500,'teknosa'=>0,'ciceksepeti'=>null] as 
         [$ranking,$provider,'item',json_encode($order,JSON_THROW_ON_ERROR),gmdate('c')]);
 }
 $ranked=$ai->ask($admin,$ranking,$questions['sales']);
-check(array_column($ranked['bars']??[],'cents')===[600,500,400,300,200],'Highest five positive channels '.$ranked['answer']);
+$expected=$date>=Omnigo\SalesPolicy::START?[600,500,400,300,200]:[800,700,600,500,400];
+check(array_column($ranked['bars']??[],'cents')===$expected,'Highest five positive channels '.$ranked['answer']);
 echo "Assistant sales checks passed.\n";

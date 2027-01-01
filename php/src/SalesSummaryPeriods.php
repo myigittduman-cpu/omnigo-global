@@ -5,6 +5,18 @@ namespace Omnigo;
 /** Calendar windows in Istanbul time; unknown coverage is never turned into zero. */
 final class SalesSummaryPeriods
 {
+    /** Rolling periods and their comparators can fall on opposite sides of the cutoff. */
+    public static function decoratePolicy(array &$period,bool $customerView,callable $verified,\DateTimeZone $zone):void
+    {
+        if($period['from']>=SalesPolicy::START){
+            $start=new \DateTimeImmutable($period['from'],$zone);
+            $end=new \DateTimeImmutable($period['to'].' 23:59:59',$zone);
+            $period['salesOrders']=$period['orders'];
+            SalesPolicy::decorate($period,$customerView,$period['available']&&$verified($start,$end));
+        }
+        if(isset($period['previous']))self::decoratePolicy($period['previous'],$customerView,$verified,$zone);
+    }
+
     public static function window(array $orders,\DateTimeImmutable $start,\DateTimeImmutable $end,\DateTimeImmutable $coverageStart,\DateTimeImmutable $coverageEnd): array
     {
         $available=$coverageEnd>=$start&&$coverageStart<=$end;

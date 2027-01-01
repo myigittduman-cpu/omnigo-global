@@ -71,7 +71,7 @@ final class DirectMarketplaceHealth
         return $result+['directCheck'=>true];
     }
 
-    public static function requestSnapshot(Database $db,int $company,string $provider):array
+    public static function requestSnapshot(Database $db,int $company,string $provider,bool $includeDecision=false):array
     {
         if(!isset(DirectMarketplaceTransfers::serviceJobs($provider)['requests']))return [];
         if($provider==='teknosa'&&(new UpcomingPayoutStore($db))->fiesta()!==$company)return [];
@@ -79,7 +79,7 @@ final class DirectMarketplaceHealth
         $version=(new DirectMarketplaceStore($db))->version($company,$provider);
         if($version===null)return [];
         $snapshots=[];
-        foreach($provider==='amazontr'?['requests','amazonReturns','amazonFbaReturns']:['requests'] as $type){
+        foreach($provider==='amazontr'&&!$includeDecision?['requests','amazonReturns','amazonFbaReturns']:['requests'] as $type){
             $row=$db->one('SELECT preference_value FROM application_preferences WHERE preference_key=?',[
                 DirectMarketplaceSyncAdapter::stateKey($company,$provider,$type),
             ]);
@@ -97,7 +97,12 @@ final class DirectMarketplaceHealth
             isset($snapshots['amazonReturns'])=>'amazon_seller_returns',
             default=>'cancellations_only',
         };
-        return ['items'=>array_merge(...array_values(array_column($snapshots,'items'))),
+        $items=array_merge(...array_values(array_column($snapshots,'items')));
+        if(!$includeDecision){
+            foreach($items as &$item)unset($item['_decision']);
+            unset($item);
+        }
+        return ['items'=>$items,
             'from'=>max(array_column($snapshots,'from')),'through'=>min(array_column($snapshots,'through')),
             'checkedAt'=>min(array_column($snapshots,'checkedAt')),'coverage'=>$coverage];
     }

@@ -1,4 +1,5 @@
 import {closingCounts} from './closing-statement.js';
+import {closingCell,monthClosingLayout} from './admin-month-share.js';
 import {jsPDF} from './vendor/report-pdf-070.js';
 import font from './vendor/report-font-070.js';
 import {companyLogoSource,drawCompanyPdfLogo} from './company-export-brand.js';
@@ -109,11 +110,10 @@ function drawPage(doc,report,images,rows,index,pages,height){
  text('Ay Kapanış Raporu',left,44,21,125,colors.ink,'left',true);
  text(day(from)+' – '+day(to),right,44,10,102,colors.ink,'right');
 
- const adjustments=admin?[['İade / İptal',tl(stats.returned+stats.customer)],['Omnigo iptali',tl(stats.panel)]]:
-  [['İade',tl(stats.returned)],['İptal',tl(stats.customer)]];
- const meters=[['Sipariş adedi',count(stats.orders)],['Toplam satış',tl(stats.gross)],...adjustments,['Toplam ciro',tl(stats.revenue)]];
+ const {columns,meters,grouped}=monthClosingLayout(report);
  const step=width/meters.length;
- meters.forEach(([label,value],i)=>{
+ meters.forEach(([key,label],i)=>{
+  const value=key==='orders'?count(stats.orders):tl(closingCell(stats,key));
   const last=i===meters.length-1,x=left+i*step;
   block(x,51,step,22,last?colors.highlight:colors.shade);
   if(i)line(x,55,x,69);
@@ -123,22 +123,18 @@ function drawPage(doc,report,images,rows,index,pages,height){
  text('Pazaryeri bazında aylık dağılım',left,84,12,158,colors.ink,'left',true);
  text([closingCounts(report),report.rows.length+' kanal'].filter(Boolean).join(' · '),right,84,9,108,colors.muted,'right');
 
- const columns=[['channel','Pazaryeri',48],['orders','Sipariş adedi',24],
-  ['gross','Toplam satış',admin?37:43],['returned','İade',admin?30:39],
-  ['customer','İptal',admin?30:39],...(admin?[['panel','Omnigo iptali',32]]:[]),
-  ['revenue','Ciro',admin?41:49]];
  const y0=89,top=y0+18;
  block(left,y0,width,18,colors.head);
- const adjustmentX=left+columns[0][2]+columns[1][2]+columns[2][2];
- const adjustmentWidth=columns[3][2]+columns[4][2];
- if(admin){
+ if(grouped){
+  const adjustmentX=left+columns[0][2]+columns[1][2]+columns[2][2];
+  const adjustmentWidth=columns[3][2]+columns[4][2];
   text('İade / İptal',adjustmentX+adjustmentWidth/2,y0+6,9,adjustmentWidth-6,colors.gold,'center');
   line(adjustmentX,y0+9,adjustmentX+adjustmentWidth,y0+9);
  }
  let x=left;
  for(const [key,title,w] of columns){
   const first=key==='channel';
-  const lower=admin&&(key==='returned'||key==='customer');
+  const lower=grouped&&(key==='returned'||key==='customer');
   text(title,first?x+3:x+w-3,y0+(lower?15:10.5),8.6,w-6,colors.ink,first?'left':'right');
   x+=w;
  }
@@ -161,8 +157,9 @@ function drawPage(doc,report,images,rows,index,pages,height){
     const offset=image?16:3;
     text(total?'Genel toplam':row.channel,x+offset,y+8.4,9.3,w-offset-2,total?colors.gold:colors.ink);
    }else{
-    const value=key==='orders'?count(row[key]):tl(row[key]);
-    const color=total&&key==='revenue'?colors.gold:row[key]===0?colors.muted:colors.ink;
+    const raw=closingCell(row,key);
+    const value=key==='orders'?count(raw):tl(raw);
+    const color=total&&key==='revenue'?colors.gold:raw===0?colors.muted:colors.ink;
     text(value,x+w-3,y+8.4,total?10:9.5,w-5,color,'right',total||key==='revenue');
    }
    x+=w;
@@ -171,14 +168,14 @@ function drawPage(doc,report,images,rows,index,pages,height){
  const bottom=top+body.length*rowHeight;
  x=left;
  for(const [key,,w] of columns){
-  line(x,y0+(admin&&key==='customer'?9:0),x,bottom);
+  line(x,y0+(grouped&&key==='customer'?9:0),x,bottom);
   x+=w;
  }
  line(right,y0,right,bottom);
  line(left,y0,right,y0);
  line(left,bottom,right,bottom);
  if(last){
-  const parts=[stats.gross,stats.returned,stats.customer,...(admin?[stats.panel]:[])];
+  const parts=columns.slice(2,-1).map(([key])=>closingCell(stats,key));
   block(left,bottom+6,width,20,colors.shade);
   block(left,bottom+6,.8,20,colors.trim);
   text('Ciro hesabı',left+5,bottom+13,9,90,colors.gold);

@@ -3,6 +3,18 @@ import {closingResult,bindMonthlyClosing} from '../public/monthly-closing.js';
 import {overviewSectionOptions,overviewSections} from '../public/overview-sections.js';
 import {api as demoApi} from '../public/demo/api.js';
 
+test('Ocak 2027 müşteri tablosu yalnızca izin verilen beş sütunu gösterir',()=>{
+ const fields=['orders','policyGrossCents','policyAdjustmentCents','policyRevenueCents'];
+ const totals={orders:5,policyGrossCents:25400,policyAdjustmentCents:1200,policyRevenueCents:24200,panelCancellationCents:3300};
+ const view={salesPolicy:true,month:'2027-01',from:'2027-01-01',to:'2027-01-03',totals,fields:[...fields,'panelCancellationCents'],
+  rows:[{channel:'n11',...totals}],manualEntries:[{note:'private'}]};
+ const markup=closingResult(view);
+ assert.deepEqual([...markup.matchAll(/<th>([^<]*)<\/th>/g)].map(match=>match[1]),['Pazaryeri','Sipariş adedi','Toplam satış','İade / İptal','Ciro']);
+ assert.match(markup,/242,00/);
+ assert.doesNotMatch(markup,/33,00|private|Omnigo|satıcı/i);
+ assert.doesNotMatch(closingResult({...view,fields:['orders']}),/242,00|₺|Ciro|İptal/);
+});
+
 test('Ay Kapanışı yalnız tanıtım demosundan kaldırılır; gerçek mağazalarda kalır',async()=>{
  const data=await demoApi('/dashboard');assert.equal(data.publicDemo,true);
  for(const role of ['admin','client']){

@@ -79,7 +79,7 @@ final class DirectMarketplaceServicePage
 
     private static function amazonCancellations(array $raw): array
     {
-        $items=[];$orderIds=[];
+        $items=[];$orderIds=[];$seen=[];
         $next=$raw['pagination']['nextToken']??null;
         if($next!==null&&(!is_string($next)||trim($next)===''||strlen($next)>4096))throw new SyncFailure(422);
         $orders=self::rows($raw,'orders');
@@ -96,7 +96,19 @@ final class DirectMarketplaceServicePage
                 if(!$executed&&empty($request['requester']))continue;
                 $lineId=self::identity($line['orderItemId']??null);
                 $sku=ReturnRequestMapper::text($line['product']['sellerSku']??null);
-                $items[]=['id'=>$orderId.':'.$lineId,'orderNumber'=>$orderId,'lineId'=>$lineId,
+                // Store only whitelisted actor codes. Never retain the raw cancellation payload.
+                $actor=$execution['cancelledBy']??null;
+                $requester=$request['requester']??null;
+                $actors=['BUYER','MERCHANT','AMAZON'];
+                $decision=in_array($actor,$actors,true)&&($requester===null||in_array($requester,$actors,true))
+                    ?['_decision'=>compact('actor','requester')]:[];
+                $id=$orderId.':'.$lineId;
+                if(isset($seen[$id])&&($items[$seen[$id]]['_decision']??null)!==($decision['_decision']??null)){
+                    unset($items[$seen[$id]]['_decision']);
+                    $decision=[];
+                }
+                $seen[$id]=count($items);
+                $items[]=['id'=>$id,'orderNumber'=>$orderId,'lineId'=>$lineId,...$decision,
                     'kind'=>'cancellation','status'=>$executed?'executed':'requested',
                     'createdAt'=>null,'updatedAt'=>ReturnRequestMapper::date($order['lastUpdatedTime']??null),
                     'amountCents'=>null,'quantity'=>null,'skus'=>$sku!==''?[$sku]:[],

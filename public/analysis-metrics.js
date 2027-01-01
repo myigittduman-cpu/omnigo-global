@@ -1,6 +1,6 @@
 import {currentLocale} from './i18n.js';
 import {money} from './ui.js';
-import {closingAmounts,totalTurnoverLabel,isVizyonaReport,cancelledTurnoverValue,customerTurnover,rawTurnoverValue,salesTurnoverVisible} from './sales-turnover.js';
+import {closingAmounts,totalTurnoverLabel,isVizyonaReport,cancelledTurnoverValue,customerTurnover,rawTurnoverValue,salesTurnoverVisible,salesPolicyActive,policyPanelVisible} from './sales-turnover.js';
 
 const integer=value=>Number.isSafeInteger(value)?value:null;
 
@@ -18,13 +18,17 @@ export const formatSalesMeasure=(value,amount)=>value==null?'—':amount?money(v
 
 export function analysisMeasures(totals,refundsVerified=true){
  const turnover=Object.hasOwn(totals||{},'totalTurnoverCents')?integer(totals.totalTurnoverCents):rawTurnoverValue(totals);
- const orders=integer(totals?.totalOrders??totals?.orders);
+ const orders=integer(Object.hasOwn(totals??{},'policyRevenueCents')?totals.orders:totals?.totalOrders??totals?.orders);
  const cancelled=totals&&(Object.hasOwn(totals,'cancelledTurnoverCents')||Object.hasOwn(totals,'cancelCents'))?cancelledTurnoverValue(totals):null;
  const returned=refundsVerified?integer(totals?.returnCents):null;
  const afterCancellations=Object.hasOwn(totals||{},'salesTurnoverCents')?integer(totals.salesTurnoverCents):
   totals?.turnoverDisplayBasis==='after_cancellations'?rawTurnoverValue(totals):
   turnover!==null&&cancelled!==null?turnover-cancelled:null;
  const result={
+  policyGross:integer(totals?.policyGrossCents),
+  policyAdjustment:integer(totals?.policyAdjustmentCents),
+  policyPanel:integer(totals?.panelCancellationCents),
+  policyRevenue:integer(totals?.policyRevenueCents),
   turnover,
   afterReturns:afterCancellations!==null&&returned!==null?afterCancellations-returned:null,
   cancellationAmount:cancelled,
@@ -42,8 +46,30 @@ export function analysisMeasures(totals,refundsVerified=true){
  return result;
 }
 
+// The same projection drives the channel table, its totals, and PDF/Excel.
+export function policyMarketplaceRows(report){
+ return (report.series??[]).map(series=>({
+  channel:series.channel,
+  values:analysisMeasures(series.available===false?null:series.totals,series.refundsVerified??report.refundsVerified),
+ }));
+}
+
+function policyBreakdown(report,period){
+ const fields=[['orders','Sipariş adedi',false]];
+ if(!salesTurnoverVisible(report))return fields;
+ const rows=[period,period?.summary,period?.totals,...(period?.sales??[]),...(period?.series??[]).map(item=>item.totals)];
+ const provided=field=>rows.some(row=>row&&Object.hasOwn(row,field));
+ if(provided('policyGrossCents'))fields.push(['policyGross','Toplam satış',true]);
+ if(provided('policyAdjustmentCents'))fields.push(['policyAdjustment','İade / İptal',true]);
+ if(policyPanelVisible({...report,closingBreakdown:period?.closingBreakdown??report.closingBreakdown})&&provided('panelCancellationCents'))fields.push(['policyPanel','Omnigo iptali',true]);
+ if(provided('policyRevenueCents'))fields.push(['policyRevenue','Ciro',true]);
+ return fields;
+}
+
 export function visibleSalesBreakdown(report,{orders=true,period=report}={}){
  const moneyVisible=salesTurnoverVisible(report);
+ // Product rows have their own existing set of redacted measures.
+ if(orders&&salesPolicyActive(report,period))return policyBreakdown(report,period);
  if(isVizyonaReport(report))return [
   ...(moneyVisible?[['turnover',totalTurnoverLabel(),true]]:[]),
   ...(orders?[['orders','Sipariş sayısı',false]]:[]),
@@ -53,7 +79,7 @@ export function visibleSalesBreakdown(report,{orders=true,period=report}={}){
  const returns=flags?.returns??!customerTurnover(report);
  const net=cancellation&&returns&&flags?.afterCancellationTurnover!==false;
  const adjusted=report?.turnoverDisplayBasis==='after_cancellations'&&(!cancellation||flags?.afterCancellationTurnover===false);
- if(period?.closingBreakdown===true&&moneyVisible&&net)return [
+ if(period?.closingBreakdown===true&&moneyVisible&&net&&(!salesPolicyActive(report)||policyPanelVisible(report)))return [
   ['turnover','Toplam satış',true],['returnAmount','İade',true],
   ['customerCancellationAmount','İptal',true],['panelCancellationAmount','Omnigo iptali',true],
   ['afterReturns','Toplam ciro',true],

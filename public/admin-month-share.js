@@ -6,6 +6,32 @@ import {shareFilename} from './share-filename.js';
 const pending=new WeakSet();
 const prepared=new WeakMap();
 
+// Preview, saved PDF and shared PDF use the report month, never the date of export.
+export function monthClosingLayout({month,admin}){
+ const combined=month>='2027-01';
+ const columns=combined?[
+  ['channel','Pazaryeri',admin?48:58],['orders','Sipariş adedi',admin?24:31],
+  ['gross','Toplam satış',admin?43:49],['combined','İade / İptal',admin?43:53],
+  ...(admin?[['panel','Omnigo iptali',39]]:[]),['revenue','Ciro',admin?45:51],
+ ]:[
+  ['channel','Pazaryeri',48],['orders','Sipariş adedi',24],
+  ['gross','Toplam satış',admin?37:43],['returned','İade',admin?30:39],
+  ['customer','İptal',admin?30:39],...(admin?[['panel','Omnigo iptali',32]]:[]),
+  ['revenue','Ciro',admin?41:49],
+ ];
+ const grouped=admin&&!combined;
+ const meters=grouped?[columns[1],columns[2],['combined','İade / İptal'],columns[5]]:columns.slice(1,-1);
+ meters.push(['revenue','Toplam ciro']);
+ return {columns,meters,grouped};
+}
+
+export function closingCell(row,key){
+ if(key!=='combined')return row[key];
+ if(!Number.isSafeInteger(row.returned)||!Number.isSafeInteger(row.customer))return null;
+ const total=row.returned+row.customer;
+ return Number.isSafeInteger(total)?total:null;
+}
+
 async function buildFile(snapshot){
  const {monthClosingPdf}=await import('./admin-month-pdf.js');
  const blob=await monthClosingPdf(snapshot);

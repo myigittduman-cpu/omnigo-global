@@ -55,6 +55,7 @@ final class CustomerDashboardAccess
         if(!$canReadSales){
             $result['sales']=[];$result['salesToday']=['channels'=>[]];$result['marketplaceSales']=['channels'=>[]];
             foreach([...array_keys(TurnoverAmounts::ZERO),'grossCents','cancelCents','returnCents','netCents','orders','salesOrders'] as $key)$result['summary'][$key]=0;
+            unset($result['salesPolicy'],$result['summary']['policyGrossCents'],$result['summary']['policyAdjustmentCents'],$result['summary']['policyRevenueCents']);
         }
         $salesSections=['summary'=>'overview','sales'=>'overviewSales','salesToday'=>'overview','marketplaceSales'=>'overviewSales'];
         $sales=[];
@@ -109,7 +110,8 @@ final class CustomerDashboardAccess
             if(!is_string($item['channel']??null))continue;
             $known=!empty($period['available'])&&empty($period['partial']);
             $row=['channel'=>$item['channel'],'orders'=>$known?($period['salesOrders']??null):null];
-            if($money)$row['turnoverCents']=$known?($period['salesTurnoverCents']??null):null;
+            if($money)$row['turnoverCents']=$known?(array_key_exists('policyRevenueCents',$period)
+                ?$period['policyRevenueCents']:($period['salesTurnoverCents']??null)):null;
             $rows[]=$row;
         }
         return ['channels'=>$rows,'showAmounts'=>$money];
@@ -119,7 +121,8 @@ final class CustomerDashboardAccess
     {
         // Keep only the data used by the summary cards, charts and marketplace filter.
         $only=static fn(array $row,array $fields):array=>array_intersect_key($row,array_flip($fields));
-        $amount=['turnoverCents','grossCents','amountCents','salesCents','turnoverDisplayBasis'];
+        $amount=['turnoverCents','grossCents','amountCents','salesCents','turnoverDisplayBasis',
+            'policyGrossCents','policyAdjustmentCents','policyRevenueCents'];
         $data['channels']=array_map(fn(array $row)=>$only($row,['name','status','lastSyncAt']),$data['channels']);
         $data['sales']=array_map(fn(array $row)=>$only($row,['channel','month','integration','orders',...$amount]),$data['sales']);
         $data['salesToday']=['channels'=>[]];

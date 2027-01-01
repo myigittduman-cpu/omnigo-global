@@ -11,7 +11,7 @@ export function salesRangeResult(data,{products=true}={}) {
  if(!data.available)return i18nHtml`<div class="sales-blank" role="status">${esc(data.message)}</div>`;
  const visibility=data.sensitiveVisibility||{cancellations:true,returns:true};
  const amounts=salesTurnoverVisible(data),client=customerTurnover(data),unverified=data.refundsVerified===false;
- const fields=visibleSalesBreakdown(data),productFields=fields.filter(([, ,amount])=>amount);
+ const fields=visibleSalesBreakdown(data),productFields=visibleSalesBreakdown(data,{orders:false});
  const summary=analysisMeasures(data.totals,data.refundsVerified);
  const amountLabel=i18nT(productFields.find(([field])=>field===(data.closingBreakdown===true?'afterReturns':'turnover'))?.[1]||'Ciro');
  const warnings=[amounts&&unverified&&visibility.returns?i18nT('İade verileri henüz doğrulanmadı. Gösterilen tutarlar kesin net satışı yansıtmayabilir.'):'',data.partialHistory?i18nText`Aktarım ${date(data.coverageFrom)} tarihinde başlıyor. Önceki günler bu toplama dahil değil.`:'',data.missingProductOrders?i18nT('Eski siparişlerin ürün bilgileri aktarılıyor. Ürün listesi henüz eksiksiz değil.'):'',data.unknownQuantities?i18nT('Adedi doğrulanamayan ürünler TOP 10 sıralamasına alınmadı.'):''].filter(Boolean);
