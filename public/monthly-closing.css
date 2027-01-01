@@ -1,6 +1,32 @@
-.monthly-closing-filter{display:flex;align-items:flex-end;gap:10px}.monthly-closing-filter label{display:grid;gap:6px}.monthly-closing-table{--table-mobile-width:1100px;width:100%;table-layout:auto}.monthly-closing-table .numeric{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}.monthly-closing-table tfoot th{border-top:1px solid var(--gold,#c8b47b);padding:12px}.monthly-closing [data-closing-result]{min-height:220px}@media(max-width:760px){.monthly-closing .panel-heading{display:flex;flex-wrap:wrap;gap:12px}.monthly-closing-filter{flex-wrap:wrap}.monthly-closing-filter input{font-size:16px}.monthly-closing-table{min-width:1020px}.monthly-closing-table th{font-size:13px}.monthly-closing-table td{font-size:14px}}
-
-.monthly-closing-filter input[type=month]{min-height:44px;min-width:170px;padding:9px 12px;border:1px solid var(--control-border,#c8b47b66);border-radius:5px;background:var(--control-surface,#19212d);color:inherit;font:inherit;color-scheme:inherit}.monthly-closing>.sales-warning{padding-inline:20px}@media(max-width:760px){body .monthly-closing .monthly-closing-table{min-width:1100px!important}.monthly-closing-filter input[type=month]{font-size:16px}}
+.monthly-closing-filter{display:flex;align-items:flex-end;flex-wrap:wrap;gap:10px;min-width:0;max-width:100%}
+.monthly-closing-filter label{display:grid;gap:6px;min-width:0;max-width:100%}
+.monthly-closing-filter input:is([type=month],[data-manual-calendar=month]){
+ width:170px;min-width:0;max-width:100%;padding:9px 12px;border:1px solid var(--control-border,#c8b47b66);
+ border-radius:6px;background:var(--control-surface,transparent);color:inherit;font:inherit;color-scheme:inherit
+}
+.monthly-closing-filter,.close-report>.panel-heading{--table-control-height:44px}
+#app :is(.monthly-closing-filter,.close-report>.panel-heading) :is(button,input:not([type=hidden])){
+ height:var(--table-control-height);min-height:var(--table-control-height);box-sizing:border-box
+}
+.monthly-closing-table{--table-mobile-width:1100px;width:100%;table-layout:auto}
+.monthly-closing .monthly-closing-table tr>.numeric{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.monthly-closing .monthly-closing-table tfoot tr>:is(th,td){border-top:1px solid var(--gold,#c8b47b);font-weight:650;padding-block:12px}
+.monthly-closing [data-closing-result]{min-height:220px}
+.monthly-closing>.sales-warning{padding-inline:20px}
+@media(max-width:1024px){
+ #app :is(.monthly-closing-filter,.close-filter) input:not([type=hidden]){font-size:16px}
+}
+@media(max-width:760px){
+ .monthly-closing .panel-heading{display:flex;flex-wrap:wrap;gap:12px}
+ .monthly-closing-filter{width:100%}
+ .monthly-closing-filter label{flex:1 1 92px}
+ .monthly-closing-filter input:is([type=month],[data-manual-calendar=month]){width:100%}
+ body .monthly-closing .monthly-closing-table{min-width:1100px!important}
+ .monthly-closing-table thead th:first-child{width:165px}
+ .monthly-closing-table thead th:nth-child(2).numeric{width:125px}
+ .monthly-closing-table th{font-size:13px}
+ .monthly-closing-table td{font-size:14px}
+}
 /* Admin month closing stays within the shared overview and dialog layout. */
 #workspace-directory .closing-daily-actions{display:grid;gap:5px;flex:none}
 #app #workspace-directory .closing-daily-actions .home-daily-orders{width:100%;white-space:nowrap;justify-content:center}
@@ -88,9 +114,24 @@ table.close-grid tfoot tr>*{color:var(--close-gold);padding-block:15px}
 .close-report [data-close-history]{color:var(--close-gold);cursor:pointer;font:inherit;font-weight:600;text-decoration:underline;text-underline-offset:4px;background:transparent;border:none;padding:0;min-height:40px}
 .close-report [data-close-history]:disabled{opacity:.65;cursor:default;text-decoration:none}
 #dialog:is(.close-entry-dialog,.close-history-dialog)[open]{display:flex!important;flex-direction:column;max-width:calc(100vw - 24px);max-height:calc(100dvh - var(--desktop-bar-height,0px) - 24px);overflow:hidden!important}
-#dialog.close-entry-dialog{width:520px}
-#dialog.close-history-dialog{width:935px}
+#dialog.close-entry-dialog{width:540px}
+/* Keep the history shell fixed when its contents switch to the editor. */
+#dialog:is(.close-history-dialog,.close-history-editor){width:880px;height:660px}
+#dialog:is(.close-history-dialog,.close-entry-dialog) .dialog-head{flex:none}
 #dialog:is(.close-entry-dialog,.close-history-dialog) .dialog-body{min-height:0;overflow:auto;padding:16px 20px}
+#dialog.close-history-editor .dialog-body{flex:1;display:flex;flex-direction:column}
+#dialog.close-history-editor .dialog-body>*{width:100%;max-width:680px;margin-inline:auto;flex:none}
+#dialog.close-history-editor .dialog-body .close-entry-scope{margin-top:auto}
+#dialog.close-history-editor .dialog-body .close-entry{margin-bottom:auto}
+@media(min-width:761px) and (min-height:680px){
+ #dialog.close-history-editor .dialog-body .close-entry{gap:16px}
+ #dialog.close-history-editor form.close-entry textarea{height:150px}
+}
+#dialog.close-history-dialog .dialog-body{display:flex;flex-direction:column;flex:1}
+#dialog.close-history-dialog .dialog-body>:not(.table-scroll){flex:none}
+#dialog.close-history-dialog .table-scroll{min-height:0}
+#dialog.close-history-dialog thead th{position:sticky;top:0;z-index:1}
+#dialog.close-history-dialog .close-entry-scope{margin-bottom:0}
 #dialog .close-entry-scope{margin:0 0 14px;overflow-wrap:anywhere;font-size:14px}
 #dialog form.close-entry{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
 #dialog form.close-entry>*{grid-column:1/-1}
@@ -104,13 +145,14 @@ table.close-grid tfoot tr>*{color:var(--close-gold);padding-block:15px}
 #dialog form.close-entry .dialog-actions{margin:0;display:flex;justify-content:flex-end;gap:10px}
 #dialog.close-history-dialog .table-scroll{overflow:auto;max-width:100%;overscroll-behavior:contain}
 #dialog table.close-history-grid{min-width:765px!important;width:100%;table-layout:fixed}
-#dialog table.close-history-grid tr>:is(td,th){padding:10px;text-align:left;vertical-align:top}
+#dialog table.close-history-grid tr>:is(td,th){padding:10px;text-align:left;vertical-align:middle}
 #dialog table.close-history-grid tr>:first-child{width:170px;font-variant-numeric:tabular-nums;white-space:nowrap}
 #dialog table.close-history-grid tr>:nth-child(2){width:152px;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 #dialog table.close-history-grid tr>td:nth-child(3){white-space:pre-wrap;overflow-wrap:anywhere}
 #dialog table.close-history-grid tr>:last-child{width:192px;text-align:center;vertical-align:middle}
 #dialog .close-history-actions{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:8px}
 #dialog .close-history-actions .btn{padding-inline:8px;min-width:0;min-height:40px;justify-content:center}
+#dialog .close-history-actions .btn:focus-visible{outline-offset:-3px}
 #dialog .close-history-actions [data-close-delete]{color:var(--danger,#ffb0a8);border-color:color-mix(in srgb,currentColor 40%,transparent)}
 html[data-theme=light] #dialog .close-history-actions [data-close-delete]{color:#a32d2d}
 #dialog.close-history-dialog .form-error .content-state{padding:6px 0;min-height:0}
@@ -121,6 +163,11 @@ body:has(#dialog.close-history-dialog[open]) dialog.action-confirm-dialog p{over
  #dialog table.close-history-grid tr>td{font-size:14px}
  #dialog table.close-history-grid tr>td:first-child{font-size:12px}
  #dialog .close-history-actions .btn{min-height:44px}
+}
+@media(max-height:480px){
+ #dialog:is(.close-entry-dialog,.close-history-dialog) .dialog-head{min-height:40px;padding:4px 12px}
+ #dialog:is(.close-entry-dialog,.close-history-dialog) .dialog-body{padding-block:8px}
+ #dialog.close-history-dialog .close-history-total{margin-block:5px}
 }
 @media(max-width:520px){
  .close-entry-heading [data-close-add]{width:100%}

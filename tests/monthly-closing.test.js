@@ -9,7 +9,9 @@ test('Ocak 2027 müşteri tablosu yalnızca izin verilen beş sütunu gösterir'
  const view={salesPolicy:true,month:'2027-01',from:'2027-01-01',to:'2027-01-03',totals,fields:[...fields,'panelCancellationCents'],
   rows:[{channel:'n11',...totals}],manualEntries:[{note:'private'}]};
  const markup=closingResult(view);
- assert.deepEqual([...markup.matchAll(/<th>([^<]*)<\/th>/g)].map(match=>match[1]),['Pazaryeri','Sipariş adedi','Toplam satış','İade / İptal','Ciro']);
+ const headers=markup.match(/<thead>(.*?)<\/thead>/)[1];
+ assert.match(headers,/<th>Pazaryeri<\/th>/);
+ assert.deepEqual([...headers.matchAll(/<th class="numeric">([^<]*)<\/th>/g)].map(match=>match[1]),['Sipariş adedi','Toplam satış','İade / İptal','Ciro']);
  assert.match(markup,/242,00/);
  assert.doesNotMatch(markup,/33,00|private|Omnigo|satıcı/i);
  assert.doesNotMatch(closingResult({...view,fields:['orders']}),/242,00|₺|Ciro|İptal/);
@@ -34,5 +36,11 @@ test('Ay kapanışı mevcut genel bakış yetkisinin içinde kalır',()=>{
 test('Tablo yalnız sunucunun izin verdiği sütunları yazar; eksik kayıt sıfır sayılmaz',()=>{
  const data={fields:['salesOrders'],from:'2026-11-01',to:'2026-11-30',partial:true,rows:[{channel:'<script>',state:'unavailable',message:'Bekleniyor',salesOrders:null,turnoverCents:12345}],totals:{salesOrders:null,turnoverCents:12345}};
  const html=closingResult(data);assert.match(html,/&lt;script&gt;/);assert.doesNotMatch(html,/12345|Toplam ciro|₺/);assert.match(html,/Aktarılmış toplam/);assert.match(html,/—/);
+});
+test('Prior months keep status text separate from right-aligned amounts',()=>{
+ const html=closingResult({fields:['orders','turnoverCents'],rows:[],totals:{orders:0,turnoverCents:0}});
+ const headers=html.match(/<thead>(.*?)<\/thead>/)[1];
+ assert.equal((headers.match(/class="numeric"/g)||[]).length,2);
+ assert.match(headers,/<th>Veri durumu<\/th>/);
 });
 test('Form yazarken aramaz; yalnız gönderim ve ilk sekme açılışı yükler',()=>{let input={value:'',max:''};let form={querySelector:()=>input,isConnected:true};let result={};let root={querySelector:q=>q.includes('form')?form:result};const load=bindMonthlyClosing(root,{company:1,view:'overview'});assert.equal(typeof form.onsubmit,'function');assert.equal(input.oninput,undefined);assert.equal(input.onchange,undefined);assert.equal(typeof load,'function');});

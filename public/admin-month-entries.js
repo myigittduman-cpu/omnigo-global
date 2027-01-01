@@ -124,7 +124,7 @@ function editEntry(report,entries,company,current,refresh,editing=null,restore=n
   '<textarea name="note" rows="3" required placeholder="'+label('İptal nedenini yazın')+'"></textarea></label>'+
   '<div class="form-error" role="alert"></div><div class="dialog-actions"><button type="button" class="btn" data-dismiss-entry>'+
   label('Vazgeç')+'</button><button class="btn primary" type="submit">'+label('Kaydet')+'</button></div></form>',
-  {className:'close-entry-dialog'});
+  {className:editing?'close-entry-dialog close-history-editor':'close-entry-dialog'});
  const form=dialog.querySelector('.close-entry'),error=form.querySelector('[role=alert]');
  const {channel,orderNumber,amount,note}=form.elements;
  const active=()=>current()&&dialog.open&&form.isConnected;
@@ -135,9 +135,14 @@ function editEntry(report,entries,company,current,refresh,editing=null,restore=n
   amount.value=displayMoneyAmount(editing.amountCents);
   orderNumber.value=editing.orderNumber??'';
   note.value=editing.note;
-  const dismiss=event=>{if(active()&&restore())event.preventDefault();};
+  const cleanup=()=>dialog.removeEventListener('omnigo-dialog-dismiss',dismiss);
+  const dismiss=event=>{
+   dialog.removeEventListener('close',cleanup);
+   if(active()&&restore())event.preventDefault();
+  };
   dialog.addEventListener('omnigo-dialog-dismiss',dismiss,{once:true});
-  dialog.addEventListener('close',()=>dialog.removeEventListener('omnigo-dialog-dismiss',dismiss),{once:true});
+  dialog.addEventListener('close',cleanup,{once:true});
+  channel.focus({preventScroll:true});
  }
  enhanceMoneyInputs(form);
  form.querySelector('[data-dismiss-entry]').onclick=()=>{if(!busy)dialog.querySelector('.close').click();};
@@ -172,11 +177,21 @@ function showHistory(report,entries,channel,company,current,refresh){
  for(const group of table.querySelectorAll('[data-entry-id]')){
   const entry=items.get(group.dataset.entryId);
   const remove=deleteEntryRequest(report,company,entries,entry);
-  group.querySelector('[data-close-edit]').onclick=()=>{
+  const edit=group.querySelector('[data-close-edit]');
+  edit.onclick=()=>{
    if(busy||!active())return;
+   const area=table.closest('.table-scroll');
+   const {scrollLeft,scrollTop}=area;
    const restore=preserveDialogView(dialog);
+   // Shared CSS bounds both views and adapts to rotation while editing.
    resetPreservedDialogSize(dialog);
-   editEntry(report,entries,company,current,refresh,entry,restore);
+   editEntry(report,entries,company,current,refresh,entry,()=>{
+    if(!restore())return false;
+    area.scrollLeft=scrollLeft;
+    area.scrollTop=scrollTop;
+    edit.focus({preventScroll:true});
+    return true;
+   });
   };
   group.querySelector('[data-close-delete]').onclick=async()=>{
    if(busy||!active())return;
