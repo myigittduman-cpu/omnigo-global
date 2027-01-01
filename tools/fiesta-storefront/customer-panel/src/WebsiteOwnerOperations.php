@@ -27,7 +27,11 @@ final class WebsiteOwnerOperations
             if($action==='close'){$service->close($actor,$input['snapshot']??null);Http::json(['closed'=>true]);}
             if(in_array($action,['preview','apply'],true))Http::json($service->site($actor,$company,$input,$action==='apply'));
         }else{
-            if(in_array($action,['pagesConnect','pagesDisconnect'],true)){
+            if($action==='webStart'){
+                header('Cache-Control: private, no-store');
+                Http::json($service->quickStart($actor,$company,$input),202);
+            }
+            if(in_array($action,['pagesConnect','pagesDisconnect','dnsConnect','dnsDisconnect'],true)){
                 $service->configure($actor,$company,$input);
                 Http::json(['saved'=>true]);
             }

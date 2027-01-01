@@ -14,7 +14,7 @@ $root=sys_get_temp_dir().'/og-private-'.bin2hex(random_bytes(12));
 try{
     $portal=$argv[1];require $portal.'/bootstrap.php';
     $source=$argv[2]??dirname(__DIR__).'/src';
-    foreach(['WebsiteDnsProof','WebsitePagesApi','WebsitePagesAssets','WebsitePages','WebsiteOwnerAccess','WebsitePanelMember','WebsiteDomainLogin','WebsiteOwnerOperations','WebsiteOwnerDomain','WebsiteRecovery','WebsiteRecoveryArchive','WebsitePanel'] as $name){
+    foreach(['WebsiteManagedDns','WebsiteDnsProof','WebsitePagesApi','WebsitePagesAssets','WebsitePages','WebsiteOwnerAccess','WebsitePanelMember','WebsiteDomainLogin','WebsiteOwnerOperations','WebsiteOwnerDomain','WebsiteRecovery','WebsiteRecoveryArchive','WebsitePanel'] as $name){
         $path=$source.'/'.$name.'.php';
         if(!is_file($path))$path=dirname(__DIR__).'/src/'.$name.'.php';
         require_once $path;
@@ -175,6 +175,8 @@ require __DIR__.'/pages-fixture.php';
     must($db->one('SELECT published_version FROM website_projects WHERE company_id=5')['published_version']===null,'no draft publication');
     must(!str_contains(json_encode($db->all('SELECT * FROM audit')),$token),'audit privacy');
     reject(fn()=>$service->prepare($owner,5,['connection'=>$view()['pages']['revision']]+$setup,true),409);
+    require __DIR__.'/pages-managed.php';
+    checkManaged($db,$root,$owner,$manager,$client,$account,$token);
     echo "PASS owner, encryption, worker, identity, retry, custom domain, DNS, automatic activation and isolation\n";
 }catch(\Throwable $e){
     echo get_class($e).' '.basename($e->getFile()).':'.$e->getLine().' '.$e->getMessage()."\n";

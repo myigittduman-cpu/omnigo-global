@@ -69,7 +69,39 @@ final class WebsiteOwnerDomain
 
     public function configure(array $actor,int $company,#[\SensitiveParameter] array $input):void
     {
+        if(in_array($input['action']??null,['dnsConnect','dnsDisconnect'],true)){
+            $this->pages->dnsConfiguration($actor,$company,$input);
+            return;
+        }
         $this->pages->configure($actor,$company,$input,$input['action']==='pagesDisconnect');
+    }
+
+    public function quickStart(array $actor,int $company,array $input):array
+    {
+        WebsiteOwnerAccess::requireOwner($this->db,$actor);
+        $host=WebsiteManagedDns::host($input['hostname']??null);
+        if(WebsiteDomainLogin::reserved($company,$host,'shop-'.$company))Http::fail(409,'Mevcut bağlantı korunuyor.');
+        $status=$this->pages->status($company);
+        if(!$status['dnsConnected']||$status['revision']!==($input['connection']??null))
+            Http::fail(409,'Web erişiminden Cloudflare DNS bağlantısını kontrol edin.');
+        $existing=$this->row($company);
+        if($existing&&$existing['host']===$host&&$existing['actor_id']==$actor['id'])return ['queued'=>true];
+        if($existing||$this->db->one('SELECT project_key FROM website_projects WHERE company_id=? OR domain=?',[$company,$host])||
+            $this->registry->one('SELECT company_id FROM website_owner_domains WHERE host=?',[$host]))
+            Http::fail(409,'Mevcut site veya alan adı korunuyor. Web erişiminden kontrol edin.');
+        $shop=$this->store($company);
+        $result=['queued'=>true];
+        if(!$shop['ready']){
+            $name=mb_substr($shop['name'],0,96);
+            $username='magaza'.$company.'.web';
+            $password=StoreAccountCredentials::suggestion($this->db,$company)['password'];
+            (new WebsiteOwnerAccess($this->db))->change($actor,$company,[
+                'action'=>'primary','username'=>$username,'email'=>$username.'@web.invalid','name'=>$name,'password'=>$password
+            ]);
+            $result['login']=compact('username','password');
+        }
+        $this->prepare($actor,$company,['hostname'=>$host,'project'=>'new','connection'=>$status['revision'],'managed'=>true],true);
+        return $result;
     }
 
     public function prepare(array $actor,int $company,array $input,bool $automatic=false):void
@@ -79,6 +111,10 @@ final class WebsiteOwnerDomain
             if($this->pages->job($company))Http::fail(409,'Önce mevcut kurulumu tamamlayın veya durdurun.');
             if($automatic){
                 $status=$this->pages->status($company);
+                if(($input['managed']??false)===true){
+                    if(!$status['dnsConnected'])Http::fail(409,'Cloudflare DNS bağlantısını kontrol edin.');
+                    $input['hostname']=WebsiteManagedDns::host($input['hostname']??null);
+                }
                 if(!$status['connected']||$status['revision']!==($input['connection']??null))
                     Http::fail(409,'Önce Cloudflare Pages hesabını bağlayın.');
             }
@@ -118,7 +154,7 @@ final class WebsiteOwnerDomain
               }else{
                 $this->registry->run('INSERT INTO website_owner_domains(project,host,store,target,token,proof,revision,created,actor_id,company_id) VALUES(?,?,?,?,?,?,?,?,?,?)',$params);
               }
-              if($automatic)$this->pages->queue($company,$revision,$input['connection']);
+              if($automatic)$this->pages->queue($company,$revision,$input['connection'],($input['managed']??false)===true);
             });
         }catch(\PDOException $error){
             if((string)$error->getCode()==='23000')Http::fail(409,'Adres veya proje başka bir kayıtta kullanılıyor.');

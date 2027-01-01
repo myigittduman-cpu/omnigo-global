@@ -68,6 +68,24 @@ function connection(data,editing){
  </section>`;
 }
 
+function dnsConnection(p,editing){
+ if(!p.connected)return '';
+ if(!editing)return html`<section class="wa-box">
+  ${heading('Cloudflare DNS',action('dnsConnection',p.dnsConnected?'DNS bağlantısını yönet':'DNS hesabını bağla',!p.dnsConnected))}
+  <p class="form-help">${label(p.dnsConnected?'Otomatik DNS açık. Mevcut www ve e-posta kayıtları korunur.':'DNS kayıtlarını otomatik oluşturmak için Omnigo hesabına ayrı bir DNS belirteci bağlayın.')}</p>
+ </section>`;
+ return html`<section class="wa-box">
+  ${heading('Cloudflare DNS bağlantısı',action('refresh','Geri'))}
+  <p>Omnigo Global hesabı · ••••${esc(p.suffix)}. Yalnız bu hesaptaki alanlar için Bölge Okuma (Zone Read) ve DNS Düzenleme (DNS Edit) izinlerini seçin. Pages belirtecini burada kullanmayın.</p>
+  <form class="wo-dns wa-box" autocomplete="off">
+   <div class="wa-fields"><label>DNS API belirteci<input type="password" name="token" required minlength="24" maxlength="256" autocomplete="new-password" spellcheck="false" placeholder="Cloudflare DNS"></label></div>
+   <p class="form-help">Bağlantı doğrulanınca belirteç şifrelenerek yalnız sunucuda saklanır. DNS yazma işlemi ilk boş adres kurulumunda sınanır.</p>
+   <div class="wa-actions"><button type="submit" class="btn primary">DNS bağlantısını kaydet</button></div>
+  </form>
+  ${p.dnsConnected?action('dnsDisconnect','DNS bağlantısını kaldır'):''}
+ </section>`;
+}
+
 function automatic(data){
  const d=data.domain,j=data.pages.job;
  const dns=j.phase==='dns';
@@ -76,13 +94,18 @@ function automatic(data){
   ${heading(d.host,action('refresh','Yenile'))}
   <p class="wa-note" role="status">${esc(j.error||j.text)}</p>
   ${!data.pages.connected?html`<p>Kurulum duraklatıldı. Devam etmek için aynı Cloudflare hesabını bağlayın.</p>`:''}
-  ${dns?html`<h4>DNS kayıtlarını girin</h4>
+  ${j.phase==='nameservers'&&check.nameservers?.length?html`<h4>Alan adı sağlayıcınızda kullanılacak ad sunucuları</h4>
+   <p class="wa-note">Değişiklikten önce e-posta, mevcut site, diğer DNS kayıtları ve DNSSEC ayarlarını kontrol edin. Eksik kayıtlar varsa önce Cloudflare’a aktarın.</p>
+   ${check.nameservers.map((server,i)=>html`<div class="wo-record"><strong>NS ${i+1}</strong>${clipboard('ns'+i,server)}</div>`).join('')}
+  `:''}
+  ${check.managed&&dns?html`<p class="form-help">DNS kayıtları otomatik oluşturuldu. HTTPS sertifikası ve mağaza bağlantısı kontrol ediliyor.</p><p class="wa-note" data-pages-checks>TXT · ${label(check.txt?'Doğrulandı':'Bekliyor')} &nbsp; Yönlendirme · ${label(check.route?'Doğrulandı':'Bekliyor')} &nbsp; HTTPS · ${label(check.https?'Doğrulandı':'Bekliyor')}</p>`:''}
+  ${dns&&!check.managed?html`<h4>DNS kayıtlarını girin</h4>
    <p class="form-help">Alan adı sağlayıcınız kök adresi kendisi ekliyorsa yalnız kayıt ön ekini kullanın. CNAME değişikliği trafiği yeni siteye yönlendirir.</p>
    <div class="wo-record"><strong>TXT · Sahiplik</strong>${clipboard('txtName',d.txtName)}${clipboard('txtValue',d.txtValue)}</div>
    <div class="wo-record"><strong>CNAME · Yönlendirme</strong>${clipboard('host',d.host)}${clipboard('target',d.target)}</div>
    <p class="wa-note" data-pages-checks>TXT · ${label(check.txt?'Doğrulandı':'Bekliyor')} &nbsp; CNAME · ${label(check.route?'Doğrulandı':'Bekliyor')} &nbsp; HTTPS · ${label(check.https?'Doğrulandı':'Bekliyor')}</p>`:''}
   <p class="form-help">Pencereyi kapatabilirsiniz. Omnigo, kayıtlar ve HTTPS sertifikası hazır olduğunda mağazayı bağlar. Site taslağı ayrıca yayımlanır.</p>
-  <div class="wa-actions">${data.pages.connected&&(j.error||dns)?action('retry',j.error?'Yeniden dene':'Şimdi kontrol et',true):''}${action('stop','Kurulumu durdur')}</div>
+  <div class="wa-actions">${data.pages.connected&&(j.error||dns||j.phase==='nameservers')?action('retry',j.error?'Yeniden dene':'Şimdi kontrol et',true):''}${action('stop','Kurulumu durdur')}</div>
  </section>`;
 }
 
@@ -90,7 +113,8 @@ function domain(data,mode){
  const p=data.pages;
  if(!p)return manual(data);
  if(mode==='connection')return connection(data,true);
- const header=connection(data,false);
+ if(mode==='dnsConnection')return dnsConnection(p,true);
+ const header=connection(data,false)+dnsConnection(p,false);
  if(data.domain?.active||data.fixed||!data.ready)return manual(data)+header;
  if(p.job)return automatic(data)+header;
  if(mode==='manual'||data.domain)return header+manual(data);
@@ -103,7 +127,7 @@ function domain(data,mode){
    <label>Mağaza sitesi<select name="project">${options||html`<option value="new">Yeni boş site taslağı oluştur</option>`}</select></label>
    <label>Alan adı<input required name="hostname" maxlength="244" placeholder="www.magazaniz.com" autocomplete="off"></label>
   </div>
-  <p class="form-help">Omnigo yeni bir Pages projesi oluşturur, mağaza paketini yayımlar ve alan adını ekler. Ardından iki DNS kaydı gösterilir. Taslak içerik yayımlanmaz.</p>
+  <p class="form-help">${label(p.dnsConnected?'Omnigo boş www adresini ve TXT kaydını otomatik hazırlar. Mevcut yönlendirme varsa durur. Yeni alan adında ad sunucularını güncellemeniz gerekebilir. Taslak yayımlanmaz.':'Omnigo Pages projesini ve paketi hazırlar. Gösterilen iki DNS kaydını siz girersiniz. Taslak yayımlanmaz.')}</p>
   <div class="wa-actions"><button type="submit" class="btn primary">Otomatik kurulumu başlat</button>${action('manual','Elle kurulum')}</div>
  </form>${header}`;
 }
@@ -188,16 +212,22 @@ export async function mountOwnerTools({host,company,section,current,drafts,notic
          target.textContent=temp.content.querySelector('[data-pages-checks]').textContent;
         }
        }
-       setTimeout(poll,next.pages.job.phase==='dns'?30000:5000);
+       setTimeout(poll,next.pages.job.phase==='dns'||data.pages.job.phase==='nameservers'?30000:5000);
       }else await load('','',next);
      }catch(error){fail(error);if(valid())host.querySelector('[data-tool-action=refresh]')?.focus();}
      finally{busy=false;}
     };
-    setTimeout(poll,data.pages.job.phase==='dns'?30000:1600);
+    setTimeout(poll,data.pages.job.phase==='dns'||data.pages.job.phase==='nameservers'?30000:1600);
    }
    const form=host.querySelector('form');
    if(form)drafts.track(form,{label:t(form.matches('.wo-pages')?'Cloudflare Pages':'Alan adı kurulumu'),save:async fields=>{
     try{
+     if(form.matches('.wo-dns')){
+      if(!await confirmAction(t('DNS belirteci yalnız Omnigo hesabında yeni mağazalar için kaydedilsin mi?'),{scope:t('Omnigo Global')})||!valid())return false;
+      try{await post('dnsConnect',{token:fields.token,connection:data.pages.revision});}
+      finally{form.elements.token.value='';fields.token='';}
+      await load(t('Cloudflare DNS bağlantısı kaydedildi.'));return true;
+     }
      if(form.matches('.wo-pages')){
       if(!await confirmAction(t('Bu hesap, tüm yeni mağazaların Pages kurulumu için Omnigo’ya bağlansın mı?'),{scope:t('Omnigo · Tüm mağazalar')})||!valid())return false;
       try{await post('pagesConnect',{...fields,connection:data.pages.revision});}
@@ -206,7 +236,7 @@ export async function mountOwnerTools({host,company,section,current,drafts,notic
      }
      if(form.matches('.wo-auto')){
       if(!await confirmAction(t('Yeni bir Pages projesi oluşturulsun, paket yüklensin ve DNS ile HTTPS doğrulandığında alan adı otomatik bağlansın mı?'),{scope:company.name+' · '+fields.hostname})||!valid())return false;
-      await post('pagesStart',{...fields,connection:data.pages.revision});
+      await post('pagesStart',{...fields,managed:Boolean(data.pages.dnsConnected),connection:data.pages.revision});
       await load(t('Otomatik kurulum başladı.'));return true;
      }
      if(!await confirm(data.domain?'Eski doğrulama kaydı ve paket geçersiz olacak. Devam edilsin mi?':'Bu mağaza için kurulum kayıtları hazırlansın mı?')||!valid())return false;
@@ -248,13 +278,18 @@ export async function mountOwnerTools({host,company,section,current,drafts,notic
   area.scrollIntoView({block:'nearest'});
  }
  async function perform(button,kind){
-  if(['refresh','connection','manual'].includes(kind)){
+  if(['refresh','connection','dnsConnection','manual'].includes(kind)){
    if(await drafts.canLeave())await load('',kind==='refresh'?'':kind);
    return;
   }
+  if(kind==='dnsDisconnect'){
+   if(!await drafts.canLeave()||!valid()||!await confirm('Kayıtlı DNS belirteci kaldırılsın mı? Devam eden otomatik DNS kurulumları duraklar. Mevcut DNS kayıtları korunur.'))return;
+   await post('dnsDisconnect',{connection:data.pages.revision});
+   await load(t('DNS bağlantısı kaldırıldı.'));return;
+  }
   if(kind==='disconnect'){
    if(!await drafts.canLeave()||!valid())return;
-   if(!await confirmAction(t('Omnigo’nun kayıtlı Pages belirteci kaldırılsın mı? Bekleyen kurulumlar duraklatılır. Yayımlanmış projeler değişmez.'),{scope:t('Tüm mağazalar')})||!valid())return;
+   if(!await confirmAction(t('Omnigo’nun kayıtlı Pages ve varsa DNS belirteçleri kaldırılsın mı? Bekleyen kurulumlar duraklatılır. Yayımlanmış projeler değişmez.'),{scope:t('Tüm mağazalar')})||!valid())return;
    await post('pagesDisconnect',{connection:data.pages.revision});
    await load(t('Pages bağlantısı kaldırıldı.'));return;
   }
@@ -263,7 +298,10 @@ export async function mountOwnerTools({host,company,section,current,drafts,notic
    const response=await post(kind==='retry'?'pagesRetry':'pagesStop',{revision:data.domain.revision});
    await load(response.domain?.active?t('Alan adı bağlandı.'):kind==='stop'?t('Kurulum durduruldu.'):'','',response);return;
   }
-  if(kind==='copy'){await copyTableText(data.domain[button.dataset.field]);if(valid())notice.textContent=t('Kayıt kopyalandı.');return;}
+  if(kind==='copy'){
+   const field=button.dataset.field;
+   const value=/^ns\d+$/.test(field)?data.pages.job.checks.nameservers[Number(field.slice(2))]:data.domain[field];
+   await copyTableText(value);if(valid())notice.textContent=t('Kayıt kopyalandı.');return;}
   if(kind==='preview'){await inspect();return;}
   if(kind==='package'||kind==='verify'){
    if(host.querySelector('form [type=submit]:not(:disabled)'))throw new Error(t('Önce değişen kurulum bilgilerini kaydedin.'));
@@ -294,7 +332,7 @@ export async function mountOwnerTools({host,company,section,current,drafts,notic
   if(kind==='copy'){try{await perform(button,kind);}catch(error){fail(error);}return;}
   busy=true;button.disabled=true;notice.replaceChildren();
   try{
-   if(['refresh','manual','connection','disconnect'].includes(kind))await perform(button,kind);
+   if(['refresh','manual','connection','dnsConnection','dnsDisconnect','disconnect'].includes(kind))await perform(button,kind);
    else await drafts.runOperation(()=>perform(button,kind));
   }catch(error){fail(error);}
   finally{busy=false;if(button.isConnected)button.disabled=false;}

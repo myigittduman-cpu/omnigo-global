@@ -42,9 +42,15 @@ final class WebsitePagesApi
                 $status=(int)curl_getinfo($handle,CURLINFO_RESPONSE_CODE);
             }finally{curl_close($handle);}
         }
+        $reply=json_decode($raw,true,64);
+        if(str_starts_with($path,'/zones')&&($status<200||$status>=300||($reply['success']??false)!==true)){
+            if($status===401||$status===403)Http::fail(403,'Cloudflare DNS erişimi reddedildi. Hesap ve belirteç kapsamını kontrol edin.');
+            if($status===429)Http::fail(429,'Cloudflare sorgu sınırına ulaşıldı. Biraz sonra yeniden deneyin.');
+            if($method==='POST'&&$path==='/zones')Http::fail(409,'Cloudflare alan adını ekleyemedi. Alan adını, hesabı ve bölge ekleme yetkisini kontrol edin.');
+            Http::fail(502,'Cloudflare DNS işlemi tamamlanamadı. Mevcut kayıtları kontrol edip yeniden deneyin.');
+        }
         if($status===401||$status===403)Http::fail(403,'Cloudflare erişimi reddedildi. Hesap kimliğini ve Pages düzenleme iznini kontrol edin.');
         if($status===429)Http::fail(429,'Cloudflare işlem sınırına ulaşıldı. Biraz bekleyip tekrar deneyin.');
-        $reply=json_decode($raw,true,64);
         if($status<200||$status>=300||($reply['success']??false)!==true){
             if($method==='POST'&&str_ends_with($path,'/domains'))Http::fail(409,'Alan adı eklenemedi. Başka bir Pages projesine bağlı olup olmadığını kontrol edin.');
             if($path===$this->projects)Http::fail(409,'Yeni Pages projesi açılamadı. Hesabın proje kotasını ve Pages düzenleme iznini kontrol edin.');
@@ -53,6 +59,12 @@ final class WebsitePagesApi
         $result=$reply['result']??[];
         if(!is_array($result))throw new \UnexpectedValueException('Cloudflare response');
         return $result;
+    }
+
+    public function zoneRequest(string $method,string $path,?array $payload=null):array
+    {
+        if(!in_array($method,['GET','POST'],true)||!str_starts_with($path,'/zones'))throw new \LogicException('Unexpected DNS operation');
+        return $this->request($method,$path,$payload);
     }
 
     public function check():void

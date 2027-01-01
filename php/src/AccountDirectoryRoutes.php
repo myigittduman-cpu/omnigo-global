@@ -11,6 +11,14 @@ final class AccountDirectoryRoutes
         if(!str_starts_with($path,'/api/admin/users'))return;
         Security::admin($actor);$directory=new AccountDirectory($this->db);$writer=new AccountDirectoryWriter($this->db);
         if($path==='/api/admin/users'){
+            if($method==='GET'&&isset($_GET['webSetup'])){
+                $enabled=class_exists(WebsiteManagedDns::class)&&WebsiteOwnerAccess::allowed($this->db,$actor);
+                if(!$enabled)Http::json(['owner'=>false]);
+                $storage=dirname(__DIR__).'/storage';
+                $registry=WebsitePanelMember::registry($this->db)??Http::fail(503,'Web bağlantısı açılamadı.');
+                $status=(new WebsitePages($this->db,$registry,$storage))->status(0);
+                Http::json(['owner'=>true,'ready'=>$status['dnsConnected'],'connection'=>$status['revision']]);
+            }
             if(isset($_GET['webAccess'])){
                 if(!class_exists(WebsiteOwnerAccess::class))Http::fail(404,'Web paneli kurulu değil.');
                 WebsiteOwnerAccess::requireOwner($this->db,$actor);

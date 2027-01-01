@@ -1,5 +1,6 @@
 import {openManagementScreen} from './management-screen.js';
 import {contentError,loadingState} from './content-state.js';
+import {copyTableText} from './table-copy-button.js';
 import {api,upload} from './api.js';
 import {html,t,text} from './i18n.js';
 import {now} from './ui.js';
@@ -96,6 +97,13 @@ export function creationForm(template){
  return html`<form class="form-grid store-setup-form" data-create-customer>
   ${fulfillmentFields()}
   ${setupProfileFields('')}
+  ${template.web?.owner?html`<fieldset class="store-setup-block full-width" data-domain-start>
+   <legend>Web mağazası</legend>
+   ${template.web.ready?html`<label>Alan adı · isteğe bağlı<input name="webHost" maxlength="244" placeholder="www.magazaniz.com" autocomplete="off" spellcheck="false"></label>
+    <p class="form-help">Alan adı girerseniz Omnigo ana web hesabını ve site taslağını oluşturur. Boş www adresini otomatik bağlar. Mevcut site varsa durur. Yeni alan adında ad sunucularını değiştirmeniz gerekebilir.</p>`:
+    html`<p class="form-help">Otomatik kurulum için Web erişimi bölümünden Cloudflare DNS bağlantısını kurun.</p>`}
+   <div data-web-result hidden aria-live="polite"></div>
+  </fieldset>`:''}
   <label>Mağaza logosu · isteğe bağlı<input type="file" name="logo" accept="image/png,image/jpeg,image/webp"></label>
   <fieldset class="store-setup-block full-width"><legend>Çalışma sistemi</legend>
    <div class="store-setup-grid setup-services">${setupOperationFields()}</div>
@@ -108,6 +116,46 @@ export function creationForm(template){
  </form>`;
 }
 
+async function startWebsite(company,hostname,connection,section,current){
+ const url='/admin/users?webAccess=1&operation=domain&company='+company;
+ const post=(action,values)=>api(url,'POST',{action,company,...values},{confirmed:true});
+ section.hidden=false;
+ section.innerHTML=html`<p data-web-status class="form-help">Web mağazası hazırlanıyor…</p>
+  <p class="form-help">Kurulum arka planda devam eder. Durumu Kullanıcı Yetkileri → Kullanıcı hesapları → Web erişimi → Alan adı kurulumu bölümünden izleyebilirsiniz.</p>`;
+ const info=section.querySelector('[data-web-status]');
+ try{
+  const result=await post('webStart',{hostname,connection});
+  if(!current())return;
+  if(result.login){
+   const credentials=document.createElement('div');
+   credentials.innerHTML=html`<p class="form-help">Ana web kullanıcı adı <strong data-login-name></strong></p>
+    <button type="button" class="btn" data-copy-web>İlk şifreyi kopyala</button>
+    <p class="form-help" data-login-note>Şifre yalnız bu adımda alınabilir. Daha sonra Web kullanıcıları bölümünden yenileyebilirsiniz.</p>`;
+   credentials.querySelector('[data-login-name]').textContent=result.login.username;
+   credentials.querySelector('button').onclick=async()=>{
+    if(!current())return;
+    try{await copyTableText(result.login.password);credentials.querySelector('[data-login-note]').textContent=t('Şifre kopyalandı. Güvenli bir yerde saklayın.');}
+    catch{credentials.querySelector('[data-login-note]').textContent=t('Kopyalanamadı. Tekrar deneyin veya Web kullanıcıları bölümünden şifreyi yenileyin.');}
+   };
+   section.prepend(credentials);
+  }
+  info.textContent=t('Mağaza kaydı tamamlandı. Alan adı kontrol ediliyor.');
+  const data=await api(url);
+  if(!current()||data.company!==company||!data.domain?.revision)return;
+  const state=await post('pagesStep',{revision:data.domain.revision});
+  if(!current()||state.company!==company)return;
+  const job=state.pages.job,servers=job?.checks?.nameservers;
+  info.textContent=job?.error||job?.text||t('Alan adı kurulumu kaydedildi.');
+  if(servers?.length){
+   const note=document.createElement('p');note.className='form-help';
+   note.textContent=t('Önce e-posta, DNSSEC ve diğer DNS kayıtlarını kontrol edin. Ardından alan adı sağlayıcınızda şu ad sunucularını kullanın')+' — '+servers.join(' · ');
+   section.append(note);
+  }
+ }catch(e){
+  if(current())info.textContent=t('Mağaza oluşturuldu. Web kurulumunu Web erişimi bölümünden kontrol edin.')+' '+e.message;
+ }
+}
+
 export async function newCustomerSetup(state,{onSave,onCreated,onAccountUpdated,screen=null}={}){
  if(state.user?.role!=='admin')return;
  const token=workspaceToken(state),same=()=>state.user?.role==='admin'&&sameWorkspace(state,token);
@@ -116,7 +164,10 @@ export async function newCustomerSetup(state,{onSave,onCreated,onAccountUpdated,
  const waitingBody=waitingDialog.querySelector('.dialog-body');
  const waiting=()=>same()&&waitingDialog.open&&waitingDialog.contains(waitingBody);
  let template;
- try{template=await api('/management/permission-template');}
+ try{
+  template=await api('/management/permission-template');
+  if(waiting())template={...template,web:await api('/admin/users?webSetup=1').catch(()=>null)};
+ }
  catch(error){if(waiting())waitingBody.innerHTML=contentError(error.message);return;}
  if(!waiting())return;
  const dialog=openManagementScreen(screen,t('Mağaza Kurulumu'),
@@ -175,6 +226,9 @@ export async function newCustomerSetup(state,{onSave,onCreated,onAccountUpdated,
    if(!created){
     const fields=new FormData(form),name=String(fields.get('name')??'').trim();
     const setupOptions=selectedOnboardingOptions(fields);
+    const host=String(fields.get('webHost')||'').trim().toLowerCase();
+    if(host&&(!/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(host)||/(^|\.)(?:omnigoglobal\.com|fiestaankastre\.com|pages\.dev|workers\.dev)$/.test(host)))
+     throw new Error(t('www.magazaniz.com gibi bir alan adı girin.'));
     const {id}=await api('/companies','POST',{
      name,profile:Object.fromEntries(profileKeys.map(key=>[key,fields.get(key)])),
      shippingScope:shipping.value(),initialPolicy:customerScreenPolicy(template.configuration,fields),marketplaces:[],setupOptions,
@@ -190,6 +244,12 @@ export async function newCustomerSetup(state,{onSave,onCreated,onAccountUpdated,
     if(!current())return false;
     for(const field of form.elements)if(field!==form.elements.logo)field.disabled=true;
     acceptDialogFieldDefaults(form,[...form.elements].filter(field=>field!==form.elements.logo).map(field=>field.name).filter(Boolean));
+    if(host){
+     const section=form.querySelector('[data-web-result]');
+     await startWebsite(id,host,template.web.connection,section,current);
+     if(current())section.scrollIntoView({block:'center'});
+     return false;
+    }
    }
    if(logo){
     const body=new FormData();body.append('logo',logo);

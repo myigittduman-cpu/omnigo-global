@@ -7,6 +7,9 @@ final class WebsitePages
 {
     private const SCOPE='website-pages-v1';
     private const TEXT=[
+        'zone'=>'Alan adı ve mevcut www kayıtları kontrol ediliyor.',
+        'nameservers'=>'Alan adı sağlayıcınızda ad sunucularını güncelleyin. Omnigo etkinleşmeyi bekliyor.',
+        'records'=>'www ve sahiplik kayıtları Cloudflare’a ekleniyor.',
         'create'=>'Yeni Pages projesi hazırlanıyor.',
         'upload'=>'Mağaza paketi Cloudflare’a yükleniyor.',
         'build'=>'Cloudflare yayını kontrol ediliyor.',
@@ -48,11 +51,39 @@ final class WebsitePages
         return $this->registry->one('SELECT * FROM website_pages_jobs WHERE company_id=?',[$company]);
     }
 
+    private function credentials(array $config):array
+    {
+        return (new DeliveryCipher($this->storage.'/backup.key'))->open(0,self::SCOPE.':'.$config['account'],$config['secret']);
+    }
+
+    public function dnsConfiguration(array $actor,int $company,#[\SensitiveParameter] array $input):void
+    {
+        WebsiteOwnerAccess::requireOwner($this->db,$actor);
+        $this->locked(function()use($actor,$company,$input){
+            $config=$this->connection();
+            if(!$config||($input['connection']??null)!==$config['revision'])Http::fail(409,'Pages hesabını yeniden kontrol edin.');
+            $secret=$this->credentials($config);
+            $clear=$input['action']==='dnsDisconnect';
+            if($clear)unset($secret['dnsToken']);
+            else{
+                $token=is_string($input['token']??null)?trim($input['token']):'';
+                if($token===$secret['token'])Http::fail(400,'Pages ve DNS için ayrı belirteçler kullanın.');
+                (new WebsiteManagedDns($config['account'],$token,$this->transport))->check();
+                $secret['dnsToken']=$token;
+            }
+            $sealed=(new DeliveryCipher($this->storage.'/backup.key'))->seal(0,self::SCOPE.':'.$config['account'],$secret);
+            $changed=$this->registry->run('UPDATE website_pages_connection SET secret=?,revision=?,actor_id=?,updated=? WHERE singleton=1 AND revision=?',
+                [$sealed,bin2hex(random_bytes(16)),$actor['id'],time(),$config['revision']]);
+            if(!$changed->rowCount())Http::fail(409,'Pages bağlantısı değişti.');
+            WebsiteOwnerOperations::audit($this->db,$company,$actor,$clear?'Cloudflare DNS bağlantısı kaldırıldı':'Cloudflare DNS bağlantısı kaydedildi','dns');
+        });
+    }
+
     public function status(int $company):array
     {
         $config=$this->connection();
         $job=$this->job($company);
-        return ['connected'=>(bool)$config,'suffix'=>$config?substr($config['account'],-6):null,'revision'=>$config['revision']??null,
+        return ['connected'=>(bool)$config,'dnsConnected'=>$config&&isset($this->credentials($config)['dnsToken']),'suffix'=>$config?substr($config['account'],-6):null,'revision'=>$config['revision']??null,
             'job'=>$job?['phase'=>$job['phase'],'error'=>$job['message'],'checked'=>(int)$job['checked'],
                 'checks'=>json_decode($job['checks'],true,8,JSON_THROW_ON_ERROR),'text'=>self::TEXT[$job['phase']]??'']:null];
     }
@@ -74,18 +105,23 @@ final class WebsitePages
             if($this->registry->one('SELECT company_id FROM website_pages_jobs WHERE account<>? LIMIT 1',[$account]))
                 Http::fail(409,'Devam eden kurulumlar için aynı Cloudflare hesabını kullanın.');
             $api->check();
-            $secret=(new DeliveryCipher($this->storage.'/backup.key'))->seal(0,self::SCOPE.':'.$account,['token'=>$token]);
+            $values=$previous&&$previous['account']===$account?$this->credentials($previous):[];
+            if(($values['dnsToken']??null)===$token)Http::fail(400,'Pages ve DNS için ayrı belirteçler kullanın.');
+            $values['token']=$token;
+            $secret=(new DeliveryCipher($this->storage.'/backup.key'))->seal(0,self::SCOPE.':'.$account,$values);
             $this->registry->run('INSERT OR REPLACE INTO website_pages_connection(singleton,account,secret,revision,actor_id,updated) VALUES(1,?,?,?,?,?)',
                 [$account,$secret,bin2hex(random_bytes(16)),$actor['id'],time()]);
             WebsiteOwnerOperations::audit($this->db,$company,$actor,'Cloudflare Pages hesabı bağlandı','pages');
         });
     }
 
-    public function queue(int $company,string $revision,mixed $expected):void
+    public function queue(int $company,string $revision,mixed $expected,bool $managed=false):void
     {
         $config=$this->connection();
         if(!$config||$config['revision']!==$expected)Http::fail(409,'Cloudflare Pages bağlantısını kontrol edin.');
-        $this->registry->run("INSERT INTO website_pages_jobs(company_id,revision,account,phase) VALUES(?,?,?,'create')",[$company,$revision,$config['account']]);
+        if($managed&&empty($this->credentials($config)['dnsToken']))Http::fail(409,'Önce Cloudflare DNS bağlantısını kurun.');
+        $this->registry->run('INSERT INTO website_pages_jobs(company_id,revision,account,phase,checks) VALUES(?,?,?,?,?)',
+            [$company,$revision,$config['account'],$managed?'zone':'create',$managed?'{"managed":true}':'{}']);
     }
 
     public function pending():?int
@@ -93,7 +129,7 @@ final class WebsitePages
         $job=$this->registry->one("SELECT j.company_id FROM website_pages_jobs j JOIN website_pages_connection c ON c.account=j.account
             JOIN website_owner_domains d ON d.company_id=j.company_id AND d.revision=j.revision AND d.active=0
             JOIN website_panel_owner o ON o.singleton=1 AND o.user_id=d.actor_id
-            WHERE j.message='' AND j.checked<? ORDER BY j.checked ASC LIMIT 1",[time()-25]);
+            WHERE j.message='' AND j.checked<? AND (j.phase<>'nameservers' OR j.checked<?) ORDER BY j.checked ASC LIMIT 1",[time()-25,time()-180]);
         return $job?(int)$job['company_id']:null;
     }
 
@@ -112,16 +148,22 @@ final class WebsitePages
             Http::fail(409,'Pages proje kimliği veya ayarları farklı. Mevcut yayına dokunulmadı.');
     }
 
-    /** @return array{WebsitePagesApi,string} */
+    /** @return array{WebsitePagesApi,string,?WebsiteManagedDns,array} */
     private function client(array $job,array $row):array
     {
         $config=$this->connection();
         if(!$config||$config['account']!==$job['account'])Http::fail(409,'İlgili Pages hesabını yeniden bağlayın.');
-        $secret=(new DeliveryCipher($this->storage.'/backup.key'))->open(0,self::SCOPE.':'.$config['account'],$config['secret']);
+        $secret=$this->credentials($config);
         $api=new WebsitePagesApi($config['account'],$secret['token'],$this->transport);
         $name='og-'.substr($row['revision'],0,24);
         if($row['target']!==$name.'.pages.dev')Http::fail(409,'Beklenmeyen proje adresi.');
-        return [$api,$name];
+        $state=json_decode($job['checks'],true,8,JSON_THROW_ON_ERROR);
+        $dns=null;
+        if(!empty($state['managed'])){
+            if(empty($secret['dnsToken']))Http::fail(409,'DNS bağlantısını tekrar kurun.');
+            $dns=new WebsiteManagedDns($config['account'],$secret['dnsToken'],$this->transport);
+        }
+        return [$api,$name,$dns,$state];
     }
 
     private function confirmedRoute(array $job,array $row):bool
@@ -137,7 +179,14 @@ final class WebsitePages
 
     private function advance(array &$job,array $row,\Closure $package):void
     {
-        [$api,$name]=$this->client($job,$row);
+        [$api,$name,$dns,$state]=$this->client($job,$row);
+        if(in_array($job['phase'],['zone','nameservers'],true)){
+            if(!$dns)Http::fail(409,'DNS ayarlarını kontrol edin.');
+            $state=$dns->prepare($row,$state);
+            $job['checks']=json_encode($state,JSON_THROW_ON_ERROR);
+            $job['phase']=$state['nameservers']?'nameservers':'create';
+            return;
+        }
         if($job['phase']==='create'){
             // Never adopt an existing project, even on a name conflict or after a lost response.
             $remote=$api->create($name);
@@ -178,24 +227,32 @@ final class WebsitePages
             if(($stage['name']??null)==='deploy'&&($stage['status']??null)==='success')$job['phase']='attach';
             return;
         }
+        if($job['phase']==='records'){
+            if(!$dns||($remote['canonical_deployment']['id']??null)!==$job['deployment'])
+                Http::fail(409,'Pages yayını doğrulanamadı.');
+            $dns->records($row,$state,true);
+            $job['phase']='dns';
+            return;
+        }
         if($job['phase']==='attach'&&empty($remote['canonical_deployment']))return;
         if($job['phase']!=='attach'||($remote['canonical_deployment']['id']??null)!==$job['deployment'])
             Http::fail(409,'Üretim yayını değişti. Pages projesini kontrol edin.');
+        $dns?->records($row,$state,false);
         $api->attach($name,$row['host']);
-        $job['phase']='dns';
+        $job['phase']=$dns?'records':'dns';
     }
 
     public function step(array $row,array $job,\Closure $package,\Closure $verify,bool $retry):bool
     {
         if($job['revision']!==$row['revision']||$row['active'])Http::fail(409,'Alan adı kaydı değişti.');
         if(!$retry&&$job['message']!=='')return false;
-        if(!$retry&&time()-(int)$job['checked']<($job['phase']==='dns'?25:1))return false;
+        if(!$retry&&time()-(int)$job['checked']<match($job['phase']){'dns'=>25,'nameservers'=>180,default=>1})return false;
         $job['message']='';
         try{
             if($job['phase']==='dns'){
                 $checks=$verify(fn():bool=>$this->confirmedRoute($job,$row));
                 if($checks['connected'])return true;
-                $job['checks']=json_encode($checks,JSON_THROW_ON_ERROR);
+                $job['checks']=json_encode($checks+json_decode($job['checks'],true,8,JSON_THROW_ON_ERROR),JSON_THROW_ON_ERROR);
             }else $this->advance($job,$row,$package);
         }catch(HttpError $error){$job['message']=$error->getMessage();}
         catch(\Throwable $error){
