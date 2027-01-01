@@ -276,9 +276,10 @@ final class WebsiteOwnerDomain
     public function work():void
     {
         if(PHP_SAPI!=='cli')throw new \LogicException();
-        $company=$this->pages->pending();
-        if(!$company)return;
-        $this->pages->locked(function()use($company){
+        // Select under the same lock used by the minute worker, maintenance and panel.
+        $this->pages->locked(function(){
+            $company=$this->pages->pending();
+            if(!$company)return;
             $row=$this->row($company);
             $pin=$this->registry->one('SELECT user_id FROM website_panel_owner WHERE singleton=1');
             if(!$row||!$pin||(int)$pin['user_id']!==(int)$row['actor_id'])return;

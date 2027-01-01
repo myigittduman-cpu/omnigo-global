@@ -68,8 +68,16 @@ require __DIR__.'/pages-fixture.php';
     reject(fn()=>$service->advance($owner,5,['revision'=>'old']+$input),409);
     reject(fn()=>$service->prepare($owner,5,$input+$setup,true),409);
     reject(fn()=>$service->verify($owner,5,$input),409);
+    $parallel=new WebsiteOwnerDomain($db,$root,$provider(...));
+    $queueLock=new WebsitePages($db,$db,$root);
+    $queueLock->locked(fn()=>reject(fn()=>$parallel->work(),409));
+    must($view()['pages']['job']['phase']==='create','busy queue must not advance');
     $service->work();
     must($view()['pages']['job']['phase']==='upload','CLI create');
+    $callsBefore=count($provider->calls);
+    $parallel->work();
+    must($view()['pages']['job']['phase']==='upload'&&count($provider->calls)===$callsBefore,
+        'overlapping minute and maintenance ticks must not deploy twice');
     $provider->swap=true;
     $run();
     must($view()['pages']['job']['error']!==''&&!$provider->worker,'identity check');
