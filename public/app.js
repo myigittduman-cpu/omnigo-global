@@ -95,6 +95,7 @@ import {bindMarketplaceSales} from './marketplace-summary.js';
 import {bindSalesDetails} from './sales-details.js';
 import {bindOverviewSections} from './overview-sections.js';
 import {canUseAdminClosing,adminClosingShell,bindAdminClosing} from './admin-month-closing.js';
+import {visibleClosing} from './month-closing-refresh.js';
 import {preserveTablePosition} from './table-page-scroll.js';
 import {openSalesAnalytics} from './sales-analytics.js';
 import {recordForm} from './forms.js';
@@ -198,6 +199,8 @@ const tabs=createWorkspaceTabs(app,state,{pageHistory,allowed:canReturnToPage,no
   render({menuTransition:true});resetPageScroll();
  },
  refresh:main=>{
+  const closing=visibleClosing(main);
+  if(closing){void closing.closingRefresh();return;}
   const page=[...main.querySelectorAll('section,div')].find(el=>el.pageRefresh);
   if(page)void Promise.resolve(page.pageRefresh()).catch(error=>toast(error.message));
  }
@@ -578,6 +581,7 @@ async function refreshWorkspaceData({manual=false}={}){
   data.customPages=state.data?.customPages;
   applyCustomerBranding(state,app,data.company);
   if(data.shopifyAvailable!==state.data?.shopifyAvailable||JSON.stringify(data.workspaceAccess)!==JSON.stringify(state.data?.workspaceAccess)||JSON.stringify(data.modules)!==JSON.stringify(state.data?.modules)){
+   document.querySelector('#dialog.close-dialog[open]')?.close();
    const inUse=document.querySelector('#dialog[open],dialog.marketplace-editor-dialog[open],dialog.marketplace-access-dialog[open]')||app.querySelector('[data-shipment-editor],[data-shipment-session-save]');
    if(!inUse){state.data=data;render();}
    // Wait for the current form to close so its permissions are rebound on the next refresh.
@@ -600,6 +604,14 @@ async function refreshWorkspaceData({manual=false}={}){
   if(Number.isSafeInteger(data.marketplaceQuestionsPending)){
    state.data.marketplaceQuestionsPending=data.marketplaceQuestionsPending;
    updateQuestionMenu(app,data.marketplaceQuestionsPending);
+  }
+  // The active overview tab may have changed while the dashboard was loading.
+  const closing=visibleClosing(app);
+  if(closing){
+   const tabs=closing.closest('[data-overview-sections]');
+   if(tabs&&JSON.stringify(data)!==JSON.stringify(state.data))tabs.dataset.refreshPending='true';
+   state.data=data;
+   return closing.closingRefresh();
   }
   // Keep the active operations table and its pager alive during dashboard polling.
   // Other overview panels render the newly received data when selected.

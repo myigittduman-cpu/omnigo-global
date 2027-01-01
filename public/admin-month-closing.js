@@ -1,6 +1,6 @@
 import {api} from './api.js';
 import {calendarToday,shiftMonth,validCalendarMonth} from './calendar-date.js';
-import {beginContentLoad,contentError} from './content-state.js';
+import {bindClosingRefresh} from './month-closing-refresh.js';
 import {t} from './i18n.js';
 import {marketplaceLogo} from './marketplace-branding.js';
 import {esc,openDialog} from './ui.js';
@@ -133,44 +133,35 @@ export function bindAdminClosing(root,state){
  const saved=state.monthlyClosing;
  input.value=saved?.company===token.company&&validCalendarMonth(saved.month)&&saved.month<=today?saved.month:today;
  input.dispatchEvent(new Event('change'));
- let controller,loaded=false;
- async function load(){
-  if(!valid()||!form.reportValidity())return;
-  const month=input.value;
-  state.monthlyClosing={company:token.company,month};
-  controller?.abort();
-  controller=new AbortController();
-  const {signal}=controller;
-  const current=()=>!signal.aborted&&valid()&&input.value===month;
-  share.disabled=true;
-  for(const move of form.querySelectorAll('[data-move]'))move.disabled=move.dataset.move==='1'?month>=input.max:month<=input.min;
-  const finish=beginContentLoad(result,'Ay kapanışı hazırlanıyor…');
-  try{
-   const payload=await api('/admin/month-closing?'+new URLSearchParams({company:token.company,month}),'GET',undefined,{signal});
-   if(!current())return;
-   const {manager,customer,store,company}=payload;
+ const disable=()=>{share.disabled=true;share.onclick=null;};
+ const {open,load}=bindClosingRefresh({
+  panel,form,input,result,valid,disable,
+  select(month){
+   state.monthlyClosing={company:token.company,month};
+   for(const move of form.querySelectorAll('[data-move]'))move.disabled=move.dataset.move==='1'?month>=input.max:month<=input.min;
+  },
+  read:(month,signal)=>api('/admin/month-closing?'+new URLSearchParams({company:token.company,month}),'GET',undefined,{signal}),
+  render({manager,customer,store,company},month,current){
    if(company!==Number(token.company)||manager.month!==month||customer.month!==month||manager.admin!==true||customer.admin!==false)
-    throw new Error(t('Raporun mağaza ve dönem bilgileri doğrulanamadı.'));
+    throw Object.assign(new Error(t('Raporun mağaza ve dönem bilgileri doğrulanamadı.')),{status:403});
    const brand=state.data?.company;
    for(const report of [manager,customer]){
     report.store=store;
     if(Number(brand?.id)===company)report.company={id:company,name:store,hasLogo:brand.hasLogo,brandingVersion:brand.brandingVersion};
    }
    const ready=shareable(manager)&&shareable(customer);
-   result.innerHTML=closingDocument(manager)+(ready?'':'<p class="sales-warning">'+label('Tutarlar doğrulanana kadar paylaşım kapalı.')+'</p>');
-   loaded=true;
-   share.disabled=!ready;
-   share.onclick=()=>{if(ready&&current())preview({manager,customer},current);};
-  }catch(error){
-   if(current()){loaded=false;result.innerHTML=contentError(error.message);}
-  }finally{finish();}
- }
- input.oninput=()=>{share.disabled=true;};
+   const markup=closingDocument(manager)+(ready?'':'<p class="sales-warning">'+label('Tutarlar doğrulanana kadar paylaşım kapalı.')+'</p>');
+   return {markup,commit(){
+    share.disabled=!ready;
+    share.onclick=()=>{if(ready&&current())preview({manager,customer},current);};
+   }};
+  }
+ });
+ input.oninput=disable;
  input.onchange=()=>void load();
- form.onsubmit=e=>{e.preventDefault();void load();};
  for(const button of form.querySelectorAll('[data-move]'))button.onclick=()=>{
   input.value=shiftMonth(input.value||today,Number(button.dataset.move));
   input.dispatchEvent(new Event('change'));
  };
- return ()=>{if(!loaded)void load();};
+ return open;
 }

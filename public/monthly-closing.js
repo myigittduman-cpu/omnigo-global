@@ -3,7 +3,7 @@ import {esc} from './ui.js';
 import {formatSalesMeasure} from './analysis-metrics.js';
 import {t} from './i18n.js';
 import {api} from './api.js';
-import {beginContentLoad,contentError} from './content-state.js';
+import {bindClosingRefresh} from './month-closing-refresh.js';
 import {workspaceToken,sameWorkspace} from './workspace-context.js';
 import {salesWithManualDetail,bindManualSales} from './manual-sales-view.js';
 const labels={turnoverCents:'Toplam ciro',cancelledTurnoverCents:'İptal tutarı',returnCents:'İade tutarı',afterReturnsCents:'İptal/iade sonrası ciro',orders:'Toplam sipariş',cancelledOrders:'İptal edilen sipariş',returnedOrders:'İade edilen sipariş',salesTurnoverCents:'Ciro',salesOrders:'Sipariş sayısı'};
@@ -20,15 +20,14 @@ export function bindMonthlyClosing(root,state){
  const token=workspaceToken(state),view=state.view,input=form.querySelector('[data-closing-month]');
  const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Istanbul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()).slice(0,7);
  input.max=today;input.value=state.monthlyClosing?.company===state.company?state.monthlyClosing.month:today;
- let sequence=0,loaded=false;
  const valid=()=>form.isConnected&&sameWorkspace(state,token)&&state.view===view;
- async function load(){
-  if(!valid()||!form.reportValidity())return;const request=++sequence,month=input.value;
-  state.monthlyClosing={company:state.company,month};const done=beginContentLoad(result,'Ay kapanışı hazırlanıyor…');
-  try{const data=await api('/overview/monthly-closing?'+new URLSearchParams({company:token.company,month}));if(!valid()||request!==sequence)return;result.innerHTML=salesWithManualDetail(state,data,closingResult(data));bindManualSales(result,state,data);loaded=true;}
-  catch(error){if(valid()&&request===sequence)result.innerHTML=contentError(error.message);}
-  finally{done();}
- }
- form.onsubmit=event=>{event.preventDefault();void load();};
- return ()=>{if(!loaded)void load();};
+ return bindClosingRefresh({
+  panel:form,form,input,result,valid,
+  select(month){state.monthlyClosing={company:token.company,month};},
+  read:(month,signal)=>api('/overview/monthly-closing?'+new URLSearchParams({company:token.company,month}),'GET',undefined,{signal}),
+  render(data,month){
+   if(data.month!==month)throw Object.assign(new Error(t('Rapor dönemi doğrulanamadı.')),{status:403});
+   return {markup:salesWithManualDetail(state,data,closingResult(data)),commit:()=>bindManualSales(result,state,data)};
+  }
+ }).open;
 }

@@ -124,7 +124,7 @@ export function bindOverviewSections(root,state,options={}){
  function select(key){
   if(!Object.hasOwn(sections,key)||!valid())return;
   state.overviewSections={company:state.company,tab:key,channel:filter?.value||'all'};
-  if(key!=='attention'&&workspace.dataset.refreshPending==='true'&&options.render){options.render();return;}
+  if(key!=='attention'&&key!=='closing'&&workspace.dataset.refreshPending==='true'&&options.render){options.render();return;}
   workspace.querySelectorAll('[data-overview-tab]').forEach(b=>{b.setAttribute('aria-selected',String(b.dataset.overviewTab===key));b.tabIndex=b.dataset.overviewTab===key?0:-1;});
   for(const name of Object.keys(sections))workspace.querySelector('#overview-panel-'+name).hidden=name!==key;
   if(key==='closing')loadClosing();
