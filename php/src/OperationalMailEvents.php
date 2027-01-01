@@ -32,7 +32,8 @@ final class OperationalMailEvents
         if(!$mail->ready())return 0;
         return $this->db->transaction(function()use($mail){
             $keySql=$this->db->mysql()?"CONCAT('operation-',a.id)":"'operation-' || a.id";
-            $rows=$this->db->all("SELECT a.* FROM audit a LEFT JOIN mail_outbox m ON m.id=$keySql WHERE a.action='operations.mail' AND m.id IS NULL ORDER BY a.id LIMIT 100".$this->db->lock());$count=0;
+            $scope=PortalCompanies::related($this->db,'a.company_id');
+            $rows=$this->db->all("SELECT a.* FROM audit a LEFT JOIN mail_outbox m ON m.id=$keySql WHERE a.action='operations.mail' AND m.id IS NULL AND $scope ORDER BY a.id LIMIT 100".$this->db->lock());$count=0;
             foreach($rows as $row){
                 $detail=$this->cipher->open((int)$row['company_id'],'operation-mail:'.$row['id'],$row['after_value']);
                 $company=$this->db->one('SELECT name FROM companies WHERE id=?',[$row['company_id']]);

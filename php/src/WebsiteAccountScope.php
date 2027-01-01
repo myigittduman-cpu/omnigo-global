@@ -8,7 +8,13 @@ final class WebsiteAccountScope
     {
         if(($user['role']??null)!=='client')return false;
         $record=$db->one('SELECT payload FROM company_profiles WHERE company_id=?',[$user['company_id']]);
-        $profile=json_decode($record['payload']??'{}',true,32,JSON_THROW_ON_ERROR);
+        return self::matchesProfile($user,$record['payload']??null);
+    }
+
+    public static function matchesProfile(array $user,?string $payload):bool
+    {
+        if(($user['role']??null)!=='client'||$payload===null)return false;
+        $profile=json_decode($payload,true,32,JSON_THROW_ON_ERROR);
         return isset($profile['websiteAccountId'])&&(int)$profile['websiteAccountId']===(int)$user['id'];
     }
 

@@ -9,11 +9,14 @@ $db=new Database(['dsn'=>'sqlite::memory:']);
 $db->pdo->exec(file_get_contents(__DIR__.'/schema.sqlite.sql'));
 AccountDirectorySchema::ensure($db);
 AccountSettingsSchema::install($db);
-$db->run("INSERT INTO companies VALUES(1,'Sample')");
+$db->run("INSERT INTO companies VALUES(1,'Sample'),(2,'Omnigo Minute DNS Test 012345abcdef')");
 $db->run("INSERT INTO users VALUES(1,'admin@example.org','A','fixture','admin',NULL),
     (2,'missing','B','fixture','client',1),(3,'disabled','C','fixture','client',1),
-    (4,'site','D','fixture','client',1)");
+    (4,'site','D','fixture','client',1),(5,'dns@example.invalid','Setup','fixture','client',2),
+    (6,'web-only','Storefront','fixture','client',1)");
+$db->run('INSERT INTO company_profiles(company_id,payload) VALUES(1,?)',[json_encode(['websiteAccountId'=>6],JSON_THROW_ON_ERROR)]);
 $db->run("INSERT INTO account_controls VALUES(3,0)");
+$db->run("INSERT INTO sessions VALUES('probe',5,'d',?)",[time()+120]);
 $db->run("INSERT INTO sessions VALUES('old',1,'a',?),('ok',2,'b',?),('gone',1,'c',1)",[time()+120,time()+120]);
 $config=['admin_mfa'=>true,'mail'=>['enabled'=>true,'key'=>base64_encode(random_bytes(32)),'from'=>'test@example.org']];
 $first=PortalAccessReadiness::inspect($db,$config);
@@ -28,7 +31,7 @@ $db->run('UPDATE user_preferences SET updated=?,payload=? WHERE user_id=2',[
     $issued,json_encode(['tag'=>hash('sha256','2|'.$issued.'|fixture')],JSON_THROW_ON_ERROR)
 ]);
 $since=time()-60;
-foreach([1,1,2,3,4] as $id) Omnigo\AccountLoginActivity::record($db,$id);
+foreach([1,1,2,3,4,5,6] as $id) Omnigo\AccountLoginActivity::record($db,$id);
 foreach([[1,1,Omnigo\AccountLoginActivity::ACTION,$since-1],[2,2,'other',$since],[1,2,Omnigo\AccountLoginActivity::ACTION,$since]] as $event){
     $db->run('INSERT INTO account_audit(actor_id,target_id,action,created) VALUES(?,?,?,?)',$event);
 }

@@ -14,6 +14,14 @@ try{
     file_put_contents($dir.'/restore-drill-result.json',json_encode(['success'=>true,'completedAt'=>gmdate('c',$now)]));
     $r=$health->run($now);$states=array_column($r['checks'],'state','id');$check($states['backup']==='healthy'&&$states['monitor']==='healthy'&&$states['restore']==='healthy','Yeni kayıtlar tanınmadı.');
     $r=$health->inspect($now+2000,['free'=>100,'total'=>100000000000]);$states=array_column($r['checks'],'state','id');$check($states['disk']==='error'&&$states['monitor']==='error','Kapasite / durmuş denetim uyarısı yok.');
+    $diskCheck=static fn($free,$total)=>array_column($health->inspect($now,['free'=>$free,'total'=>$total])['checks'],null,'id')['disk'];
+    $gib=1073741824;
+    $shared=$diskCheck(87*$gib,1000*$gib);
+    $check($shared['state']==='warning'&&str_contains($shared['message'],'63,0 GB')&&str_contains($shared['message'],'Paylaşımlı'),'Shared host headroom');
+    $check($diskCheck(49*$gib,1000*$gib)['state']==='error','Host pressure below five percent');
+    $check($diskCheck(150*$gib,1000*$gib)['state']==='healthy','Warning boundary');
+    $check($diskCheck($gib/2,2*$gib)['state']==='error','Absolute capacity floor');
+    $check($diskCheck(5,4)['state']==='warning','Invalid disk reading');
     $r=$health->inspect($now+150000);$check(array_column($r['checks'],'state','id')['backup']==='error','Eski yedek sağlıklı gösterildi.');
     $check($db->all('SELECT * FROM jobs')===$before,'Bakım kontrolü aktarım kuyruğunu değiştirdi.');
     $db->run("INSERT INTO jobs(company_id,provider,state,next_run,attempts,error) VALUES(2,'n11','blocked',?,4,'Pazaryeri yetkisi doğrulanamadı.'),(2,'PTT AVM','failed',?,5,'token=özel-değer')",[$now+300,$now+600]);

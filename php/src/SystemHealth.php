@@ -29,8 +29,18 @@ final class SystemHealth
             $add('commands','Stok ve fiyat işlemleri',$count?'warning':'healthy',$count.' başarısız kayıt; otomatik yeniden gönderim yapılmadı.');
         }
         $free=$disk['free']??@disk_free_space($this->storage);$total=$disk['total']??@disk_total_space($this->storage);
-        if(is_numeric($free)&&is_numeric($total)&&$total>0){$ratio=$free/$total;$state=$free<1073741824||$ratio<.05?'error':($ratio<.15?'warning':'healthy');$add('disk','Sunucu disk bölümü',$state,number_format($free/1073741824,1,',','.').' GB boş · %'.number_format($ratio*100,1,',','.').' boş alan. Bu değer hosting hesabı kotasından farklı olabilir.');}
-        else $add('disk','Sunucu disk bölümü','warning','Disk kapasitesi bu sunucuda okunamıyor.');
+        if(is_numeric($free)&&is_numeric($total)&&$total>0&&$free>=0&&$free<=$total){
+            $gib=1073741824;
+            $ratio=$free/$total;
+            $state=$free<$gib||$ratio<.05?'error':($ratio<.15?'warning':'healthy');
+            $message=number_format($total/$gib,1,',','.').' GB sunucu alanının '.number_format($free/$gib,1,',','.').' GB kadarı boş (%'.number_format($ratio*100,1,',','.').').';
+            if($state!=='healthy'){
+                $gap=max($total*.15,$gib)-$free;
+                $message.=' Mevcut kapasitede uyarı eşiğine ulaşmak için en az '.number_format(ceil($gap*10/$gib)/10,1,',','.').' GB daha boş alan gerekiyor.';
+                $message.=' Hosting hesabı kotasını ayrıca kontrol edin. Paylaşımlı disk için barındırma sağlayıcısına başvurun.';
+            }
+            $add('disk','Sunucu disk bölümü',$state,$message);
+        }else $add('disk','Sunucu disk bölümü','warning','Disk kapasitesi bu sunucuda doğrulanamadı.');
         $monitor=$this->file('system-health.json');$last=strtotime($monitor['checkedAt']??'')?:0;
         $add('monitor','Otomatik bakım denetimi',$last<=$now+300&&$last>=$now-1800?'healthy':'error',$last?'15 dakikalık denetimin son çalışması izleniyor.':'Otomatik denetim henüz doğrulanmadı.',$last?gmdate('c',$last):null);
         return ['checkedAt'=>gmdate('c',$now),'checks'=>$checks,'alerts'=>count(array_filter($checks,static fn($c)=>$c['state']!=='healthy')),'automaticLastRun'=>$last?gmdate('c',$last):null,'history'=>array_slice($monitor['history']??[],-16)];
@@ -51,6 +61,7 @@ final class SystemHealth
         foreach($rows as $row){
             $company=(int)$row['company_id'];
             if(in_array($row['state'],['blocked','failed'],true)){
+                if(TransferSnapshot::protectedCatalogRead($this->db,$company,$row['provider']))continue;
                 $failed++;
             }else{
                 if(!CustomerSetupSelection::jobEnabled($this->db,$company,$row['provider']))continue;

@@ -106,6 +106,45 @@ try {
     check($db->one("SELECT * FROM jobs WHERE company_id=? AND provider='Trendyol'",[$company])===$ordersJob,'Sipariş kuyruğu bire bir korunur');
     $health = new MarketplaceServiceHealth($db);
     check($health->channel($company,'trendyol',$sync,[TrendyolClaimAdapter::JOB=>$job],true,true)['requests']['status']==='ready','Bağlantı kontrolü tamamlanmış iade taramasını gösterir');
+
+    // The second window may return an older claim by its modification date.
+    $anchor=time()*1000;
+    $older=$anchor-TrendyolClaimClient::WINDOW-212257000;
+    $modified=$anchor-3600000;
+    $claim=['claimId'=>'claim-1','claimDate'=>$older,'orderNumber'=>'TY-1','items'=>[[
+        'orderLine'=>['id'=>51],'claimItems'=>[['id'=>'unit-1','claimItemStatus'=>['name'=>'Accepted']]],
+    ]]];
+    $override=null;
+    $client=new TrendyolClaimClient(new QuestionReadTransport(static function($url)use($claim,$older,$modified,&$override){
+        parse_str(parse_url($url,PHP_URL_QUERY),$query);
+        $rows=[];
+        if(!isset($query['claimItemStatus'])){
+            $oldWindow=$query['endDate']<$modified;
+            $row=$claim;
+            $row['lastModifiedDate']=$oldWindow?$older:$modified;
+            if($oldWindow)$row['items'][0]['claimItems'][0]['claimItemStatus']['name']='AwaitingAction';
+            $rows=$override??[$row];
+        }
+        return ['status'=>200,'body'=>json_encode(['content'=>$rows,'page'=>0,'size'=>50,
+            'totalElements'=>count($rows),'totalPages'=>$rows?1:0],JSON_THROW_ON_ERROR)];
+    }));
+    $previous=$store->read($company)['returnRequests'];
+    $crossWindow=new TrendyolClaimAdapter($db,$vault,$client);
+    for($step=0;$step<4;$step++){
+        $crossWindow->syncReadOnly($company,time()+10);
+        if($step<3)check($store->read($company)['returnRequests']===$previous,'Eksik pencereler son yayını değiştirmez');
+    }
+    $latest=$store->read($company)['returnRequests']['items'];
+    check(count($latest)===1&&$latest[0]['status']==='Accepted'&&$latest[0]['createdAt']===gmdate('c',intdiv($older,1000))
+        &&$latest[0]['updatedAt']===gmdate('c',intdiv($modified,1000)),'İki pencerede dönen talep özgün tarihiyle ve son durumuyla tek kez yayımlanır');
+    $valid=[...$claim,'lastModifiedDate'=>$modified];
+    foreach([[$claim],[[...$claim,'lastModifiedDate'=>$modified-1]],[[...$claim,'lastModifiedDate'=>$anchor+1]],
+        [[...$valid,'claimDate'=>$anchor+1]],[$valid,$valid]] as $override){
+        try{
+            $client->page($config,$modified,$anchor,0,false,time()+10);
+            throw new RuntimeException('Kapsam dışı veya mükerrer talep kabul edildi');
+        }catch(\Omnigo\SyncFailure $error){check($error->httpStatus===409,'Dönem ve tekillik kontrolü korunur');}
+    }
     $vault->save($company,[...$config,'revision'=>'two'],'trendyol');
     check($store->read($company)===[],'Bağlantı değişince önceki kaynağın talepleri gösterilmez');
 } finally {

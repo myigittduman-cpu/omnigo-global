@@ -43,19 +43,21 @@ final class PortalAccessReadiness
                 $logins=['since'=>$since,'until'=>$now,'admin'=>$totals,'client'=>$totals];
             }
         }
-        $rows=$db->run("SELECT u.id,u.role,u.company_id,u.email,u.password,$columns,
+        $scope=PortalCompanies::related($db,'u.company_id');
+        $rows=$db->run("SELECT u.id,u.role,u.company_id,u.email,u.password,$columns,cp.payload AS store_profile,
             COALESCE(t.unverified,0) AS unverified $loginColumns
             FROM users u LEFT JOIN account_controls c ON c.user_id=u.id
             LEFT JOIN account_profiles a ON a.user_id=u.id $join
+            LEFT JOIN company_profiles cp ON cp.company_id=u.company_id
             LEFT JOIN (SELECT s.user_id, COUNT(*) AS unverified FROM sessions s $verified
                 WHERE s.expires>? $where GROUP BY s.user_id) t ON t.user_id=u.id $loginJoin
-            WHERE COALESCE(c.active,1)=1 AND a.deleted_at IS NULL AND u.role IN ('admin','client')",$params);
+            WHERE COALESCE(c.active,1)=1 AND a.deleted_at IS NULL AND u.role IN ('admin','client') AND $scope",$params);
         $counts=['active'=>0,'invalidEmail'=>0,'unknownAge'=>0,'expired'=>0,'unverifiedSessions'=>0];
         $roles=['admin'=>$counts,'client'=>$counts];
         $mail=(new MailQueue($db,$config))->ready();
         $blocked=!$mail||!$mfa->available()||$missing!==[];
         while($row=$rows->fetch()){
-            if(WebsiteSession::isSiteOnlyAccount($row)) continue;
+            if(WebsiteSession::isSiteOnlyAccount($row)||WebsiteAccountScope::matchesProfile($row,$row['store_profile'])) continue;
             $role=$row['role'];
             ++$roles[$role]['active'];
             if($logins!==null && (int)$row['success_count']>0){

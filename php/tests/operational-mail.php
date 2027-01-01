@@ -7,11 +7,17 @@ $db=new Database(['dsn'=>'sqlite::memory:']);$db->pdo->exec(file_get_contents(__
 $db->run("INSERT INTO companies VALUES(1,'Örnek Firma')");$db->run("INSERT INTO users VALUES(1,'admin@omnigoglobal.com','Yönetici','x','admin',NULL),(2,'client@example.test','Ayşe Örnek','x','client',1)");
 $cipher=DeliveryCipher::withKey(str_repeat('m',32));$repo=new DeliveryRepository($db,$cipher);$events=new OperationalMailEvents($db,$cipher);
 $config=['mail'=>['enabled'=>true,'from'=>'no-reply@example.test','transport'=>'mail','key'=>base64_encode(str_repeat('q',32))]];$mail=new MailQueue($db,$config);
+$probe='Omnigo Minute DNS Test 012345abcdef';
+$db->run("INSERT INTO companies VALUES(3,?)",[$probe]);
+$db->transaction(fn()=>$events->record(3,1,['events'=>['new_order'],'provider'=>'n11']));
+check($events->enqueue($mail)===0&&!$db->one("SELECT id FROM mail_outbox WHERE id LIKE 'operation-%'"),'Setup events must never enter the business outbox');
+check(!Omnigo\NotificationMailPolicy::allows(['type'=>'operation','detail'=>['company'=>$probe,'events'=>['new_order']]],$db),'Previously queued setup events are suppressed');
+check(Omnigo\NotificationMailPolicy::allows(['type'=>'admin-mfa','company'=>$probe],$db),'Do not change authentication mail');
 ShipmentOrderIngestor::activate($db,1,time()-3600);
 $db->run('INSERT INTO order_notification_sources VALUES(?,?,?)',[1,'n11',time()-3600]);
 $raw=['orderNumber'=>'MAIL-1','id'=>1,'customerfullName'=>'Örnek','shippingAddress'=>['fullName'=>'Alıcı','gsm'=>'05000000001','address'=>'Teslimat','city'=>'Ankara','district'=>'Çankaya'],'packageHistories'=>[['status'=>'Created','createdDate'=>(time()-60)*1000]],'shipmentPackageStatus'=>'Picking','lines'=>[['orderLineId'=>'L1','orderItemLineItemStatusName'=>'Picking','productName'=>'Ürün','quantity'=>2,'sellerInvoiceAmount'=>'100.00']]];
 $map=static function(array $raw):array{$value=DeliveryMapper::n11($raw);return [...$value,'shipmentItems'=>ShipmentOrderMapper::n11($raw,$value)];};
-$save=fn($value)=>$db->transaction(fn()=>$repo->ingest(1,$value));$count=fn()=>(int)$db->one("SELECT COUNT(*) n FROM audit WHERE action='operations.mail'")['n'];
+$save=fn($value)=>$db->transaction(fn()=>$repo->ingest(1,$value));$count=fn()=>(int)$db->one("SELECT COUNT(*) n FROM audit WHERE action='operations.mail' AND company_id=1")['n'];
 $save($map($raw));check($count()===1,'Yeni sipariş ve iki aktarım bir bilgilendirmede');$save($map($raw));check($count()===1,'Tekrar okuma e-posta çoğaltmaz');
 check($events->enqueue(new MailQueue($db,['mail'=>['enabled'=>false]]))===0&&$count()===1,'Posta kapalıyken olay kaybolmaz');
 check($events->enqueue($mail)===1&&$events->enqueue($mail)===0,'Yeniden kuyruğa alma çoğaltmaz');

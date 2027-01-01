@@ -2,7 +2,7 @@
 declare(strict_types=1);
 require dirname(__DIR__).'/bootstrap.php';
 
-use Omnigo\{AutonomyHealth,Database,Repository,TransferSnapshot};
+use Omnigo\{AutonomyHealth,CustomerSetupSelection,Database,Repository,SystemHealth,TransferSnapshot};
 function expectSnapshot(bool $value,string $message): void {
     if (!$value) throw new RuntimeException($message);
 }
@@ -73,4 +73,29 @@ $issues = AutonomyHealth::inspect($snapshot, $firstCheck, $now+600)['stores'][$s
 expectSnapshot(count($issues)===2 && !str_contains(implode(' ', $issues),'kuyruğunda'),
     'A failed service and its retries must not generate two warnings');
 expectSnapshot(!preg_match('/PRIVATE|454545|token|revenue/',json_encode($result,JSON_THROW_ON_ERROR)),'Restricted data disclosed');
+// A committed warehouse migration disables only the read jobs, not orders or outbound writes.
+$warehouse = new Database(['dsn'=>'sqlite::memory:']);
+$warehouse->pdo->exec(file_get_contents(__DIR__.'/schema.sqlite.sql'));
+$warehouse->run("INSERT INTO companies VALUES(4,'Warehouse'),(6,'Other')");
+$warehouse->run('INSERT INTO application_preferences VALUES(?,?,1,?)',[hash('sha256','fiesta-parasut-archive:v1'),'fixture',$now]);
+$catalogJobs = [
+    'Amazon Türkiye Stok'=>'blocked', 'MediaMarkt Türkiye Stok'=>'failed', 'Çiçeksepeti Stok'=>'pending',
+    'Teknosa Stok'=>'running', 'Shopify Ürün Okuması'=>'pending',
+];
+foreach ($catalogJobs as $name=>$state) {
+    expectSnapshot(!CustomerSetupSelection::jobEnabled($warehouse,4,$name),'Job must be disabled by warehouse policy');
+    $warehouse->run('INSERT INTO jobs(company_id,provider,state,next_run,lease_until) VALUES(4,?,?,0,0)',[$name,$state]);
+}
+$health = new SystemHealth($warehouse,__DIR__);
+$transfers = static fn(): array => array_column($health->inspect($now)['checks'],null,'id')['transfers'];
+expectSnapshot($transfers()['state']==='healthy','Disabled reads should not fail the health check');
+$warehouse->run("INSERT INTO jobs(company_id,provider,state,next_run) VALUES
+    (4,'Amazon Türkiye','failed',1),(4,'Amazon Türkiye Stok Gönderimi','blocked',2),(6,'Amazon Türkiye Stok','failed',3)");
+$warehouse->run('PRAGMA query_only=ON');
+$report = TransferSnapshot::collect($warehouse);
+expectSnapshot($report['complete'] && $report['stores'][4]['skippedCatalogReads']===5
+    && count($report['stores'][4]['queueErrors'])===2 && count($report['stores'][6]['queueErrors'])===1,
+    'Exclude only warehouse-controlled catalog read jobs');
+expectSnapshot(array_column($transfers()['details'],'job')===['Amazon Türkiye','Amazon Türkiye Stok Gönderimi','Amazon Türkiye Stok'],
+    'Retain actual order, write and other-tenant failures');
 echo "Transfer snapshot OK\n";

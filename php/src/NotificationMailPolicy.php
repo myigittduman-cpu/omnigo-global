@@ -7,6 +7,13 @@ final class NotificationMailPolicy
 {
     public static function allows(array $payload,?Database $db=null): bool
     {
+        // Recheck the original name even if a temporary store was removed after enqueue.
+        $name=match($payload['type']??''){
+            'operation'=>$payload['detail']['company']??null,
+            'integration'=>$payload['company']??null,
+            default=>null,
+        };
+        if(is_string($name)&&PortalCompanies::isProbe($name))return false;
         if(($payload['type']??'')==='system-health')return SystemHealthAlerts::permitted($payload);
         if(($payload['type']??'')==='integration')return IntegrationOutageMail::permitted($payload)||IntegrationRecoveryMail::permitted($payload);
         if(($payload['type']??'')!=='operation')return true;

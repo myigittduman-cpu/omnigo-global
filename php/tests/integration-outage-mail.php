@@ -4,11 +4,11 @@ require dirname(__DIR__).'/bootstrap.php';
 use Omnigo\{Database,NotificationSchema,SupportSchema,ShipmentSchema,DeliverySchema,DeliveryCipher,MailQueue,IntegrationAlertMonitor,IntegrationRecoveryEvidence,IntegrationOutageMail,NotificationMailPolicy,NotificationFeed,OrderNotifications,NotificationAudience};
 $db=new Database(['dsn'=>'sqlite::memory:']);$db->pdo->exec(file_get_contents(__DIR__.'/schema.sqlite.sql'));
 NotificationSchema::migrate($db);SupportSchema::migrate($db);ShipmentSchema::install($db);DeliverySchema::install($db);
-$db->run("INSERT INTO companies VALUES(1,'Örnek Firma'),(2,'İkinci Firma')");
+$db->run("INSERT INTO companies VALUES(1,'Örnek Firma'),(2,'İkinci Firma'),(3,'Omnigo Minute DNS Test 012345abcdef')");
 $db->run("INSERT INTO users VALUES(1,'admin@example.invalid','Omnigo','hash','admin',NULL),(2,'client@example.invalid','Müşteri','hash','client',1)");
 $now=time()-2000;$checks=0;
 function verify(bool $ok,string $label):void{global $checks;if(!$ok)throw new RuntimeException($label);$checks++;}
-foreach([1,2] as $company){
+foreach([1,2,3] as $company){
  $db->run("INSERT INTO records(company_id,kind,payload,updated) VALUES(?,'channels',?,?),(?,'integration_idefix','{}',?)",[$company,json_encode(['name'=>'idefix','status'=>'active']),gmdate('c'),$company,gmdate('c')]);
  $db->run("INSERT INTO jobs(company_id,provider,state,next_run,attempts) VALUES(?,'idefix','blocked',?,1)",[$company,$now]);
 }
@@ -16,6 +16,8 @@ $config=['mail'=>['enabled'=>true,'from'=>'no-reply@example.invalid','transport'
 $mail=new MailQueue($db,$config);$pushes=0;$cipher=DeliveryCipher::withKey(str_repeat('k',32));
 $monitor=new IntegrationAlertMonitor($db,$mail,function()use(&$pushes){$pushes++;},new IntegrationRecoveryEvidence($db,$cipher));
 $count=fn()=>(int)$db->one('SELECT COUNT(*) n FROM mail_outbox')['n'];
+$monitor->check(3,$now);$monitor->check(3,$now+901);
+verify($count()===0&&!$db->one("SELECT id FROM records WHERE company_id=3 AND kind='integration_health'"),'Setup jobs must not generate operational incidents or e-mail');
 $incident=function(int $company)use($db){return json_decode($db->one("SELECT payload FROM records WHERE company_id=? AND kind='integration_health'",[$company])['payload'],true)['idefix'];};
 $monitor->check(1,$now);$monitor->check(1,$now+899);
 verify($count()===0,'15 dakikadan kısa kesinti e-posta üretmez');
@@ -55,4 +57,33 @@ verify((new NotificationFeed($db))->listing(1,1,0)['counts']['all']===0,'Eski ba
 $arrivals=(new OrderNotifications($db))->arrivals(0,true,true,true);
 verify($arrivals['items']===[]&&$arrivals['cursor']>0,'Eski masaüstü sürümlerine bağlantı bildirimi gitmez; imleç ilerler');
 verify(!NotificationAudience::permits(['role'=>'admin'],['event_type'=>'integration']),'Kuyrukta kalmış bağlantı push bildirimi de teslim edilemez');
+
+// A recent order does not prove publication of claims or daily financial statements.
+\Omnigo\FinanceSchema::install($db);
+$db->run("INSERT INTO companies VALUES(4,'Warehouse')");
+$observed=time();
+$stamp=gmdate('c',$observed);
+$lastGood=gmdate('c',$observed-3600);
+$health=new \Omnigo\IntegrationHealthSnapshot($db);
+$store=new \Omnigo\FinanceStore($db);
+foreach(['trendyol'=>['Trendyol',\Omnigo\TrendyolClaimAdapter::JOB],'koctas'=>['Koçtaş',\Omnigo\MarketplaceFinanceRead::JOBS['koctas']]] as $provider=>[$channel,$job]){
+    $db->run("INSERT INTO records(company_id,kind,payload,updated) VALUES(4,'channels',?,?),(4,?,'{}',?),(4,?,?,?)",[
+        json_encode(['name'=>$channel,'status'=>'active','selected'=>true]),$stamp,'integration_'.$provider,$stamp,'sync_'.$provider,json_encode(['lastSuccessAt'=>$stamp]),$stamp]);
+    $db->run("INSERT INTO jobs(company_id,provider,state,next_run) VALUES(4,?,'pending',?),(4,?,'pending',?)",[$channel,$observed+30,$job,$observed+60]);
+    $tag=(new \Omnigo\UpcomingPayoutStore($db))->connection(4,$provider);
+    $kind=$provider==='trendyol'?\Omnigo\TrendyolClaimStore::KEY:$provider;
+    $write=function($at,$conn,$busy)use($store,$kind,$provider){
+        $source=$provider==='trendyol'?['connection'=>$conn,'returnRequests'=>['checkedAt'=>$at]]:['publishedConnection'=>$conn,'phase'=>'ready','lastSuccessAt'=>$at];
+        if($busy)$source['scan']=['page'=>0];
+        $store->writeState(4,$kind,$source,$store->state(4,$kind));
+    };
+    $incident=['detectedAt'=>gmdate('c',$observed-30),'waitingFor'=>[$job=>$lastGood]];
+    $recovered=fn()=>\Omnigo\IntegrationHealthSnapshot::recovered($health->company(4,$observed)[$provider],$incident);
+    $write($lastGood,$tag,true);
+    verify(!$recovered(),'Do not close an unfinished scan on order success');
+    $write($stamp,'old-connection',false);
+    verify(!$recovered(),'Ignore a report from a different connection');
+    $write($stamp,$tag,false);
+    verify($recovered(),'Use the complete report for the matching connection');
+}
 echo "$checks uzun kesinti e-postası, süre, tekillik, retry, toparlanma ve tüm bildirim kanalları kontrolü geçti.\n";

@@ -78,13 +78,15 @@ final class FinanceClient
         }
         return $data['data'];
     }
-    public function koctas(array $config,string $from,?string $cursor,int $deadline): array
+    /** @param (\Closure(string,?int,?int=):void)|null $observe Only fixed stages and numeric codes. */
+    public function koctas(array $config,string $from,?string $cursor,int $deadline,?\Closure $observe=null): array
     {
         if(!preg_match('/^[a-f0-9-]{36}$/iD',$config['apiKey']??'')||($config['shopId']??0)<1)throw new SyncFailure(401);
         $query=['shop_id'=>$config['shopId'],'limit'=>100,'start_date'=>$from.'T00:00:00+03:00'];if($cursor!==null)$query['page_token']=$cursor;
-        $data=$this->request('GET','https://koctas.mirakl.net/api/seller-billing-cycles?'.http_build_query($query,'','&',PHP_QUERY_RFC3986),['Authorization: '.$config['apiKey']],null,$deadline);
+        $data=$this->request('GET','https://koctas.mirakl.net/api/seller-billing-cycles?'.http_build_query($query,'','&',PHP_QUERY_RFC3986),['Authorization: '.$config['apiKey']],null,$deadline,$observe);
         $rows=$data['data']??null;$next=$data['next_page_token']??null;
         if(!is_array($rows)||!array_is_list($rows)||count($rows)>100||($next!==null&&(!is_string($next)||strlen($next)>2000)))throw new SyncFailure(422);
+        $observe?->__invoke('mapping',200);
         $entries=[];
         foreach($rows as $row){
             if(!is_array($row))throw new SyncFailure(422);
@@ -92,8 +94,9 @@ final class FinanceClient
         }
         return ['entries'=>$entries,'cursor'=>$next?:null];
     }
-    private function request(string $method,string $url,array $headers,?array $body,int $deadline): array
+    private function request(string $method,string $url,array $headers,?array $body,int $deadline,?\Closure $observe=null): array
     {
+        $observe?->__invoke('transport',null);
         if($deadline<=time())throw new SyncFailure(503);$headers[]='Accept: application/json';$headers[]='Content-Type: application/json';
         $json=$body===null?null:json_encode($body,JSON_THROW_ON_ERROR);
         if($this->transport)$reply=($this->transport)($method,$url,$headers,$json,$deadline);
@@ -103,8 +106,16 @@ final class FinanceClient
                 CURLOPT_WRITEFUNCTION=>static function($h,string $part)use(&$response):int{if(strlen($response)+strlen($part)>8388608)return 0;$response.=$part;return strlen($part);},
                 CURLOPT_HEADERFUNCTION=>static function($h,string $line)use(&$retry):int{if(stripos($line,'Retry-After:')===0){$v=trim(substr($line,12));$retry=ctype_digit($v)?min(604800,(int)$v):max(0,(strtotime($v)?:time())-time());}return strlen($line);}
             ]);if($json!==null)curl_setopt($curl,CURLOPT_POSTFIELDS,$json);
-            try{if(curl_exec($curl)===false)throw new SyncFailure(503,$retry);$reply=['status'=>(int)curl_getinfo($curl,CURLINFO_RESPONSE_CODE),'body'=>$response,'retryAfter'=>$retry];}finally{curl_close($curl);}
+            try{
+                if(curl_exec($curl)===false){
+                    $observe?->__invoke('transport',curl_getinfo($curl,CURLINFO_RESPONSE_CODE)?:null,curl_errno($curl));
+                    throw new SyncFailure(503,$retry);
+                }
+                $reply=['status'=>(int)curl_getinfo($curl,CURLINFO_RESPONSE_CODE),'body'=>$response,'retryAfter'=>$retry];
+            }finally{curl_close($curl);}
         }
+        $status=(int)($reply['status']??0);
+        if($status>0)$observe?->__invoke(match($status){401,403=>'authentication',200=>'response',default=>'read'},$status);
         if(($reply['status']??0)!==200)throw new SyncFailure((int)($reply['status']??503),(int)($reply['retryAfter']??0));
         try{$result=json_decode($reply['body']??'',true,64,JSON_THROW_ON_ERROR);}catch(\JsonException){throw new SyncFailure(502);}
         if(!is_array($result))throw new SyncFailure(422);return $result;

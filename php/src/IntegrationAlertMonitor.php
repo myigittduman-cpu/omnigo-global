@@ -15,7 +15,7 @@ final class IntegrationAlertMonitor
     {
         $now??=time();
         $this->db->transaction(function()use($company,$now){
-            $companyRow=$this->db->one('SELECT id,name FROM companies WHERE id=?'.$this->db->lock(),[$company]);if(!$companyRow)return;
+            $companyRow=PortalCompanies::find($this->db,$company,lock:true);if(!$companyRow)return;
             $row=$this->db->one("SELECT id,payload FROM records WHERE company_id=? AND kind='integration_health'",[$company]);$state=$row?json_decode($row['payload'],true,32,JSON_THROW_ON_ERROR):[];
             $snapshots=(new IntegrationHealthSnapshot($this->db))->company($company,$now);
             foreach($state as $provider=>&$incident){

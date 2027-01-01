@@ -3,7 +3,7 @@ declare(strict_types=1);
 require dirname(__DIR__).'/bootstrap.php';
 
 use Omnigo\{Database,DirectMarketplaceFinance,FinanceAdapter,FinanceClient,FinanceMapper,FinanceSchema,
-    FinanceStore,IntegrationVault,MiraklFinanceSummary,SyncFailure};
+    FinanceStore,IntegrationVault,MarketplaceFinanceRead,MiraklFinanceSummary,SyncFailure,SyncQueue};
 
 function requireBilling(bool $ok, string $message): void
 {
@@ -91,6 +91,55 @@ try {
     $allowNext();
     rejectCycle(fn()=>$adapter->syncReadOnly(1,time()+20),403);
     requireBilling($read()['billingSummary'] === $totals, 'Keep previous published evidence on failure');
+    requireBilling($read()['failureStage']==='mapping' && $read()['failureHttp']===200 && $read()['failureCode']===403,
+        'A foreign shop row in a successful response is not an HTTP login rejection');
+
+    $allowNext();
+    $last=$read();
+    $calls=0;
+    $response=['status'=>503,'retryAfter'=>90000];
+    $client=new FinanceClient(static function()use(&$calls,&$response):array{
+        $calls++;
+        if($response===null)throw new SyncFailure(503);
+        return $response;
+    });
+    $adapter=new FinanceAdapter($db,$vault,'koctas',$client);
+    $job=MarketplaceFinanceRead::JOBS['koctas'];
+    $queue=new SyncQueue($db,[$job=>$adapter]);
+    $queue->enqueue(1,$job);
+    $now=time();
+    requireBilling($queue->runOne($now,[$job],$now+4),'Short worker turn handled');
+    $deferred=$db->one('SELECT state,attempts,error,next_run FROM jobs WHERE company_id=? AND provider=?',[1,$job]);
+    requireBilling($calls===0 && $last===$read() && $deferred['state']==='pending' && (int)$deferred['attempts']===0
+        && $deferred['error']===null && (int)$deferred['next_run']>$now && (int)$deferred['next_run']<$now+60,
+        'Insufficient worker time spends no quota, publishes no status and consumes no attempt');
+    rejectCycle(fn()=>$adapter->syncReadOnly(1,time()+12),503);
+    requireBilling($read()['failureStage']==='read' && $read()['failureHttp']===503
+        && $read()['nextRequestAt']>=$now+90000,'Retain HTTP outage and longer server cooldown');
+    $adapter->syncReadOnly(1,time()+12);
+    requireBilling($calls===1,'Never repeat a failed request inside the daily window');
+    foreach([[null,'transport',null,503],[['status'=>401],'authentication',401,401],
+        [['status'=>200,'body'=>'bad json'],'response',200,502]] as [$response,$stage,$status,$error]){
+        $allowNext();
+        $now=time();
+        rejectCycle(fn()=>$adapter->syncReadOnly(1,time()+12),$error);
+        $failed=$read();
+        requireBilling($failed['failureStage']===$stage && $failed['failureHttp']===$status
+            && $failed['nextRequestAt']>=$now+86400 && $failed['lastSuccessAt']===$last['lastSuccessAt']
+            && $failed['billingSummary']===$totals,'Distinguish source failures and retain the last completed snapshot');
+    }
+    $allowNext();
+    $response=['status'=>200,'body'=>json_encode(['data'=>[$cycle,$other]],JSON_THROW_ON_ERROR)];
+    $adapter->syncReadOnly(1,time()+12);
+    requireBilling($read()['phase']==='ready' && $read()['billingSummary']===$totals
+        && !array_intersect(['failureStage','failureCode','failureHttp','failureCurl'],array_keys($read())),
+        'A completed recovery clears stale diagnostics');
+    $oldStamp=gmdate('c',time()-86400);
+    $store->writeState(1,'koctas',[...$read(),'nextRequestAt'=>0,'lastSuccessAt'=>$oldStamp],$store->state(1,'koctas'));
+    $db->run("CREATE TRIGGER abort_publish BEFORE UPDATE ON finance_entries BEGIN SELECT RAISE(ABORT,'test'); END");
+    rejectCycle(fn()=>$adapter->syncReadOnly(1,time()+12),503);
+    requireBilling($read()['failureStage']==='commit' && $read()['lastSuccessAt']===$oldStamp
+        && $read()['billingSummary']===$totals,'Failed commit cannot claim a fresh successful publication');
 } finally {
     unlink($key);
 }

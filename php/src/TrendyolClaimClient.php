@@ -47,17 +47,21 @@ final class TrendyolClaimClient
             if (!is_array($claim)) throw new SyncFailure(422);
             $claimId = self::id($claim['claimId'] ?? $claim['id'] ?? null);
             $claimDate = self::timestamp($claim['claimDate'] ?? null);
-            if ($claimDate < $from || $claimDate > $to || isset($ids[$claimId])) throw new SyncFailure(409);
+            $updated = self::timestamp($claim['lastModifiedDate'] ?? $claimDate);
+            // Older claims can reappear when their status changes inside this window.
+            $changedInWindow = $updated >= $from && $updated <= $to;
+            if ($claimDate > $to || ($claimDate < $from && !$changedInWindow) || isset($ids[$claimId])) {
+                throw new SyncFailure(409);
+            }
             $ids[$claimId] = true;
-            foreach (self::items($claim, $claimId, $claimDate) as $item) $items[] = $item;
+            foreach (self::items($claim, $claimId, $claimDate, $updated) as $item) $items[] = $item;
         }
         return ['items'=>$items, 'ids'=>array_keys($ids), 'total'=>$total, 'complete'=>$page+1 >= $pages];
     }
 
-    private static function items(array $claim, string $claimId, int $claimDate): array
+    private static function items(array $claim, string $claimId, int $claimDate, int $updated): array
     {
         $order = self::id($claim['orderNumber'] ?? null);
-        $updated = self::timestamp($claim['lastModifiedDate'] ?? $claimDate);
         if (!is_array($claim['items'] ?? null) || !array_is_list($claim['items']) || !$claim['items']) {
             throw new SyncFailure(422);
         }

@@ -54,6 +54,22 @@ final class IntegrationHealthSnapshot
     }
     private function sync(int $company,string $provider,string $job): array
     {
+        if($job===TrendyolClaimAdapter::JOB){
+            $claims=(new TrendyolClaimStore($this->db))->read($company);
+            return [
+                'lastSuccessAt'=>$claims['returnRequests']['checkedAt']??null,
+                'scan'=>$claims['scan']??null,
+                'failure'=>!empty($claims['returnRequestError']),
+            ];
+        }
+        if($job===MarketplaceFinanceRead::JOBS['koctas']){
+            if(!PazaramaCommissionStore::available($this->db))return [];
+            $row=(new FinanceStore($this->db))->state($company,$provider);
+            $state=json_decode($row['payload']??'{}',true,64,JSON_THROW_ON_ERROR);
+            $connection=(new UpcomingPayoutStore($this->db))->connection($company,$provider);
+            if($connection===null||($state['publishedConnection']??null)!==$connection)return [];
+            return array_intersect_key($state,array_flip(['lastSuccessAt','phase','scan','failure']));
+        }
         $questionKey=match($job){
             HepsiburadaQuestionClient::JOB=>HepsiburadaQuestionClient::STATE_KEY,
             TrendyolQuestionClient::JOB=>TrendyolQuestionAdapter::STATE_KEY,

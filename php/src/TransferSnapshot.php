@@ -33,7 +33,7 @@ final class TransferSnapshot
         foreach (PortalCompanies::all($db,limit:self::LIMIT+1) as $row) {
             if (count($stores) === self::LIMIT) { $complete = false; break; }
             $stores[(int)$row['id']] = [
-                'channels'=>[], 'queueErrors'=>[], 'skippedLegacy'=>0, 'unconfigured'=>0, 'inactive'=>0,
+                'channels'=>[], 'queueErrors'=>[], 'skippedLegacy'=>0, 'skippedCatalogReads'=>0, 'unconfigured'=>0, 'inactive'=>0,
             ];
         }
         // Both flags are required to suppress reconciliation side effects and grace updates.
@@ -90,6 +90,7 @@ final class TransferSnapshot
             if ($index === self::JOB_LIMIT || !isset($stores[$id])) { $complete = false; break; }
             $name = (string)$row['provider'];
             if (PaymentPolicy::automaticJob($name)) { ++$stores[$id]['skippedLegacy']; continue; }
+            if (self::protectedCatalogRead($db,$id,$name)) { ++$stores[$id]['skippedCatalogReads']; continue; }
             // A scheduled empty-period probe is not a failed transfer. Recheck current sales evidence.
             if (in_array($name, [PazaramaCommissionAdapter::JOB, UpcomingPayoutAdapter::JOBS['pazarama']], true)
                 && $row['state'] === 'pending' && (int)$row['attempts'] === 0
@@ -105,6 +106,21 @@ final class TransferSnapshot
             ];
         }
         return ['capturedAt'=>gmdate('c',$now),'complete'=>$complete,'stores'=>$stores];
+    }
+
+    /** Mirror the warehouse guard in CustomerSetupSelection without suppressing a provider's other jobs. */
+    public static function protectedCatalogRead(Database $db, int $company, string $job): bool
+    {
+        static $catalogReads = null;
+        if ($catalogReads === null) {
+            $catalogReads = [];
+            foreach (array_keys(DirectMarketplaceTransfers::LABELS) as $provider) {
+                foreach (DirectMarketplaceTransfers::allJobs($provider) as $type=>$name) {
+                    if (in_array($type,['stock','workspaceCatalog'],true)) $catalogReads[$name] = true;
+                }
+            }
+        }
+        return isset($catalogReads[$job]) && FiestaParasutCards::protectedStock($db,$company);
     }
 
     /** Only exact job names may share an alert with the matching service. */
