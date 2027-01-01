@@ -100,6 +100,14 @@ export function createWorkspaceTabs(app,state,{pageHistory,showHome,allowed,noti
    if(!item||item.firstElementChild.textContent!==title){
     const next=document.createElement('span');
     const label=button('data-tab-select',key,title);
+    // Keep the full name for assistive technology and the native tooltip.
+    const caption=document.createElement('span');
+    caption.textContent=title;
+    label.replaceChildren(caption);
+    const words=title.trim().split(/\s+/u).filter(word=>/[\p{L}\p{N}]/u.test(word));
+    const [first='',second='']=Array.from(words[0]||title);
+    label.dataset.initial=first;
+    label.dataset.shortLabel=first+(words[1]?Array.from(words[1])[0]:second);
     next.append(label);
     if(key!==home)next.append(button('data-tab-close',key,'×',title+' · '+t('Kapat')));
     if(item)item.replaceWith(next);else list.append(next);

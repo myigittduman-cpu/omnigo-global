@@ -160,6 +160,33 @@ html body :is(#app[data-workspace-tabs],dialog[data-workspace-page]) nav.workspa
  html body :is(#app[data-workspace-tabs],dialog[data-workspace-page]) nav.workspace-tabbar .workspace-tab:not([data-active]) button[data-tab-close]{display:none}
  html body :is(#app[data-workspace-tabs],dialog[data-workspace-page]) nav.workspace-tabbar button[data-tab-select]{padding-inline:0}
 }
+html body :is(#app[data-workspace-tabs],dialog[data-workspace-page]) nav.workspace-tabbar {
+ /* Scale only the label, using the existing tab count and each tab's available width. */
+ & .workspace-tab > button[data-tab-select] {
+  --tab-reduction:max(0px,(var(--tab-count,1) - 2) * .2px);
+  font-size:clamp(11px,1em - var(--tab-reduction) - max(0px,2px - 1.5cqi),1em)!important;
+ }
+ @container (max-width:42px) {
+  & .workspace-tab > button[data-tab-select] {
+   padding-inline:0;
+   & > span {display:none}
+   &::before {content:attr(data-short-label)}
+  }
+  & .workspace-tab[data-active]:has([data-tab-close]) > button[data-tab-select] {
+   align-self:flex-end;
+   height:calc(100% - 16px)!important;
+  }
+  & .workspace-tab[data-active]:has([data-tab-close]) > button[data-tab-close] {
+   position:absolute;
+   inset:0 0 auto;
+   width:100%!important;
+   height:16px!important;
+  }
+ }
+ @container (max-width:24px) {
+  & .workspace-tab > button[data-tab-select]::before {content:attr(data-initial)}
+ }
+}
 @media(forced-colors:active){
  nav.workspace-tabbar .workspace-tab[data-active]:not([data-active=false]){outline:2px solid Highlight;outline-offset:-2px}
 }

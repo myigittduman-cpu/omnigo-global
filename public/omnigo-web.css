@@ -140,6 +140,10 @@
     & .home-card:not([data-home-featured],[data-home-item=overview]) .home-symbol {
      color:var(--web-gold)!important;
     }
+    & .home-card:disabled {
+     opacity:.76!important;
+     &[data-home-featured] {color:#111b29!important}
+    }
     /* Allocate the available width by caption for densely populated finance rows. */
     & [data-menu-group=finance] {
      container:finance / inline-size;
@@ -303,6 +307,47 @@
      background-color:var(--web-navy)!important;
      border-color:var(--web-line)!important;
      color:var(--web-gold)!important;
+    }
+   }
+   & dialog#dialog.settings-dialog .settings-shared-header-detail>.settings-detail-heading {display:none!important}
+   & :is(input,textarea)::placeholder {color:var(--web-muted)!important;opacity:1!important}
+   & #app .summary-switch button[aria-pressed=true],
+   & #app .summary-switch button[aria-pressed=true]>span {color:#172232!important}
+   & .sales-product-name .product-image-empty {color:#535d6d!important}
+   & #dialog.product-workspace-dialog[data-stock-page=menu] .product-workspace-tabs {
+    grid-template-columns:repeat(auto-fit,minmax(min(224px,100%),1fr))!important;
+   }
+   & .transfer-groups {
+    grid-template-columns:repeat(auto-fit,minmax(min(216px,100%),1fr))!important;
+   }
+   @media(max-width:600px) {
+    & [data-inventory] .inventory-toolbar form[data-inventory-search] {
+     grid-template-columns:minmax(0,1fr) minmax(0,1.3fr)!important;
+     & >:is(label:first-child,.btn) {grid-column:1/-1!important}
+    }
+   }
+   @media(min-width:375px) and (max-width:600px) {
+    & [data-parasut-stock] .inventory-toolbar form[data-inventory-search] {grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)!important}
+   }
+   @media(width < 375px) {
+    & [data-inventory] .inventory-toolbar form[data-inventory-search] {grid-template-columns:minmax(0,1fr)!important}
+   }
+   @media(min-width:1101px) {
+    & [data-inventory] .inventory-toolbar form[data-inventory-search]:has(.inventory-category-filter) {
+     grid-template-columns:minmax(0,1.55fr) repeat(3,minmax(0,1fr)) minmax(0,1.1fr) auto!important;
+    }
+    & [data-parasut-stock] .inventory-toolbar form[data-inventory-search] {
+     grid-template-columns:minmax(0,1.6fr) repeat(2,minmax(0,1fr)) auto!important;
+    }
+   }
+   @media(min-width:1101px) and (max-width:1310px) {
+    & [data-inventory] .inventory-toolbar:has(>.inventory-total) {grid-template-columns:minmax(0,1fr)!important}
+    & [data-inventory] .inventory-toolbar>.inventory-total {
+     inline-size:auto!important;
+     min-block-size:0!important;
+     display:flex!important;
+     padding:0!important;
+     border:0!important;
     }
    }
    & .account-page {
