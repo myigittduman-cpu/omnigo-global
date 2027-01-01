@@ -5,11 +5,15 @@ namespace Omnigo;
 /** Only new records in a single verified zone. No DNS update or deletion methods. */
 final class WebsiteManagedDns
 {
-    private WebsitePagesApi $api;
+    private ?WebsitePagesApi $api;
+    private ?WebsiteSpaceshipDns $spaceship;
 
-    public function __construct(private string $account,#[\SensitiveParameter] string $token,private ?\Closure $transport=null)
+    public function __construct(private string $account,#[\SensitiveParameter] ?string $token,private ?\Closure $transport=null,
+        #[\SensitiveParameter] ?array $spaceship=null)
     {
-        $this->api=new WebsitePagesApi($account,$token,$transport);
+        $this->api=$token===null?null:new WebsitePagesApi($account,$token,$transport);
+        $this->spaceship=$spaceship?new WebsiteSpaceshipDns($spaceship['key'],$spaceship['secret'],$transport):null;
+        if(!$this->api&&!$this->spaceship)Http::fail(409,'DNS bağlantısını tekrar kurun.');
     }
 
     public static function host(mixed $input):string
@@ -24,6 +28,7 @@ final class WebsiteManagedDns
 
     private function zones(?string $name):array
     {
+        if(!$this->api)Http::fail(409,'Cloudflare DNS bağlantısını kontrol edin.');
         $query='?account.id='.$this->account.'&per_page=1'.($name?'&name='.rawurlencode($name):'');
         $rows=$this->api->zoneRequest('GET','/zones'.$query);
         if(!array_is_list($rows)||count($rows)>1)Http::fail(502,'Cloudflare alan adı listesi doğrulanamadı.');
@@ -83,11 +88,31 @@ final class WebsiteManagedDns
         }
     }
 
+    private function usesSpaceship(string $domain):bool
+    {
+        $servers=[];
+        foreach($this->lookup($domain,'NS') as $response){
+            if(($response['type']??null)!==2||strtolower(rtrim($response['name']??'','.'))!==$domain||
+                !is_string($response['data']??null))Http::fail(409,'Ad sunucuları doğrulanamadı.');
+            $servers[]=strtolower(rtrim($response['data'],'.'));
+        }
+        sort($servers);
+        return $servers===['launch1.spaceship.net','launch2.spaceship.net'];
+    }
+
     public function prepare(array $row,array $state):array
     {
         $host=self::host($row['host']);$name=substr($host,4);
+        if(!isset($state['zoneId'])&&$this->spaceship&&$this->usesSpaceship($name)){
+            $this->spaceship->records($row,false,$this->vacant(...));
+            $state['provider']='spaceship';
+            $state['nameservers']=[];
+            return $state;
+        }
+        if(!$this->api)Http::fail(409,'Bu alan adı Spaceship DNS kullanmıyor. Mevcut ayarlar korundu.');
         $zone=$this->zones($name)[0]??null;
         if(!$zone){
+            if($this->spaceship)Http::fail(409,'Alan adı Spaceship DNS veya bağlı Cloudflare hesabında doğrulanamadı. DNS ayarları korunuyor.');
             if(isset($state['zoneId']))Http::fail(409,'Alan adı artık bağlı Cloudflare hesabında bulunamadı.');
             $this->vacant($host);
             if(!$this->lookup($name,'NS'))Http::fail(409,'Alan adı kayıtlı görünmüyor. Önce alan adınızı kaydedin.');
@@ -133,6 +158,13 @@ final class WebsiteManagedDns
 
     public function records(array $row,array $state,bool $write):void
     {
+        if(($state['provider']??'')==='spaceship'){
+            if(!$this->spaceship||isset($state['zoneId'])||!$this->usesSpaceship(substr(self::host($row['host']),4)))
+                Http::fail(409,'Spaceship bağlantısı veya ad sunucuları değişti. Kurulum durduruldu.');
+            $this->spaceship->records($row,$write,$this->vacant(...));
+            return;
+        }
+        if(!$this->api)Http::fail(409,'Cloudflare DNS bağlantısını kontrol edin.');
         $host=self::host($row['host']);$name=substr($host,4);$id=$state['zoneId']??'';
         if(!preg_match('/^[a-f0-9]{32}$/D',$id))Http::fail(409,'Cloudflare alan adı bulunamadı.');
         $zone=$this->api->zoneRequest('GET','/zones/'.$id);

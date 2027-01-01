@@ -46,6 +46,16 @@ Bu sürümde Web erişimi içindeki Sunucu yedekleri ve Alan adı kurulumu sekme
 - Portal sunucusu mağaza adresi için IPv4 yanıtı alamadığında TXT sahipliği, etkin alan adı, proje ve yayın kimliği doğrulanmışsa Cloudflare DNS üzerinden aynı mağaza adını tekrar sorgular. Kayıt çelişkisi, özel IP, sertifika hatası veya paket uyuşmazlığı varsa etkinleştirme yapılmaz.
 ### Yeni mağazada otomatik DNS
 
+#### Spaceship DNS ile www bağlantısı
+
+Uygulama sahibi, Cloudflare Pages bağlantısını bir kez kurar. Kullanıcı Yetkileri → Web erişimi → Alan adı kurulumu → Spaceship hesabını bağla bölümünde yalnız `dnsrecords:read` ve `dnsrecords:write` izinli ayrı anahtar çiftini kaydeder. İsteğe bağlı kontrol alanı ile okuma izni sınanır. Alan boş bırakılırsa anahtarlar ilk kurulumda kontrol edilir. Anahtarlar sunucuda şifrelenir.
+
+Mağaza oluştururken kayıtlı alan adını girin. Spaceship’in standart ad sunucuları kullanılıyorsa Omnigo bağlı hesaptaki kayıtları denetler. Mevcut site, genel kayıt, farklı sahiplik veya belirsiz yanıt algılanırsa kurulumu durdurur. Yalnız boş `www` CNAME ve `_omnigo.www` TXT kayıtları eklenir. DNSSEC, ad sunucuları, kök adres ve e-posta ayarları korunur. Web paneli giriş adresi `https://www.magazaniz.com/admin/login` biçimindedir. Taslak ayrıca yayımlanır.
+
+Bağlantı hatasında Alan adı kurulumu bölümünden yeniden deneyin. Bağlantıyı kaldırmak mevcut DNS kayıtlarını silmez. Anahtarı iptal etmek için Spaceship API ayarlarını kullanın.
+
+#### Cloudflare DNS ile kurulum
+
 1. Uygulama sahibi Web erişimi → Alan adı kurulumu → DNS hesabını bağla bölümünde aynı Cloudflare hesabına ait ayrı bir yıllık belirteç tanımlar. Bu belirtece yalnız Omnigo Global hesabındaki alanlar için Zone Read ve DNS Edit verilir. Şifreli saklanan belirteçler tarayıcıya geri gönderilmez. Bağlantı ayarları tüm yeni mağazalarda ortaktır.
 2. Mağaza Kurulumu → Firma bilgileri → Web mağazası alanına örneğin `ornek.com.tr` veya `www.ornek.com.tr` yazın. Boş bırakıldığında web sitesi kurulmaz. Oluşturduktan sonra ana web kullanıcı adını ve ilk şifreyi güvenli bir yerde saklayın. İlk şifre yalnız bu adımda kopyalanabilir. Yenilemek için Web kullanıcıları bölümünü kullanın.
 3. Omnigo önce www adresini denetler. Mevcut site, farklı sahiplik kaydı veya alanı kapsayan genel DNS kaydı olduğunda işlemi durdurur. Çakışmayı inceleyip giderdikten sonra Alan adı kurulumu bölümünden yeniden deneyin.

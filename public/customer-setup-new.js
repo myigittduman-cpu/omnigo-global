@@ -100,8 +100,8 @@ export function creationForm(template){
   ${template.web?.owner?html`<fieldset class="store-setup-block full-width" data-domain-start>
    <legend>Web mağazası</legend>
    ${template.web.ready?html`<label>Alan adı · isteğe bağlı<input name="webHost" maxlength="244" placeholder="www.magazaniz.com" autocomplete="off" spellcheck="false"></label>
-    <p class="form-help">Alan adı girerseniz Omnigo ana web hesabını ve site taslağını oluşturur. Boş www adresini otomatik bağlar. Mevcut site varsa durur. Yeni alan adında ad sunucularını değiştirmeniz gerekebilir.</p>`:
-    html`<p class="form-help">Otomatik kurulum için Web erişimi bölümünden Cloudflare DNS bağlantısını kurun.</p>`}
+    <p class="form-help">Omnigo web hesabını ve taslağı oluşturur, boş www adresini otomatik bağlar. Mevcut site varsa durur. Bağlı Spaceship hesabında ad sunucuları ve DNSSEC aynı kalır.</p>`:
+    html`<p class="form-help">Otomatik kurulum için Web erişimi bölümünden Spaceship DNS veya Cloudflare DNS bağlantısını kurun.</p>`}
    <div data-web-result hidden aria-live="polite"></div>
   </fieldset>`:''}
   <label>Mağaza logosu · isteğe bağlı<input type="file" name="logo" accept="image/png,image/jpeg,image/webp"></label>

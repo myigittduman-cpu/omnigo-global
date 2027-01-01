@@ -14,7 +14,7 @@ $root=sys_get_temp_dir().'/og-private-'.bin2hex(random_bytes(12));
 try{
     $portal=$argv[1];require $portal.'/bootstrap.php';
     $source=$argv[2]??dirname(__DIR__).'/src';
-    foreach(['WebsiteManagedDns','WebsiteDnsProof','WebsitePagesApi','WebsitePagesAssets','WebsitePages','WebsiteOwnerAccess','WebsitePanelMember','WebsiteDomainLogin','WebsiteOwnerOperations','WebsiteOwnerDomain','WebsiteRecovery','WebsiteRecoveryArchive','WebsitePanel'] as $name){
+    foreach(['WebsiteSpaceshipDns','WebsiteManagedDns','WebsiteDnsProof','WebsitePagesApi','WebsitePagesAssets','WebsitePages','WebsiteOwnerAccess','WebsitePanelMember','WebsiteDomainLogin','WebsiteOwnerOperations','WebsiteOwnerDomain','WebsiteRecovery','WebsiteRecoveryArchive','WebsitePanel'] as $name){
         $path=$source.'/'.$name.'.php';
         if(!is_file($path))$path=dirname(__DIR__).'/src/'.$name.'.php';
         require_once $path;
@@ -177,6 +177,8 @@ require __DIR__.'/pages-fixture.php';
     reject(fn()=>$service->prepare($owner,5,['connection'=>$view()['pages']['revision']]+$setup,true),409);
     require __DIR__.'/pages-managed.php';
     checkManaged($db,$root,$owner,$manager,$client,$account,$token);
+    require __DIR__.'/pages-spaceship.php';
+    checkSpaceship($db,$root,$owner,$manager,$client);
     echo "PASS owner, encryption, worker, identity, retry, custom domain, DNS, automatic activation and isolation\n";
 }catch(\Throwable $e){
     echo get_class($e).' '.basename($e->getFile()).':'.$e->getLine().' '.$e->getMessage()."\n";

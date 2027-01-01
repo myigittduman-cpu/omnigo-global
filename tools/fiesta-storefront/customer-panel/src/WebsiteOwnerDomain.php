@@ -69,7 +69,7 @@ final class WebsiteOwnerDomain
 
     public function configure(array $actor,int $company,#[\SensitiveParameter] array $input):void
     {
-        if(in_array($input['action']??null,['dnsConnect','dnsDisconnect'],true)){
+        if(in_array($input['action']??null,['dnsConnect','dnsDisconnect','spaceshipConnect','spaceshipDisconnect'],true)){
             $this->pages->dnsConfiguration($actor,$company,$input);
             return;
         }
@@ -83,7 +83,7 @@ final class WebsiteOwnerDomain
         if(WebsiteDomainLogin::reserved($company,$host,'shop-'.$company))Http::fail(409,'Mevcut bağlantı korunuyor.');
         $status=$this->pages->status($company);
         if(!$status['dnsConnected']||$status['revision']!==($input['connection']??null))
-            Http::fail(409,'Web erişiminden Cloudflare DNS bağlantısını kontrol edin.');
+            Http::fail(409,'Web erişimi bölümündeki DNS bağlantısını kontrol edin.');
         $existing=$this->row($company);
         if($existing&&$existing['host']===$host&&$existing['actor_id']==$actor['id'])return ['queued'=>true];
         if($existing||$this->db->one('SELECT project_key FROM website_projects WHERE company_id=? OR domain=?',[$company,$host])||
@@ -112,7 +112,7 @@ final class WebsiteOwnerDomain
             if($automatic){
                 $status=$this->pages->status($company);
                 if(($input['managed']??false)===true){
-                    if(!$status['dnsConnected'])Http::fail(409,'Cloudflare DNS bağlantısını kontrol edin.');
+                    if(!$status['dnsConnected'])Http::fail(409,'DNS bağlantısını kontrol edin.');
                     $input['hostname']=WebsiteManagedDns::host($input['hostname']??null);
                 }
                 if(!$status['connected']||$status['revision']!==($input['connection']??null))

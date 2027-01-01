@@ -9,7 +9,7 @@ final class WebsitePages
     private const TEXT=[
         'zone'=>'Alan adı ve mevcut www kayıtları kontrol ediliyor.',
         'nameservers'=>'Alan adı sağlayıcınızda ad sunucularını güncelleyin. Omnigo etkinleşmeyi bekliyor.',
-        'records'=>'www ve sahiplik kayıtları Cloudflare’a ekleniyor.',
+        'records'=>'www ve sahiplik kayıtları DNS sağlayıcısına ekleniyor.',
         'create'=>'Yeni Pages projesi hazırlanıyor.',
         'upload'=>'Mağaza paketi Cloudflare’a yükleniyor.',
         'build'=>'Cloudflare yayını kontrol ediliyor.',
@@ -63,8 +63,23 @@ final class WebsitePages
             $config=$this->connection();
             if(!$config||($input['connection']??null)!==$config['revision'])Http::fail(409,'Pages hesabını yeniden kontrol edin.');
             $secret=$this->credentials($config);
-            $clear=$input['action']==='dnsDisconnect';
-            if($clear)unset($secret['dnsToken']);
+            $spaceship=in_array($input['action'],['spaceshipConnect','spaceshipDisconnect'],true);
+            $clear=in_array($input['action'],['spaceshipDisconnect','dnsDisconnect'],true);
+            if($spaceship){
+                if($this->registry->one('SELECT company_id FROM website_pages_jobs LIMIT 1'))
+                    Http::fail(409,'Spaceship bağlantısını değiştirmeden önce devam eden kurulumu tamamlayın veya durdurun.');
+                if($clear)unset($secret['spaceship']);
+                else{
+                    $key=is_string($input['key']??null)?trim($input['key']):'';
+                    $password=is_string($input['secret']??null)?trim($input['secret']):'';
+                    if(array_intersect([$key,$password],[$secret['token'],$secret['dnsToken']??'']))
+                        Http::fail(400,'Cloudflare ve Spaceship için ayrı anahtarlar kullanın.');
+                    $dns=new WebsiteSpaceshipDns($key,$password,$this->transport);
+                    $probe=$input['probe']??'';
+                    if($probe!=='')$dns->check(substr(WebsiteManagedDns::host($probe),4));
+                    $secret['spaceship']=['key'=>$key,'secret'=>$password,'checked'=>$probe!==''];
+                }
+            }elseif($clear)unset($secret['dnsToken']);
             else{
                 $token=is_string($input['token']??null)?trim($input['token']):'';
                 if($token===$secret['token'])Http::fail(400,'Pages ve DNS için ayrı belirteçler kullanın.');
@@ -75,7 +90,8 @@ final class WebsitePages
             $changed=$this->registry->run('UPDATE website_pages_connection SET secret=?,revision=?,actor_id=?,updated=? WHERE singleton=1 AND revision=?',
                 [$sealed,bin2hex(random_bytes(16)),$actor['id'],time(),$config['revision']]);
             if(!$changed->rowCount())Http::fail(409,'Pages bağlantısı değişti.');
-            WebsiteOwnerOperations::audit($this->db,$company,$actor,$clear?'Cloudflare DNS bağlantısı kaldırıldı':'Cloudflare DNS bağlantısı kaydedildi','dns');
+            $provider=$spaceship?'Spaceship':'Cloudflare';
+            WebsiteOwnerOperations::audit($this->db,$company,$actor,$provider.($clear?' DNS bağlantısı kaldırıldı':' DNS bağlantısı kaydedildi'),'dns');
         });
     }
 
@@ -83,7 +99,10 @@ final class WebsitePages
     {
         $config=$this->connection();
         $job=$this->job($company);
-        return ['connected'=>(bool)$config,'dnsConnected'=>$config&&isset($this->credentials($config)['dnsToken']),'suffix'=>$config?substr($config['account'],-6):null,'revision'=>$config['revision']??null,
+        $secret=$config?$this->credentials($config):[];
+        return ['connected'=>(bool)$config,'dnsConnected'=>isset($secret['dnsToken'])||isset($secret['spaceship']),
+            'cloudflareDnsConnected'=>isset($secret['dnsToken']),'spaceshipConnected'=>isset($secret['spaceship']),
+            'spaceshipChecked'=>!empty($secret['spaceship']['checked']),'suffix'=>$config?substr($config['account'],-6):null,'revision'=>$config['revision']??null,
             'job'=>$job?['phase'=>$job['phase'],'error'=>$job['message'],'checked'=>(int)$job['checked'],
                 'checks'=>json_decode($job['checks'],true,8,JSON_THROW_ON_ERROR),'text'=>self::TEXT[$job['phase']]??'']:null];
     }
@@ -119,7 +138,8 @@ final class WebsitePages
     {
         $config=$this->connection();
         if(!$config||$config['revision']!==$expected)Http::fail(409,'Cloudflare Pages bağlantısını kontrol edin.');
-        if($managed&&empty($this->credentials($config)['dnsToken']))Http::fail(409,'Önce Cloudflare DNS bağlantısını kurun.');
+        $secret=$this->credentials($config);
+        if($managed&&empty($secret['dnsToken'])&&empty($secret['spaceship']))Http::fail(409,'Önce DNS bağlantısını kurun.');
         $this->registry->run('INSERT INTO website_pages_jobs(company_id,revision,account,phase,checks) VALUES(?,?,?,?,?)',
             [$company,$revision,$config['account'],$managed?'zone':'create',$managed?'{"managed":true}':'{}']);
     }
@@ -160,8 +180,7 @@ final class WebsitePages
         $state=json_decode($job['checks'],true,8,JSON_THROW_ON_ERROR);
         $dns=null;
         if(!empty($state['managed'])){
-            if(empty($secret['dnsToken']))Http::fail(409,'DNS bağlantısını tekrar kurun.');
-            $dns=new WebsiteManagedDns($config['account'],$secret['dnsToken'],$this->transport);
+            $dns=new WebsiteManagedDns($config['account'],$secret['dnsToken']??null,$this->transport,$secret['spaceship']??null);
         }
         return [$api,$name,$dns,$state];
     }

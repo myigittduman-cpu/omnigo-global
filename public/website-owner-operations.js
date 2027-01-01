@@ -70,9 +70,10 @@ function connection(data,editing){
 
 function dnsConnection(p,editing){
  if(!p.connected)return '';
+ const connected=p.cloudflareDnsConnected??p.dnsConnected;
  if(!editing)return html`<section class="wa-box">
-  ${heading('Cloudflare DNS',action('dnsConnection',p.dnsConnected?'DNS bağlantısını yönet':'DNS hesabını bağla',!p.dnsConnected))}
-  <p class="form-help">${label(p.dnsConnected?'Otomatik DNS açık. Mevcut www ve e-posta kayıtları korunur.':'DNS kayıtlarını otomatik oluşturmak için Omnigo hesabına ayrı bir DNS belirteci bağlayın.')}</p>
+  ${heading('Cloudflare DNS',action('dnsConnection',connected?'DNS bağlantısını yönet':'DNS hesabını bağla',!connected))}
+  <p class="form-help">${label(connected?'Otomatik DNS açık. Mevcut www ve e-posta kayıtları korunur.':'Cloudflare’da yönetilen alanlar için ayrı bir DNS belirteci bağlayın.')}</p>
  </section>`;
  return html`<section class="wa-box">
   ${heading('Cloudflare DNS bağlantısı',action('refresh','Geri'))}
@@ -82,7 +83,32 @@ function dnsConnection(p,editing){
    <p class="form-help">Bağlantı doğrulanınca belirteç şifrelenerek yalnız sunucuda saklanır. DNS yazma işlemi ilk boş adres kurulumunda sınanır.</p>
    <div class="wa-actions"><button type="submit" class="btn primary">DNS bağlantısını kaydet</button></div>
   </form>
-  ${p.dnsConnected?action('dnsDisconnect','DNS bağlantısını kaldır'):''}
+  ${connected?action('dnsDisconnect','DNS bağlantısını kaldır'):''}
+ </section>`;
+}
+
+function spaceshipConnection(p,editing){
+ if(!p.connected||typeof p.spaceshipConnected!=='boolean')return '';
+ const detail=p.spaceshipChecked?'DNS okuma erişimi doğrulandı.':'Anahtarlar kayıtlı. İlk kurulumda alan adı erişimi kontrol edilir.';
+ if(!editing)return html`<section class="wa-box">
+  ${heading('Spaceship DNS',action('spaceshipConnection',p.spaceshipConnected?'Spaceship bağlantısını yönet':'Spaceship hesabını bağla',!p.spaceshipConnected))}
+  <p class="form-help">${label(p.spaceshipConnected?detail:'Spaceship ad sunucularını kullanan yeni mağazalar için tek seferlik bağlantı.')}</p>
+  <p class="form-help">Yalnız boş www ve sahiplik kayıtları eklenir. Ad sunucuları, DNSSEC ve e-posta kayıtları korunur.</p>
+ </section>`;
+ return html`<section class="wa-box">
+  ${heading('Spaceship DNS bağlantısı',action('refresh','Geri'))}
+  <p>Omnigo Global hesabında yalnız <b>dnsrecords:read</b> ve <b>dnsrecords:write</b> izinlerini seçin. Alan adı yönetimi, transfer ve ödeme izni vermeyin.</p>
+  <div class="wa-actions"><a class="btn" href="https://www.spaceship.com/application/api-manager/" target="_blank" rel="noopener noreferrer">Spaceship API ayarlarını aç</a></div>
+  <form class="wo-spaceship wa-box" autocomplete="off">
+   <div class="wa-fields">
+    <label>API anahtarı<input name="key" type="password" required minlength="12" maxlength="512" autocomplete="new-password" spellcheck="false"></label>
+    <label>Gizli anahtar<input name="secret" type="password" required minlength="12" maxlength="512" autocomplete="new-password" spellcheck="false"></label>
+    <label>Kontrol alanı (isteğe bağlı)<input name="probe" maxlength="244" autocomplete="off" spellcheck="false" placeholder="magazaniz.com"></label>
+   </div>
+   <p class="form-help">Anahtarlar şifreli saklanır ve tekrar gösterilmez. Alan adı girerseniz yalnız okuma izni sınanır. Yazma işlemi ilk boş mağaza adresinde yapılır.</p>
+   <div class="wa-actions"><button type="submit" class="btn primary">Spaceship bağlantısını kaydet</button></div>
+  </form>
+  ${p.spaceshipConnected?action('spaceshipDisconnect','Spaceship bağlantısını kaldır'):''}
  </section>`;
 }
 
@@ -114,7 +140,8 @@ function domain(data,mode){
  if(!p)return manual(data);
  if(mode==='connection')return connection(data,true);
  if(mode==='dnsConnection')return dnsConnection(p,true);
- const header=connection(data,false)+dnsConnection(p,false);
+ if(mode==='spaceshipConnection')return spaceshipConnection(p,true);
+ const header=connection(data,false)+dnsConnection(p,false)+spaceshipConnection(p,false);
  if(data.domain?.active||data.fixed||!data.ready)return manual(data)+header;
  if(p.job)return automatic(data)+header;
  if(mode==='manual'||data.domain)return header+manual(data);
@@ -127,7 +154,7 @@ function domain(data,mode){
    <label>Mağaza sitesi<select name="project">${options||html`<option value="new">Yeni boş site taslağı oluştur</option>`}</select></label>
    <label>Alan adı<input required name="hostname" maxlength="244" placeholder="www.magazaniz.com" autocomplete="off"></label>
   </div>
-  <p class="form-help">${label(p.dnsConnected?'Omnigo boş www adresini ve TXT kaydını otomatik hazırlar. Mevcut yönlendirme varsa durur. Yeni alan adında ad sunucularını güncellemeniz gerekebilir. Taslak yayımlanmaz.':'Omnigo Pages projesini ve paketi hazırlar. Gösterilen iki DNS kaydını siz girersiniz. Taslak yayımlanmaz.')}</p>
+  <p class="form-help">${label(p.dnsConnected?'Omnigo boş www adresini ve TXT kaydını otomatik hazırlar. Mevcut yönlendirme varsa durur. Spaceship DNS kullanılırken ad sunucuları ve DNSSEC korunur. Taslak yayımlanmaz.':'Omnigo Pages projesini ve paketi hazırlar. Gösterilen iki DNS kaydını siz girersiniz. Taslak yayımlanmaz.')}</p>
   <div class="wa-actions"><button type="submit" class="btn primary">Otomatik kurulumu başlat</button>${action('manual','Elle kurulum')}</div>
  </form>${header}`;
 }
@@ -193,6 +220,7 @@ export async function mountOwnerTools({host,company,section,current,drafts,notic
    data=result;preview=null;
    if(section==='domain'&&data.company!==companyId)throw new Error(t('Mağaza değişti.'));
    host.innerHTML=section==='domain'?domain(data,mode):backups(data);
+   if(mode==='spaceshipConnection')host.scrollIntoView({block:'start',behavior:'instant'});
    if(section==='domain'&&!mode&&data.pages?.connected&&data.pages.job&&!data.pages.job.error){
     const currentData=data;
     const poll=async()=>{
@@ -222,6 +250,12 @@ export async function mountOwnerTools({host,company,section,current,drafts,notic
    const form=host.querySelector('form');
    if(form)drafts.track(form,{label:t(form.matches('.wo-pages')?'Cloudflare Pages':'Alan adı kurulumu'),save:async fields=>{
     try{
+     if(form.matches('.wo-spaceship')){
+      if(!await confirmAction(t('Spaceship DNS anahtarları yeni mağazalar için şifreli kaydedilsin mi?'),{scope:t('Omnigo Global')})||!valid())return false;
+      try{await post('spaceshipConnect',{key:fields.key,secret:fields.secret,probe:fields.probe?.trim(),connection:data.pages.revision});}
+      finally{for(const name of ['key','secret']){form.elements.namedItem(name).value='';fields[name]='';}}
+      await load(t('Spaceship DNS bağlantısı kaydedildi.'));return true;
+     }
      if(form.matches('.wo-dns')){
       if(!await confirmAction(t('DNS belirteci yalnız Omnigo hesabında yeni mağazalar için kaydedilsin mi?'),{scope:t('Omnigo Global')})||!valid())return false;
       try{await post('dnsConnect',{token:fields.token,connection:data.pages.revision});}
@@ -278,9 +312,14 @@ export async function mountOwnerTools({host,company,section,current,drafts,notic
   area.scrollIntoView({block:'nearest'});
  }
  async function perform(button,kind){
-  if(['refresh','connection','dnsConnection','manual'].includes(kind)){
+  if(['refresh','connection','dnsConnection','spaceshipConnection','manual'].includes(kind)){
    if(await drafts.canLeave())await load('',kind==='refresh'?'':kind);
    return;
+  }
+  if(kind==='spaceshipDisconnect'){
+   if(!await drafts.canLeave()||!valid()||!await confirm('Spaceship anahtarları Omnigo’dan kaldırılsın mı? Mevcut DNS kayıtları korunur.'))return;
+   await post('spaceshipDisconnect',{connection:data.pages.revision});
+   await load(t('Spaceship DNS bağlantısı kaldırıldı.'));return;
   }
   if(kind==='dnsDisconnect'){
    if(!await drafts.canLeave()||!valid()||!await confirm('Kayıtlı DNS belirteci kaldırılsın mı? Devam eden otomatik DNS kurulumları duraklar. Mevcut DNS kayıtları korunur.'))return;
@@ -332,7 +371,7 @@ export async function mountOwnerTools({host,company,section,current,drafts,notic
   if(kind==='copy'){try{await perform(button,kind);}catch(error){fail(error);}return;}
   busy=true;button.disabled=true;notice.replaceChildren();
   try{
-   if(['refresh','manual','connection','dnsConnection','dnsDisconnect','disconnect'].includes(kind))await perform(button,kind);
+   if(['refresh','manual','connection','dnsConnection','dnsDisconnect','spaceshipConnection','spaceshipDisconnect','disconnect'].includes(kind))await perform(button,kind);
    else await drafts.runOperation(()=>perform(button,kind));
   }catch(error){fail(error);}
   finally{busy=false;if(button.isConnected)button.disabled=false;}

@@ -31,7 +31,7 @@ final class WebsiteOwnerOperations
                 header('Cache-Control: private, no-store');
                 Http::json($service->quickStart($actor,$company,$input),202);
             }
-            if(in_array($action,['pagesConnect','pagesDisconnect','dnsConnect','dnsDisconnect'],true)){
+            if(in_array($action,['pagesConnect','pagesDisconnect','dnsConnect','dnsDisconnect','spaceshipConnect','spaceshipDisconnect'],true)){
                 $service->configure($actor,$company,$input);
                 Http::json(['saved'=>true]);
             }
