@@ -91,24 +91,24 @@ test('Idefix continue is only a submit on the exact autofilled seller login with
   {action:'https://example.org'},{emails:0},{buttons:2},{label:'Onayla'}])assert.equal(await run(options),false);
 });
 
-test('A verified profile can recover once and never repeats a failed saved login',async()=>{
+test('A shared Cicek profile can recover once and never repeats a failed saved login',async()=>{
  const {sessionRecovery,savedLoginButton}=await import('./vault-browser.mjs');
  const {mkdtemp,rm}=await import('node:fs/promises');
  const {tmpdir}=await import('node:os');
  const home=await mkdtemp(tmpdir()+'/og-session-');
  try{
-  const page={url:()=> 'https://satici.idefix.com/login',locator:()=>({count:async()=>0})};
+  const page={url:()=> 'https://seller.ciceksepeti.com/login',locator:()=>({count:async()=>0})};
   assert.equal(await savedLoginButton(page,'ptt'),null);
   let clicks=0;
   const settings={find:async()=>({click:async()=>{clicks++;}}),wait:async()=>{}};
   const login=async()=>{throw new Error('seller-login');};
-  const recover=sessionRecovery(home,'idefix',settings);
+  const recover=sessionRecovery(home,'cicek',settings);
   for(const reason of ['wrong-seller','seller-403','seller-429','invalid-report']){
    await assert.rejects(recover(page,async()=>{throw new Error(reason);}),{message:reason});
   }
   assert.equal(clicks,0);
   await assert.rejects(recover(page,login),/seller-login/);
-  await assert.rejects(sessionRecovery(home,'idefix',settings)(page,login),/seller-login/);
+  await assert.rejects(sessionRecovery(home,'cicek',settings)(page,login),/seller-login/);
   assert.equal(clicks,1);
   await recover(page,async()=>({rows:[]}));
   let calls=0;
@@ -119,4 +119,113 @@ test('A verified profile can recover once and never repeats a failed saved login
   await assert.rejects(recover(page,login),/seller-login/);
   assert.equal(clicks,3);
  }finally{await rm(home,{recursive:true,force:true});}
+});
+
+async function fixture(t){
+ const {sessionRecovery}=await import('./vault-browser.mjs');
+ const {mkdtemp,rm,lstat}=await import('node:fs/promises');
+ const {tmpdir}=await import('node:os');
+ const home=await mkdtemp(tmpdir()+'/og-idefix-');
+ t.after(()=>rm(home,{recursive:true,force:true}));
+ const origin='https://satici.idefix.com';
+ const state={url:origin+'/auth/login',challenge:false,notice:'',link:false,clicks:0,checks:0,elapsed:0,trials:0,focuses:0};
+ const page={
+  url:()=>state.url,isClosed:()=>false,
+  getByText:pattern=>({first:()=>({isVisible:async()=>pattern.test(state.notice)})}),
+  locator:selector=>({
+   click:async()=>{state.focuses++;},press:async key=>assert.equal(key,'Tab'),
+   count:async()=>Number(selector.includes('captcha')?state.challenge:selector.startsWith('a[')?state.link:false)
+  })
+ };
+ const button={
+  focus:async()=>{if(state.onFocus)state.onFocus();},
+  click:async opts=>{
+   if(opts.trial){state.trials++;if(state.obstructed)throw Error('not actionable');return;}
+   state.clicks++;
+   if(state.interrupted)throw Error('private');
+  }
+ };
+ const settings={find:async()=>{state.checks++;return state.missing?null:button;},
+  wait:async ms=>{state.elapsed+=ms;state.tick?.();}};
+ const pending=async()=>lstat(home+'/seller-login-pending').then(()=>true,e=>{if(e.code!=='ENOENT')throw e;return false;});
+ const fresh=()=>sessionRecovery(home,'idefix',settings);
+ const expired=async()=>{throw Error('seller-login');};
+ const report={rows:[{date:'2027-01-01',amountCents:20}],observedAt:1};
+ const codes=[];
+ t.mock.method(console,'warn',code=>codes.push(code));
+ return {page,state,fresh,expired,report,pending,codes,origin};
+}
+
+test('Expired Idefix waits for the actual seller page, verifies the report and re-arms only then',async t=>{
+ const {page,state,fresh,report,pending,origin}=await fixture(t);
+ const recover=fresh();
+ for(const reason of ['wrong-seller','seller-403','seller-429','invalid-report']){
+  await assert.rejects(recover(page,async()=>{throw Error(reason);}),{message:reason});
+ }
+ assert.equal(state.checks,0);
+ for(const reason of ['seller-login','seller-401']){
+  state.url=origin+(reason==='seller-401'?'/finance/future-estimated-payments':'/auth/login');
+  page.waitForURL=async match=>{state.url=origin+'/auth/login';assert(match(new URL(state.url)));};
+  state.elapsed=0;state.link=false;
+  state.tick=()=>{if(state.elapsed>=1000)state.url=origin+'/home';if(state.elapsed>=6500)state.link=true;};
+  let reads=0;
+  assert.deepEqual(await recover(page,async()=>{
+   if(!reads++)throw Error(reason);
+   assert.equal(await pending(),true);
+   return report;
+  }),report);
+  assert.equal(state.elapsed,6500);
+  assert.equal(reads,2);
+  assert.equal(await pending(),false);
+ }
+ assert.equal(state.clicks,2);
+ assert.equal(state.focuses,2);
+ assert.equal(state.trials,4);
+ assert.equal(state.checks,4);
+});
+
+test('Idefix rechecks autofill and human checks before submission without consuming a blocked attempt',async t=>{
+ const {state,page,fresh,expired,pending,origin,codes}=await fixture(t);
+ for(const patch of [{url:'https://example.org/auth/login'},{url:origin+'/reset'},{challenge:true},
+   {notice:'Doğrulama kodu'},{missing:true},{obstructed:true},{onFocus:()=>{state.challenge=true;}},
+   {onFocus:()=>{state.missing=true;}}]){
+  Object.assign(state,{url:origin+'/auth/login',challenge:false,notice:'',missing:false,obstructed:false,onFocus:null},patch);
+  await assert.rejects(fresh()(page,expired),/seller-login/);
+  assert.equal(state.clicks,0);
+  assert.equal(await pending(),false);
+ }
+ assert.ok(codes.includes('seller-verification-required'));
+ assert.ok(codes.includes('seller-login-route'));
+ assert.ok(codes.includes('seller-login-form-unavailable'));
+});
+
+test('An Idefix challenge, rejection or ambiguous result survives restart and never resubmits',async t=>{
+ for(const [patch,code] of [[{challenge:true},'seller-verification-required'],[{url:'https://satici.idefix.com/auth/otp'},'seller-verification-required'],
+    [{notice:'Şifre hatalı'},'seller-login-rejected'],[{notice:'Hesabınız bloke'},'seller-login-limited'],
+    [{url:'https://example.org'},'seller-login-route'],[{},'seller-login-unconfirmed'],[{interrupted:true},'seller-login-unconfirmed']]){
+  await t.test(code,async sub=>{
+   const {state,page,fresh,expired,pending,codes,report}=await fixture(sub);
+   state.interrupted=patch.interrupted;
+   state.tick=()=>Object.assign(state,patch);
+   await assert.rejects(fresh()(page,expired),/seller-login/);
+   assert.equal(await pending(),true);
+   assert.deepEqual(codes,[code]);
+   await fresh()(page,async()=>({rows:[]}));
+   await assert.rejects(fresh()(page,expired),/seller-login/);
+   assert.equal(codes.at(-1),'seller-login-pending');
+   assert.equal(state.clicks,1);
+   await fresh()(page,async()=>report);
+   assert.equal(await pending(),false);
+  });
+ }
+});
+
+test('The Idefix transition must still pass seller identity checks before unlocking',async t=>{
+ const {state,page,fresh,expired,pending,origin}=await fixture(t);
+ state.tick=()=>{state.link=true;state.url=origin+'/home';};
+ let reads=0;
+ await assert.rejects(fresh()(page,async()=>{if(!reads++)return expired();throw Error('wrong-seller');}),/wrong-seller/);
+ assert.equal(await pending(),true);
+ await assert.rejects(fresh()(page,expired),/seller-login/);
+ assert.equal(state.clicks,1);
 });

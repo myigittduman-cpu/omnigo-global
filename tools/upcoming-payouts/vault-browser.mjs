@@ -85,6 +85,90 @@ export async function savedLoginButton(page,provider){
  return button;
 }
 
+// Inspect only fixed UI signals. Never capture form values, requests or seller messages.
+const idefixOrigin=loginOrigins.get('idefix');
+const idefixChallenge='input[autocomplete="one-time-code"],input[name*="otp" i],input[name*="captcha" i],'
+ +'iframe[src*="captcha" i],iframe[src*="challenge" i],[data-sitekey]';
+async function idefixGate(page){
+ const {origin,pathname}=new URL(page.url());
+ if(origin!==idefixOrigin)return 'seller-login-route';
+ if(/\/(?:otp|two-factor|mfa|verify|verification|challenge)(?:\/|$)/i.test(pathname)
+    ||await page.locator(idefixChallenge).count()
+    ||(pathname.startsWith('/auth/')&&await page.locator('input[inputmode="numeric"]:visible').count())
+    ||await page.getByText(/doğrulama kodu|güvenlik (?:kodu|doğrulaması)|tek kullanımlık şifre|robot değilim|iki aşamalı doğrulama|(?:telefonunuza|adresinize) gönderilen/iu).first().isVisible())
+  return 'seller-verification-required';
+ if(await page.getByText(/çok fazla (?:hatalı |başarısız )?giriş|hesabınız (?:kilit|bloke)|deneme sayısını aştınız/iu).first().isVisible())
+  return 'seller-login-limited';
+ if(await page.getByText(/(?:şifre|parola|bilgileri|e-posta).{0,28}(?:hatalı|yanlış|geçersiz)|hatalı (?:şifre|parola)|giriş başarısız/iu).first().isVisible())
+  return 'seller-login-rejected';
+ return null;
+}
+
+async function prepareIdefix(page,find){
+ const current=new URL(page.url());
+ if(current.origin===idefixOrigin&&current.pathname==='/finance/future-estimated-payments'){
+  // An unauthorized report can precede the SPA's own login redirect.
+  await page.waitForURL(url=>url.origin===idefixOrigin&&url.pathname.startsWith('/auth/'),{timeout:3500}).catch(()=>{});
+ }
+ const gate=await idefixGate(page);
+ if(gate)return {reason:gate};
+ if(new URL(page.url()).pathname!=='/auth/login')return {reason:'seller-login-route'};
+ const button=await find(page,'idefix');
+ if(!button)return {reason:await idefixGate(page)??'seller-login-form-unavailable'};
+ // Confirm actionability before consuming the single attempt. Give Chrome a
+ // normal focus/blur cycle to commit its own autofill on the hydrated form.
+ await button.click({trial:true,timeout:3000});
+ const email=page.locator('form:visible input[type="email"]:visible:enabled:-webkit-autofill');
+ await email.click({timeout:2000});
+ await email.press('Tab',{timeout:2000});
+ await button.focus({timeout:2000});
+ const blocked=await idefixGate(page);
+ if(blocked)return {reason:blocked};
+ if(new URL(page.url()).pathname!=='/auth/login'||await page.locator('form:visible input:visible:invalid').count())
+  return {reason:'seller-login-form-unavailable'};
+ const checked=await find(page,'idefix');
+ if(!checked)return {reason:await idefixGate(page)??'seller-login-form-unavailable'};
+ await checked.click({trial:true,timeout:2000});
+ const finalGate=await idefixGate(page);
+ if(finalGate)return {reason:finalGate};
+ if(new URL(page.url()).pathname!=='/auth/login')return {reason:'seller-login-route'};
+ return {button:checked};
+}
+
+async function idefixTransition(page,wait){
+ // A disappearing password field alone can just be a loading spinner.
+ for(let i=0;i<40;i++){
+  await wait(500);
+  try{
+   const gate=await idefixGate(page);
+   if(gate)return gate;
+   const {origin,pathname}=new URL(page.url());
+   if(origin!==idefixOrigin)return 'seller-login-route';
+   if(!pathname.startsWith('/auth/')&&!await page.locator('input[type="password"]:visible').count()
+      &&await page.locator('a[href^="https://www.idefix.com/satici/"]:visible').count()===1)return null;
+  }catch{
+   // A same-origin redirect can replace the execution context mid-check.
+   if(page.isClosed())return 'seller-login-route';
+  }
+ }
+ return 'seller-login-unconfirmed';
+}
+
+async function renewIdefix(page,latch,find,wait){
+ try{await lstat(latch);return 'seller-login-pending';}
+ catch(error){if(error.code!=='ENOENT')return 'session-latch-unavailable';}
+ let prepared;
+ try{prepared=await prepareIdefix(page,find);}
+ catch{return 'seller-login-form-unavailable';}
+ if(prepared.reason)return prepared.reason;
+ try{await writeFile(latch,'pending\n',{flag:'wx',mode:0o600});}
+ catch(error){return error.code==='EEXIST'?'seller-login-pending':'session-latch-unavailable';}
+ try{
+  await prepared.button.click({timeout:3000});
+  return await idefixTransition(page,wait);
+ }catch{return 'seller-login-unconfirmed';}
+}
+
 // One automatic submission per verified session. The latch survives process restarts.
 export function sessionRecovery(home,provider,{find=savedLoginButton,clock=Date.now,wait=ms=>new Promise(resolve=>setTimeout(resolve,ms))}={}){
  const latch=home+'/seller-login-pending';
@@ -95,18 +179,26 @@ export function sessionRecovery(home,provider,{find=savedLoginButton,clock=Date.
   catch(error){
    if(!['seller-login','seller-401'].includes(error?.message)||clock()<nextAttempt)throw error;
    nextAttempt=clock()+3600000;
-   try{
-    const button=await find(page,provider);
-    if(!button)throw error;
-    await writeFile(latch,'pending\n',{flag:'wx',mode:0o600});
-    await button.click({timeout:3000});
-    await wait(3500);
-    if(new URL(page.url()).origin!==loginOrigins.get(provider)||
-       await page.locator('input[type="password"]:visible,input[autocomplete="one-time-code"]:visible,iframe[src*="captcha" i]').count())throw error;
-   }catch{throw error;}
+   if(provider==='idefix'){
+    const reason=await renewIdefix(page,latch,find,wait);
+    if(reason){console.warn(reason);throw error;}
+   }else{
+    try{
+     const button=await find(page,provider);
+     if(!button)throw error;
+     await writeFile(latch,'pending\n',{flag:'wx',mode:0o600});
+     await button.click({timeout:3000});
+     await wait(3500);
+     if(new URL(page.url()).origin!==loginOrigins.get(provider)||
+        await page.locator('input[type="password"]:visible,input[autocomplete="one-time-code"]:visible,iframe[src*="captcha" i]').count())throw error;
+    }catch{throw error;}
+   }
    result=await read();
   }
-  if(result?.ok===true||Array.isArray(result?.rows)){
+  const verified=provider==='idefix'
+   ?Array.isArray(result?.rows)&&result.rows.length>0&&Number.isSafeInteger(result.observedAt)&&result.observedAt>0
+   :result?.ok===true||Array.isArray(result?.rows);
+  if(verified){
    nextAttempt=0;
    await unlink(latch).catch(error=>{if(error.code!=='ENOENT')console.error('session-latch-unavailable');});
   }
