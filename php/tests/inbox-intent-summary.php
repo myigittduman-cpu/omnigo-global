@@ -15,8 +15,8 @@ try {
 } catch (RuntimeException $error) {
     $check($error->getMessage() === 'Inbox summary unavailable', 'Safe failure');
 }
-$db->run('CREATE TABLE companies (id INTEGER PRIMARY KEY)');
-$db->run('INSERT INTO companies VALUES (1),(2),(3),(4)');
+$db->run('CREATE TABLE companies (id INTEGER PRIMARY KEY,name TEXT NOT NULL)');
+$db->run("INSERT INTO companies VALUES (1,'One'),(2,'Two'),(3,'Three'),(4,'Four'),(5,'Omnigo DNS Test 1011aabbccdd')");
 $db->run('CREATE TABLE inbox_threads (id INTEGER PRIMARY KEY,company_id INT,provider TEXT,payload TEXT)');
 $db->run('CREATE TABLE inbox_messages (id INTEGER PRIMARY KEY,thread_id INT,inbound INT,payload TEXT,created TEXT)');
 $db->run('CREATE INDEX thread_time ON inbox_messages(thread_id,created)');
@@ -67,6 +67,7 @@ $add(++$id,4,'garanti süresi nedir');
 for ($i = 0; $i < InboxIntentSummary::MAX_THREADS; ++$i) $add(++$id,4,'kaç kg');
 $db->run('PRAGMA query_only=ON');
 $summary = InboxIntentSummary::collect($db);
+$check(!isset($summary[5]), 'No temporary setup companies');
 $check($summary[3] == $expected, 'All local corpus examples classify into their source categories');
 $check($summary[4] === ['capacity'=>InboxIntentSummary::MAX_THREADS], 'Most recent sample per company is bounded');
 $check($summary[2] == ['stock'=>1,'unknown'=>1], 'Busy company cannot crowd out other stores');

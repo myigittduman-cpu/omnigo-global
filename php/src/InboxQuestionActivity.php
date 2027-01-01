@@ -19,7 +19,7 @@ final class InboxQuestionActivity
     {
         // At present only the Koçtaş manual scan is created without a conversation.
         $source="COALESCE(t.provider,CASE WHEN j.kind='scan' AND j.thread_id IS NULL THEN 'koctas' END)";
-        $where=[];
+        $where=[PortalCompanies::visible($this->db,'c.name')];
         $parameters=[];
         if($company!==null){$where[]='j.company_id=?';$parameters[]=$company;}
         if($provider!==null){$where[]="$source=?";$parameters[]=$provider;}
@@ -45,7 +45,7 @@ final class InboxQuestionActivity
     private function scheduled(int $company,string $provider): array
     {
         $job=$this->db->one('SELECT j.id,j.state,j.attempts,j.error,c.name AS company FROM jobs j JOIN companies c ON c.id=j.company_id
-            WHERE j.company_id=? AND j.provider=?',[$company,self::SCHEDULES[$provider]]);
+            WHERE j.company_id=? AND j.provider=? AND '.PortalCompanies::visible($this->db,'c.name'),[$company,self::SCHEDULES[$provider]]);
         if(!$job)return [];
         $source=$this->snapshot($company,$provider);
         $event=['id'=>'scheduled-'.(int)$job['id'],'company_id'=>$company,'thread_id'=>null,'kind'=>'scheduled',

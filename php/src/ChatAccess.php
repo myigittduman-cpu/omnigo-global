@@ -13,7 +13,7 @@ final class ChatAccess
 
     public function thread(array $user,int $id,bool $lock=false):array
     {
-        $row=$this->db->one('SELECT t.* FROM chat_threads t JOIN chat_members m ON m.thread_id=t.id WHERE t.id=? AND m.user_id=?'
+        $row=$this->db->one('SELECT t.* FROM chat_threads t JOIN chat_members m ON m.thread_id=t.id WHERE t.id=? AND m.user_id=? AND '.PortalCompanies::related($this->db,'t.company_id')
             .($lock?$this->db->lock():''),[$id,$user['id']]);
         if(!$row||!self::permits($user,$row))Http::fail(404,'Sohbet bulunamadı.');
         return $row;
@@ -29,7 +29,7 @@ final class ChatAccess
     {
         if($user['role']==='client')$company=(int)$user['company_id'];
         $rows=$this->db->all('SELECT u.id,u.name,u.role,COALESCE(s.last_seen,0) last_seen FROM '.self::ACCOUNTS.
-            " LEFT JOIN chat_presence s ON s.user_id=u.id WHERE ".self::ACTIVE.
+            " LEFT JOIN chat_presence s ON s.user_id=u.id WHERE ".self::ACTIVE.' AND '.PortalCompanies::related($this->db,'u.company_id').
             " AND u.id<>? AND (u.role='admin' OR (u.role='client' AND u.company_id=?)) ORDER BY u.role,u.name LIMIT 250",
             [$user['id'],$company??0]);
         return array_map(self::publicAccount(...),$rows);
@@ -43,7 +43,7 @@ final class ChatAccess
     public function participants(array $user,array $ids,bool $group=false):?int
     {
         $in=implode(',',array_fill(0,count($ids),'?'));
-        $rows=$this->db->all("SELECT u.id,u.role,u.company_id FROM ".self::ACCOUNTS." WHERE ".self::ACTIVE." AND u.id IN ($in)",$ids);
+        $rows=$this->db->all("SELECT u.id,u.role,u.company_id FROM ".self::ACCOUNTS." WHERE ".self::ACTIVE.' AND '.PortalCompanies::related($this->db,'u.company_id')." AND u.id IN ($in)",$ids);
         $companies=[];
         foreach($rows as $row){
             if($group&&$user['role']==='client'&&$row['role']==='admin')Http::fail(403,'Grup sohbetine yalnız kendi mağazanızdaki kullanıcıları ekleyebilirsiniz.');

@@ -95,7 +95,7 @@ final class ApplicationPageStore
             foreach($companyIds as $id)if(!is_int($id)||$id<1)Http::fail(400,'Seçili mağazaları kontrol edin.');
             $companyIds=array_values(array_unique($companyIds));
             if($scope==='selected'&&!$companyIds)Http::fail(400,'Seçili mağaza kapsamı için en az bir mağaza seçin.');
-            if($scope==='selected'&&count($this->db->all('SELECT id FROM companies WHERE id IN ('.implode(',',array_fill(0,count($companyIds),'?')).')',$companyIds))!==count($companyIds))Http::fail(400,'Seçilen mağazalardan biri bulunamadı.');
+            if($scope==='selected'&&count($this->db->all('SELECT id FROM companies WHERE '.PortalCompanies::visible($this->db).' AND id IN ('.implode(',',array_fill(0,count($companyIds),'?')).')',$companyIds))!==count($companyIds))Http::fail(400,'Seçilen mağazalardan biri bulunamadı.');
             $result[]=['slug'=>$slug,'title'=>Validation::text($page['title']??null,'Sayfa adı',80),'summary'=>Validation::text($page['summary']??'','Sayfa açıklaması',240,true),'role'=>$role,'scope'=>$scope,'companyIds'=>$scope==='all'?[]:$companyIds,'layout'=>$layout,'menuGroup'=>$group,'content'=>Validation::text($page['content']??null,'Sayfa içeriği',8000),'notice'=>Validation::text($page['notice']??'','Bilgi notu',500,true),'actionLabel'=>Validation::text($page['actionLabel']??'','Bağlantı metni',60,true),'actionUrl'=>ApplicationPageUrl::validate($page['actionUrl']??null)];
         }
         return $result;

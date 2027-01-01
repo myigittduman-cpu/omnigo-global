@@ -12,7 +12,7 @@ final class AccountDirectory
     }
     public function row(int $id):array
     {
-        $row=$this->db->one($this->query().' WHERE u.id=?',[$id]);
+        $row=$this->db->one($this->query().' WHERE u.id=? AND '.PortalCompanies::related($this->db,'u.company_id'),[$id]);
         if(!$row||$row['deleted_at']!==null||($row['role']==='client'&&$row['company_id']===null))Http::fail(404,'Kullanıcı bulunamadı.');
         return $row;
     }
@@ -29,7 +29,7 @@ final class AccountDirectory
     public function listing(array $actor,array $filter):array
     {
         Security::admin($actor);
-        $page=max(1,min(100000,(int)($filter['page']??1)));$where=['p.deleted_at IS NULL',"(u.role='admin' OR u.company_id IS NOT NULL)"];$params=[];
+        $page=max(1,min(100000,(int)($filter['page']??1)));$where=['p.deleted_at IS NULL',PortalCompanies::related($this->db,'u.company_id'),"(u.role='admin' OR u.company_id IS NOT NULL)"];$params=[];
         $search=trim((string)($filter['q']??''));if(mb_strlen($search)>150)Http::fail(400,'Arama metni çok uzun.');
         if($search!==''){$where[]='(LOWER(u.name) LIKE ? OR LOWER(u.email) LIKE ? OR LOWER(n.username) LIKE ?)';$term='%'.mb_strtolower($search).'%';array_push($params,$term,$term,$term);}
         if(($filter['role']??'')!==''){$where[]='u.role=?';$params[]=Validation::choice($filter['role'],['admin','client']);}
@@ -40,7 +40,7 @@ final class AccountDirectory
         $total=(int)$this->db->one('SELECT COUNT(*) AS total FROM ('.$sql.') directory_count',$params)['total'];
         $pages=max(1,(int)ceil($total/$size));$page=min($page,$pages);
         $rows=$this->db->all($sql.' ORDER BY u.id DESC LIMIT '.$size.' OFFSET '.(($page-1)*$size),$params);
-        return ['items'=>array_map(self::publicRow(...),$rows),'page'=>$page,'pageSize'=>$size,'pageCount'=>$pages,'total'=>$total,'hasMore'=>$page<$pages,'companies'=>$this->db->all('SELECT id,name FROM companies ORDER BY name')];
+        return ['items'=>array_map(self::publicRow(...),$rows),'page'=>$page,'pageSize'=>$size,'pageCount'=>$pages,'total'=>$total,'hasMore'=>$page<$pages,'companies'=>PortalCompanies::all($this->db,alphabetical:true)];
     }
     public function assertRevision(array $row,mixed $value):void
     {

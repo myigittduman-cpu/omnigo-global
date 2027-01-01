@@ -11,6 +11,7 @@ final class MonthlyClosingReport
     {
         $policy=new CustomerPermissions($this->db,$company);
         $policy->require($user,'overview');
+        if(!PortalCompanies::find($this->db,$company))Http::fail(404,'Mağaza bulunamadı.');
         $clock=($clock??new \DateTimeImmutable('now'))->setTimezone(new \DateTimeZone('Europe/Istanbul'));
         [$from,$to]=self::range($month,$clock);
         $access=$policy->access($user,$to);

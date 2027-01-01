@@ -24,8 +24,8 @@ test('PHP HTTP: firma izolasyonu, kurulum kilidi, CSRF, tutarlar, kayıt çakı�
  const init=join(dir,'init.php');
  writeFileSync(init,`<?php require ${phpLiteral(join(runtime,'bootstrap.php'))}; $db=new \\Omnigo\\Database((require ${phpLiteral(config)})['database']); $db->pdo->exec(file_get_contents(${phpLiteral(join(root,'php/tests/schema.sqlite.sql'))})); \\Omnigo\\SupportSchema::migrate($db); \\Omnigo\\NotificationSchema::migrate($db); \\Omnigo\\DeliverySchema::install($db); \\Omnigo\\ShipmentSchema::install($db); \\Omnigo\\ClientSessionOperator::install($db);`);
  writeFileSync(init,readFileSync(init,'utf8')+` require ${phpLiteral(join(root,'php/tests/support/http-fixture-schema.php'))};installHttpFixtureSchema($db);`);
- let result=spawnSync(php,[init],{encoding:'utf8'});assert.equal(result.status,0,result.stderr);
- const server=spawn(php,['-S',`127.0.0.1:${port}`,'-t',join(root,'deploy/portal/public'),join(runtime,'tests/router.php')],{env:{...process.env,OMNIGO_CONFIG:config},stdio:['ignore','pipe','pipe']});
+ let result=spawnSync(php,[init],{encoding:'utf8',windowsHide:true});assert.equal(result.status,0,result.stderr);
+ const server=spawn(php,['-S',`127.0.0.1:${port}`,'-t',join(root,'deploy/portal/public'),join(runtime,'tests/router.php')],{windowsHide:true,env:{...process.env,OMNIGO_CONFIG:config},stdio:['ignore','pipe','pipe']});
  let logs='';server.stderr.on('data',x=>logs+=x);
  const request=async(path,method='GET',data,auth={})=>{
   const response=await fetch(base+'/api'+path,{method,headers:{'Content-Type':'application/json',...(auth.cookie?{Cookie:auth.cookie}:{}),...(auth.csrf?{'X-CSRF-Token':auth.csrf}:{}),...(auth.grant?{'X-Omnigo-Management-Grant':auth.grant}:{}),...(auth.operatorToken?{'X-Omnigo-Operator':auth.operatorToken}:{}),...(auth.origin?{Origin:auth.origin}:{})},...(data?{body:JSON.stringify(data)}:{})});
@@ -43,6 +43,7 @@ test('PHP HTTP: firma izolasyonu, kurulum kilidi, CSRF, tutarlar, kayıt çakı�
   assert.equal((await request('/companies','POST',{name:'İkinci firma'},{cookie:admin.cookie})).status,403);
   assert.equal((await request('/companies','POST',{name:'İkinci firma'},{...admin,origin:'https://attacker.test'})).status,403);
   assert.equal((await request('/companies','POST',{name:'Geçersiz kaynak',stockSourceModel:'unknown'},admin)).status,400);
+  assert.equal((await request('/companies','POST',{name:'Omnigo Auto DNS Test 123456789abc'},admin)).status,400);
   const servicePreferences={price:'external',invoice:'accounting',shipping:'marketplace'};
   const second=await request('/companies','POST',{name:'İkinci firma',stockSourceModel:'parasut',servicePreferences},admin);assert.equal(second.status,201);
   const fresh={cookie:admin.cookie,csrf:admin.csrf},scope='?company='+second.data.id;
@@ -99,7 +100,15 @@ test('PHP HTTP: firma izolasyonu, kurulum kilidi, CSRF, tutarlar, kayıt çakı�
   const minimal=await request('/companies','POST',{name:'Standart müşteri',modules:{shipments:false,deliveries:false}},admin);assert.equal(minimal.status,201);
   const minimalId=minimal.data.id,month=new Date().toISOString().slice(0,7);
   const clean=await request('/dashboard?company='+minimalId+'&month='+month,'GET',null,admin);assert.equal(clean.status,200);assert.deepEqual(clean.data.modules,{shipments:false,deliveries:false});
-  for(const kind of ['sales','payments','tasks','reports'])assert.deepEqual(clean.data[kind],[]);
+  for(const kind of ['payments','tasks','reports'])assert.deepEqual(clean.data[kind],[]);
+  if(month>='2027-01'){
+   assert.deepEqual(clean.data.sales.map(row=>row.channel),clean.data.channels.map(channel=>channel.name));
+   for(const row of clean.data.sales){
+    assert.equal(row.partial,true);
+    for(const key of ['orders','grossCents','returnCents','cancelCents','policyRevenueCents'])assert.equal(row[key],null);
+   }
+  }else assert.deepEqual(clean.data.sales,[]);
+  assert.ok((await request('/companies','GET',null,admin)).data.some(row=>row.id===minimalId));
   assert.equal(clean.data.channels.length,6);assert.ok(clean.data.channels.every(channel=>channel.storeName===''&&channel.connection==='not_connected'));
   assert.equal((await request('/shipments?company='+minimalId,'GET',null,admin)).status,403);
   assert.equal((await request('/admin/delivery/orders?company='+minimalId,'GET',null,admin)).status,403);

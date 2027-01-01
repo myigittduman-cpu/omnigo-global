@@ -27,7 +27,7 @@ final class InboxIntentSummary
     public static function collect(Database $db): array
     {
         try {
-            $companies = $db->all('SELECT id FROM companies WHERE id>0 ORDER BY id LIMIT '.(self::MAX_COMPANIES + 1));
+            $companies = PortalCompanies::all($db,limit:self::MAX_COMPANIES+1);
             if (count($companies) > self::MAX_COMPANIES) {
                 throw new \OverflowException();
             }

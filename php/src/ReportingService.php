@@ -16,6 +16,7 @@ final class ReportingService
         [$previousFrom,$previousTo]=ReportPeriod::previous($from,$to,$historyPreset);
         $longRange=$start->diff($end)->days>365;
         return $this->db->transaction(function()use($user,$company,$from,$to,$channel,$start,$end,$clock,$zone,$previousFrom,$previousTo,$historyPreset,$longRange,$allowPartial) {
+            $companyRow=PortalCompanies::find($this->db,$company)??Http::fail(404,'Mağaza bulunamadı.');
             $protected=$user['role']==='client'&&(new CustomerPermissions($this->db,$company))->protectsLifecycle($user,$to);
             $markets=array_values(array_filter(CustomerMarketplaces::pageChannels($this->db,$company,$user,$channel),fn($c)=>MarketplaceVisibility::visible($c['name'])&&($user['role']==='admin'||$c['status']==='active'||!empty($c['historical']))&&($channel==='all'||$c['name']===$channel)));
             if($channel!=='all'&&!$markets)Http::fail(404,'Pazaryeri bulunamadı.');
@@ -129,7 +130,6 @@ final class ReportingService
                 if(!$prior['available']||$prior['partialHistory']||new \DateTimeImmutable($prior['asOf'])<$webCutoff)$comparison=false;
                 else self::addTotals($previous,$prior['totals'],true);
             }
-            $companyRow=$this->db->one('SELECT id,name FROM companies WHERE id=?',[$company]);
             if($from>=SalesPolicy::START)SalesPolicy::decorate($current,!$admin,$refundsVerified);
             if($comparison&&$previousFrom>=SalesPolicy::START)SalesPolicy::decorate($previous,!$admin,isset($previous['returnCents']));
             if($unified&&$incomplete&&!$allowPartial){

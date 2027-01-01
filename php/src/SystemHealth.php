@@ -25,7 +25,7 @@ final class SystemHealth
             $add('transfers','Aktarım görevleri',$failed||$late?'error':'healthy',$count.' görev · '.$failed.' hatalı / durdurulmuş · '.$late.' geciken / takılan.',null,$jobs);
         }catch(\Throwable){$add('transfers','Aktarım görevleri','error','Görev durumları okunamadı; yönetici incelemesi gerekiyor.');}
         if(IntegrationImportSchema::tableAvailable($this->db,'inventory_commands','state')){
-            $count=(int)$this->db->one("SELECT COUNT(*) total FROM inventory_commands WHERE state='failed'")['total'];
+            $count=(int)$this->db->one("SELECT COUNT(*) total FROM inventory_commands WHERE state='failed' AND ".PortalCompanies::related($this->db,'company_id'))['total'];
             $add('commands','Stok ve fiyat işlemleri',$count?'warning':'healthy',$count.' başarısız kayıt; otomatik yeniden gönderim yapılmadı.');
         }
         $free=$disk['free']??@disk_free_space($this->storage);$total=$disk['total']??@disk_total_space($this->storage);
@@ -39,7 +39,7 @@ final class SystemHealth
     {
         // Bilerek manuel yönetilen hakedişler otomatik aktarım arızası sayılmaz.
         $delayed="(j.state='running' AND COALESCE(j.lease_until,0)<?) OR (j.state='pending' AND COALESCE(j.next_run,0)<?)";
-        $automatic="j.provider NOT LIKE '% Hakediş'";
+        $automatic="j.provider NOT LIKE '% Hakediş' AND ".PortalCompanies::related($this->db,'j.company_id');
         $boundaries=[$now-300,$now-1800];
         $count=(int)$this->db->one("SELECT COUNT(*) total FROM jobs j WHERE $automatic")['total'];
         $rows=$this->db->all("SELECT j.company_id,c.name company,j.provider,j.state,j.error,j.attempts,j.next_run

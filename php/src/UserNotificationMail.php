@@ -10,7 +10,7 @@ final class UserNotificationMail
     {
         $count=0;
         $admin=$this->db->one("SELECT id FROM users WHERE role='admin' ORDER BY id LIMIT 1");if(!$admin)return 0;
-        foreach($this->db->all('SELECT id,name FROM companies ORDER BY id') as $company){
+        foreach(PortalCompanies::all($this->db) as $company){
             $id=(int)$company['id'];
             $this->db->one('SELECT id FROM companies WHERE id=?'.$this->db->lock(),[$id]);
             $key='user-mail-cursor-'.$id;

@@ -41,7 +41,7 @@ final class InboxRejections
 
     public function count(int $user, ?int $company, ?string $provider): int
     {
-        $scope = $company === null ? '' : ' AND t.company_id=?';
+        $scope = ' AND '.PortalCompanies::related($this->db,'t.company_id').($company === null ? '' : ' AND t.company_id=?');
         $filter = $provider === null ? '' : ' AND t.provider=?';
         $row = $this->db->one('SELECT COUNT(*) AS n FROM inbox_threads t'.InboxStatus::replyJoin().' WHERE '
             .self::reviewable().' AND '.$this->unreviewed('?').$scope.$filter,

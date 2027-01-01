@@ -202,7 +202,7 @@ final class Application
         if ($path==='/api/me' && $method==='GET') Http::json(['user'=>Security::publicUser($user),'csrf'=>$user['csrf'],'demo'=>false,'keepSession'=>SessionLifetime::persistent((int)$user['session_expires']),'reviewEnvironment'=>!empty($this->config['store_review'])]);
         if ($path==='/api/logout' && $method==='POST') { $this->security->logout($user); Http::json((object)[]); }
         if ($path==='/api/companies' && $method==='GET') {
-            $rows = $user['role']==='admin' ? $this->db->all('SELECT * FROM companies ORDER BY id') : $this->db->all('SELECT * FROM companies WHERE id=?',[$user['company_id']]);
+            $rows = PortalCompanies::forUser($this->db,$user);
             $pilot=$user['role']==='admin'?MarketplaceStockPilot::load():null;
             Http::json(array_map(fn($r)=>['id'=>(int)$r['id'],'name'=>$r['name'],...(new CustomerManagement($this->db))->profile((int)$r['id'],false),
                 ...($pilot&&MarketplaceStockJob::allowed($this->db,$pilot,(int)$r['id'])?['marketplaceStockPilot'=>true]:[])],$rows));

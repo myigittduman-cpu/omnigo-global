@@ -10,13 +10,13 @@ const root=resolve(import.meta.dirname,'../..'),php=process.env.PHP_BINARY;
 if(!php)throw Error('PHP_BINARY belirtilmeli.');
 const literal=value=>"'"+value.replaceAll('\\','/').replaceAll("'","\\'")+"'";
 
-test('HTTP: özel sayfa yönetimi yalnız yetkili hesapta; rol, mağaza, CSRF ve sürüm sınırları korunur',async()=>{
+test('HTTP: özel sayfa yönetimi yalnız yöneticilerde, geçici mağaza kapsam dışı, rol, mağaza, CSRF ve sürüm sınırları korunur',async()=>{
  const folder=mkdtempSync(join(tmpdir(),'omnigo-pages-http-'));
  const probe=createServer().listen(0,'127.0.0.1');await once(probe,'listening');const port=probe.address().port;await new Promise(r=>probe.close(r));
  const origin='http://127.0.0.1:'+port,password='Only-Synthetic-Page-Test-2026!',config=join(folder,'config.php');
  writeFileSync(config,`<?php return ['origin'=>${literal(origin)},'database'=>['dsn'=>${literal('sqlite:'+join(folder,'test.sqlite'))}]];`);
  const fixture=join(folder,'seed.php');
- writeFileSync(fixture,`<?php require ${literal(join(root,'php/bootstrap.php'))};require ${literal(join(root,'php/tests/support/http-fixture-schema.php'))};$config=require ${literal(config)};$db=new \\Omnigo\\Database($config['database']);$db->pdo->exec(file_get_contents(${literal(join(root,'php/tests/schema.sqlite.sql'))}));installHttpFixtureSchema($db);$db->run("INSERT INTO companies VALUES(1,'Örnek Bir'),(2,'Örnek İki')");$hash=\\Omnigo\\Security::hashPassword(${literal(password)});foreach([[1,'yigit.duman@omnigoglobal.com','Yiğit Duman','admin',null],[2,'other@example.test','Diğer Yönetici','admin',null],[3,'client@example.test','Örnek Müşteri','client',1],[4,'second@example.test','İkinci Müşteri','client',2]] as $user)$db->run('INSERT INTO users(id,email,name,password,role,company_id) VALUES(?,?,?,?,?,?)',[$user[0],$user[1],$user[2],$hash,$user[3],$user[4]]);`);
+ writeFileSync(fixture,`<?php require ${literal(join(root,'php/bootstrap.php'))};require ${literal(join(root,'php/tests/support/http-fixture-schema.php'))};$config=require ${literal(config)};$db=new \\Omnigo\\Database($config['database']);$db->pdo->exec(file_get_contents(${literal(join(root,'php/tests/schema.sqlite.sql'))}));installHttpFixtureSchema($db);$db->run("INSERT INTO companies VALUES(1,'Örnek Bir'),(2,'Örnek İki'),(3,'Omnigo Minute DNS Test abcdef012345')");$hash=\\Omnigo\\Security::hashPassword(${literal(password)});foreach([[1,'yigit.duman@omnigoglobal.com','Yiğit Duman','admin',null],[2,'other@example.test','Diğer Yönetici','admin',null],[3,'client@example.test','Örnek Müşteri','client',1],[4,'second@example.test','İkinci Müşteri','client',2]] as $user)$db->run('INSERT INTO users(id,email,name,password,role,company_id) VALUES(?,?,?,?,?,?)',[$user[0],$user[1],$user[2],$hash,$user[3],$user[4]]);`);
  const seeded=spawnSync(php,[fixture],{encoding:'utf8',windowsHide:true});assert.equal(seeded.status,0,seeded.stderr);
  const server=spawn(php,['-d','extension=fileinfo','-S',`127.0.0.1:${port}`,'-t',join(root,'public'),join(root,'php/tests/router.php')],{windowsHide:true,env:{...process.env,OMNIGO_CONFIG:config},stdio:'ignore'});
  const request=async(path,method='GET',data,auth={},extra={})=>{
@@ -29,11 +29,24 @@ test('HTTP: özel sayfa yönetimi yalnız yetkili hesapta; rol, mağaza, CSRF ve
   const owner=await login('yigit.duman@omnigoglobal.com'),other=await login('other@example.test'),client=await login('client@example.test'),second=await login('second@example.test');
   const route='/account/page-builder';
   assert.equal((await request(route)).status,401);
-  assert.equal((await request(route,'GET',undefined,other)).status,403);
+  const otherAdmin=await request(route,'GET',undefined,other);
+  assert.equal(otherAdmin.status,200);
   assert.equal((await request(route,'GET',undefined,client)).status,403);
   const initial=await request(route,'GET',undefined,owner);assert.equal(initial.status,200);
+  assert.deepEqual(otherAdmin.data,initial.data);
+  for(const actor of [owner,other]){
+   assert.deepEqual((await request('/companies','GET',undefined,actor)).data.map(row=>row.id),[1,2]);
+   for(const url of ['/dashboard','/custom-pages','/overview/monthly-closing','/admin/month-closing','/analytics/report','/analytics/sales-map','/payments/calendar']){
+    const result=await request(url+'?company=3&month=2027-01&from=2027-01-01&to=2027-01-31','GET',undefined,actor);
+    assert.equal(result.status,404,url);
+    assert.doesNotMatch(JSON.stringify(result.data),/Minute DNS/);
+   }
+  }
+  assert.deepEqual((await request('/companies','GET',undefined,client)).data.map(row=>row.id),[1]);
   const page=(slug,role='both',scope='all',companyIds=[])=>({slug,title:'Örnek sayfa',content:'Örnek içerik',role,scope,companyIds,menuGroup:'operations'});
   const body={version:initial.data.draft.version,items:[page('ortak'),page('yonetici','admin'),page('magaza','client','selected',[1])]};
+  assert.equal((await request(route,'PUT',body,client)).status,403);
+  assert.equal((await request(route,'PUT',{...body,items:[page('gecici','both','selected',[3])]},other)).status,400);
   assert.equal((await request(route,'PUT',body,{cookie:owner.cookie})).status,403);
   assert.equal((await request(route,'PUT',body,owner,{Origin:'https://other.example.test'})).status,403);
   const saved=await request(route,'PUT',body,owner);assert.equal(saved.status,200);

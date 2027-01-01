@@ -29,7 +29,7 @@ final class AssistantSales
         $admin=($user['role']??null)==='admin';
         if(!$admin&&(($user['role']??null)!=='client'||(int)($user['company_id']??0)!==$company))return '';
         if($intent==='compare'&&(!$admin||!empty($user['company_id'])))return '';
-        if(!$this->db->one('SELECT id FROM companies WHERE id=?',[$company]))return '';
+        if(!PortalCompanies::find($this->db,$company))return '';
         $today=new DateTimeImmutable('today',new DateTimeZone('Europe/Istanbul'));
         [$from,$to]=$intent==='summary'?[$today->format('Y-m-d'),$today->format('Y-m-d')]:self::period($today,$question,$intent);
         $access=$admin?[]:(new CustomerPermissions($this->db,$company))->access($user,$to);
@@ -39,7 +39,7 @@ final class AssistantSales
         if($intent==='profit')return $allowed('financeProfitability')&&$amounts?$this->profit($user,$company,$from,$to):'';
         if($intent==='compare'){
             $lines=[];
-            foreach($this->db->all('SELECT id,name FROM companies ORDER BY id') as $store){
+            foreach(PortalCompanies::all($this->db) as $store){
                 $lines[]=$store['name'].' · '.$this->sales($user,(int)$store['id'],$from,$to,'analytics','compare');
             }
             return implode("\n",$lines);

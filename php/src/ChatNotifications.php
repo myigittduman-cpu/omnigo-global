@@ -45,7 +45,7 @@ final class ChatNotifications
         $row=$this->db->one("SELECT t.id AS thread_id,b.nonce,b.sender_id,t.company_id,u.id recipient,u.role,u.company_id recipient_company FROM chat_push_refs r
             JOIN chat_messages b ON b.id=r.message_id JOIN chat_threads t ON t.id=b.thread_id
             JOIN chat_members m ON m.thread_id=t.id JOIN users u ON u.id=m.user_id ".ChatAccess::ACCOUNT_STATE."
-            WHERE r.job_id=? AND m.user_id=? AND b.sender_id<>m.user_id AND b.deleted_at IS NULL AND ".ChatAccess::ACTIVE,
+            WHERE r.job_id=? AND m.user_id=? AND b.sender_id<>m.user_id AND b.deleted_at IS NULL AND ".ChatAccess::ACTIVE.' AND '.PortalCompanies::related($this->db,'t.company_id'),
             [$job,$device['user_id']]);
         if(!$row||!ChatAccess::permits(['role'=>$row['role'],'company_id'=>$row['recipient_company']],$row))return null;
         return $this->presentation($row,$job,$row['role']);
@@ -58,6 +58,7 @@ final class ChatNotifications
         $args=[$user['id'],$after,$latest];
         $scope='';
         if($user['role']==='client'){$scope=' AND t.company_id=?';$args[]=$user['company_id'];}
+        $scope.=' AND '.PortalCompanies::related($this->db,'t.company_id');
         $rows=$this->db->all("SELECT b.id,b.thread_id,b.nonce,b.sender_id FROM chat_messages b JOIN chat_threads t ON t.id=b.thread_id
             JOIN chat_members m ON m.thread_id=t.id WHERE m.user_id=? AND b.sender_id<>m.user_id
               AND b.id>? AND b.id<=? AND b.id>m.read_id AND b.deleted_at IS NULL$scope ORDER BY b.id LIMIT 101",$args);

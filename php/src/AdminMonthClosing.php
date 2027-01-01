@@ -20,7 +20,7 @@ final class AdminMonthClosing
         $clock=($now??new DateTimeImmutable())->setTimezone(new DateTimeZone('Europe/Istanbul'));
         [$from,$to]=MonthlyClosingReport::range($month,$clock);
         $read=function()use($user,$company,$month,$includePanel,$clock,$from,$to):array{
-            if(!$this->db->one('SELECT id FROM companies WHERE id=?',[$company]))Http::fail(404,'Mağaza bulunamadı.');
+            if(!PortalCompanies::find($this->db,$company))Http::fail(404,'Mağaza bulunamadı.');
             if($from<SalesPolicy::START&&$month<$clock->format('Y-m')){
                 $statement=ClosingStatement::read($this->db,$company,$month,$this->statementDirectory??dirname(__DIR__).'/storage');
                 if($statement!==null)return $includePanel?$statement:self::forStore($statement);

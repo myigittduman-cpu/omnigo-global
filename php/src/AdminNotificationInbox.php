@@ -10,7 +10,7 @@ final class AdminNotificationInbox
     private function companies(array $user): array
     {
         if(($user['role']??'')!=='admin')Http::fail(403,'Bu bildirim alanı Omnigo yöneticilerine aittir.');
-        return array_map('intval',array_column($this->db->all('SELECT id FROM companies ORDER BY id'),'id'));
+        return array_map('intval',array_column(PortalCompanies::all($this->db),'id'));
     }
 
     public function listing(array $user,string $filter,string $category): array
@@ -38,7 +38,7 @@ final class AdminNotificationInbox
             foreach($feed->present($company,array_values($rows),$user) as $index=>$item)$presented[$position[$index]]=['companyId'=>$company,...$item];
         }
         ksort($presented);
-        $undo=$this->db->one('SELECT dismissal_id FROM notification_states WHERE user_id=? AND dismissal_id IS NOT NULL AND '.NotificationCategory::statePredicate($category).' ORDER BY dismissed_at DESC LIMIT 1',[(int)$user['id']]);
+        $undo=$this->db->one('SELECT dismissal_id FROM notification_states WHERE user_id=? AND dismissal_id IS NOT NULL AND '.PortalCompanies::related($this->db,'company_id').' AND '.NotificationCategory::statePredicate($category).' ORDER BY dismissed_at DESC LIMIT 1',[(int)$user['id']]);
         return ['items'=>array_values($presented),'hasMore'=>false,'category'=>$category,'counts'=>$counts,'categoryCounts'=>$categories,'totalUnread'=>$totalUnread,'availableAdminCategories'=>array_values($available),'through'=>(object)$through,'undoId'=>$undo['dismissal_id']??null];
     }
 

@@ -23,7 +23,7 @@ final class Security
     {
         if (!is_scalar($id) || !ctype_digit((string)$id) || (int)$id < 1) Http::fail(400,'Firma seçin.');
         if ($user['role'] !== 'admin' && (int)$id !== (int)$user['company_id']) Http::fail(403,'Bu firmaya erişemezsiniz.');
-        if (!$this->db->one('SELECT id FROM companies WHERE id=?',[(int)$id])) Http::fail(404,'Firma bulunamadı.');
+        if (!PortalCompanies::find($this->db,(int)$id)) Http::fail(404,'Firma bulunamadı.');
         return (int)$id;
     }
     private function cookie(string $token, int $expires): void

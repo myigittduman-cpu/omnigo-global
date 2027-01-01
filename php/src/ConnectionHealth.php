@@ -212,7 +212,7 @@ final class ConnectionHealth
 
     public function observeGrace(int $deadline,int $afterCompany=0):int
     {
-        $companies=$this->db->all('SELECT DISTINCT company_id FROM jobs WHERE company_id>? ORDER BY company_id LIMIT 10',[$afterCompany]);
+        $companies=$this->db->all('SELECT DISTINCT company_id FROM jobs WHERE company_id>? AND '.PortalCompanies::related($this->db,'company_id').' ORDER BY company_id LIMIT 10',[$afterCompany]);
         $cursor=$afterCompany;
         foreach($companies as $company){
             if(time()>=$deadline)return $cursor;
@@ -226,7 +226,9 @@ final class ConnectionHealth
     private function collect(array $user,int $page,?int $selectedCompany,bool $observeOnly,bool $readOnly=false,array &$priceTimes=[]):array
     {
         if($page<0||$page>10000)Http::fail(400,'Sayfa numarası geçersiz.');
-        $offset=$page*20;$companies=$selectedCompany===null?$this->db->all('SELECT id,name FROM companies ORDER BY id LIMIT 21 OFFSET '.$offset):$this->db->all('SELECT id,name FROM companies WHERE id=?',[$selectedCompany]);
+        $companies=$selectedCompany===null
+            ?PortalCompanies::all($this->db,limit:21,offset:$page*20)
+            :PortalCompanies::selected($this->db,$selectedCompany);
         if($selectedCompany!==null&&!$companies)Http::fail(404,'Firma bulunamadı.');
         if($selectedCompany!==null)$page=0;
         $hasMore=count($companies)>20;$companies=array_slice($companies,0,20);$items=[];

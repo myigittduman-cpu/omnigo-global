@@ -143,7 +143,7 @@ final class InboxRepository
         if($table&&!$this->db->pdo->inTransaction())
             return $this->db->transaction(fn()=>$this->summary($user,$page,$unreadOnly,$company,$status,$provider,$search,$pageSize,$sort,$table,$interactive));
         $interactive=$table&&($interactive??($pageSize===10));
-        $scope=$company===null?'':' AND t.company_id=?';$args=$company===null?[$user]:[$user,$company];
+        $scope=' AND '.PortalCompanies::related($this->db,'t.company_id').($company===null?'':' AND t.company_id=?');$args=$company===null?[$user]:[$user,$company];
         if(!in_array($status,InboxStatus::FILTERS,true))Http::fail(400,'Mesaj durumu geçersiz.');
         $includeTombstones=$table&&$status==='rejected'&&!$unreadOnly;
         [$filters,$parameters]=InboxQuestionFilters::selection($this->db,null,$search,$includeTombstones);
@@ -236,7 +236,7 @@ final class InboxRepository
         $effective=InboxStatus::displayed();
         $reply=InboxStatus::replyJoin();
         $active=InboxQuestionWindow::activeMessageSql($this->db);
-        $filters=["($effective)='waiting'","EXISTS(SELECT 1 FROM inbox_messages m WHERE m.thread_id=t.id AND m.inbound=1 AND $active)"];
+        $filters=[PortalCompanies::related($this->db,'t.company_id'),"($effective)='waiting'","EXISTS(SELECT 1 FROM inbox_messages m WHERE m.thread_id=t.id AND m.inbound=1 AND $active)"];
         $parameters=[];
         if($company!==null){$filters[]='t.company_id=?';$parameters[]=$company;}
         if($provider!==null){$filters[]='t.provider=?';$parameters[]=$provider;}
@@ -298,7 +298,7 @@ final class InboxRepository
     }
     public function markRead(int $user,int $message,?int $company=null): void
     {
-        $scope=$company===null?'':' AND t.company_id=?';
+        $scope=' AND '.PortalCompanies::related($this->db,'t.company_id').($company===null?'':' AND t.company_id=?');
         if(!$this->db->one("SELECT m.id FROM inbox_messages m JOIN inbox_threads t ON t.id=m.thread_id WHERE m.id=? AND m.inbound=1$scope",$company===null?[$message]:[$message,$company]))Http::fail(404,'Bildirim bulunamadı.');
         $sql=$this->db->mysql()?'INSERT IGNORE':'INSERT OR IGNORE';$this->db->run("$sql INTO inbox_reads(user_id,message_id) VALUES(?,?)",[$user,$message]);
     }

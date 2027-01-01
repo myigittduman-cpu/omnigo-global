@@ -33,6 +33,7 @@ final class AccountDirectoryRoutes
                 WebsiteOwnerAccess::requireOwner($this->db,$actor);
                 $company=filter_var($_GET['company']??null,FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);
                 if(!$company||$_GET['webAccess']!=='1')Http::fail(400,'Mağaza seçin.');
+                if(!PortalCompanies::find($this->db,$company))Http::fail(404,'Mağaza bulunamadı.');
                 if(isset($_GET['operation'])){
                     if(!class_exists(WebsiteOwnerOperations::class))Http::fail(503,'Bakım araçları hazırlanıyor.');
                     (new WebsiteOwnerOperations($this->db,dirname(__DIR__).'/storage'))->handle($actor,$company,$method,$_GET['operation']);

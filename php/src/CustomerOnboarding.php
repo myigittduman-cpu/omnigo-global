@@ -17,6 +17,7 @@ final class CustomerOnboarding
     }
     public static function create(Database $db,array $user,string $name,mixed $date,mixed $options=null,mixed $marketplaces=null,mixed $workspacePages=null,mixed $initialPolicy=null,mixed $shippingScope=null,mixed $setupOptions=null,mixed $profileFields=null,mixed $stockSourceModel=null,mixed $servicePreferences=null): int
     {
+        PortalCompanies::requireCustomerName($name);
         $operations=CustomerSetupOperations::validate($stockSourceModel,$servicePreferences);
         $inventory=CustomerSetupOperations::initialInventory($operations);
         $modules=CustomerModules::validate($options??['shipments'=>true,'deliveries'=>true]);$since=self::shipmentStart($date);

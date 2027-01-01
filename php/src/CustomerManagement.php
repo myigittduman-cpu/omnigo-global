@@ -25,6 +25,7 @@ final class CustomerManagement
     public function saveProfile(array $actor, int $company, array $data): void
     {
         $name = Validation::text($data['name']??null,'Firma adı',150);
+        PortalCompanies::requireCustomerName($name);
         $value=self::profileFields($data);
         $this->db->transaction(function() use($actor,$company,$data,$name,$value) {
             $this->db->one('SELECT id FROM companies WHERE id=?'.$this->db->lock(),[$company]);
@@ -82,7 +83,7 @@ final class CustomerManagement
         $email=mb_strtolower(Validation::text($data['email']??null,'E-posta',200));
         if (!filter_var($email,FILTER_VALIDATE_EMAIL) || !is_bool($data['active']??null)) Http::fail(400,'Hesap bilgilerini kontrol edin.');
         TransactionRetry::run($this->db,function() use($actor,$company,$id,$data,$name,$email,$username,$targetCompany) {
-            $companyIds=array_unique([$company,$targetCompany]);sort($companyIds);foreach($companyIds as $companyId)if(!$this->db->one('SELECT id FROM companies WHERE id=?'.$this->db->lock(),[$companyId]))Http::fail(404,'Müşteri bulunamadı.');
+            $companyIds=array_unique([$company,$targetCompany]);sort($companyIds);foreach($companyIds as $companyId)if(!PortalCompanies::find($this->db,$companyId,true))Http::fail(404,'Müşteri bulunamadı.');
             $this->db->one('SELECT id FROM users WHERE id=?'.$this->db->lock(),[$id]);
             $old=$this->customer($company,$id);
             $oldUsername=LoginIdentity::read($this->db,$id);if(array_key_exists('previousUsername',$data)&&$data['previousUsername']!==$oldUsername)Http::fail(409,'Kullanıcı bilgileri değişti. Pencereyi yeniden açın.');

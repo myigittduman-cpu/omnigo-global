@@ -15,6 +15,7 @@ final class SessionDirectory
     public function listing(array $actor,array $filter=[]):array
     {
         $page=max(1,min(10000,(int)($filter['page']??1)));$where="COALESCE(ac.active,1)=1 AND ap.deleted_at IS NULL AND (u.role='admin' OR u.company_id IS NOT NULL) AND (u.id<>? OR s.token IS NOT NULL)";$params=[(int)$actor['id']];
+        $where.=' AND '.PortalCompanies::related($this->db,'u.company_id');
         $target=isset($filter['user'])&&$filter['user']!==''?filter_var($filter['user'],FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]):null;
         if($target===false)Http::fail(400,'Kullanıcı seçimini kontrol edin.');
         if($actor['role']!=='admin'){if($target!==null&&$target!==(int)$actor['id'])Http::fail(403,'Yalnız kendi oturumlarınızı görüntüleyebilirsiniz.');$target=(int)$actor['id'];}

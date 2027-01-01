@@ -9,7 +9,7 @@ final class CustomerPermissionBatch
     public function targets(array $actor):array
     {
         Security::admin($actor);$result=[];
-        foreach($this->db->all('SELECT id,name FROM companies ORDER BY id') as $company){
+        foreach(PortalCompanies::all($this->db) as $company){
             $company['id']=(int)$company['id'];$company['version']=(new CustomerPermissions($this->db,$company['id']))->configuration()['version'];
             $company['users']=(new CustomerManagement($this->db))->users($company['id']);$result[]=$company;
         }return $result;
@@ -27,7 +27,7 @@ final class CustomerPermissionBatch
             $id=$target['companyId'];if(isset($ids[$id])||(!$target['defaults']&&!$target['users'])||($settings&&!$target['defaults']))Http::fail(400,'Müşteri geneli ayarlar için müşterinin varsayılanlarını da seçin.');$ids[$id]=$target;
         }ksort($ids);
         return TransactionRetry::run($this->db,function()use($actor,$ids,$source,$pages,$settings,$cities){
-            foreach($ids as $id=>$target)if(!$this->db->one('SELECT id FROM companies WHERE id=?'.$this->db->lock(),[$id]))Http::fail(404,'Müşteri bulunamadı.');
+            foreach($ids as $id=>$target)if(!PortalCompanies::find($this->db,$id,true))Http::fail(404,'Müşteri bulunamadı.');
             $changed=0;
             foreach($ids as $id=>$target){
                 $policy=new CustomerPermissions($this->db,$id);$config=$policy->configuration();if($config['version']!==$target['version'])Http::fail(409,'Hedef müşterilerden birinin ayarları değişti. Listeyi yenileyip tekrar seçin.');

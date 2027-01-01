@@ -28,7 +28,8 @@ final class OrderNotifications
     {
         $latest=(int)($this->db->one('SELECT MAX(id) AS id FROM order_notifications')['id']??0);
         if($after===null)return ['items'=>[],'cursor'=>$latest,'hasMore'=>false];
-        $rows=$this->db->all("SELECT n.id,n.company_id,n.provider,n.order_key,n.event_type,n.payload,c.name AS company FROM order_notifications n JOIN companies c ON c.id=n.company_id WHERE n.id>? AND n.event_type<>'checkpoint' ORDER BY n.id LIMIT 101",[$after]);
+        $visible=PortalCompanies::visible($this->db,'c.name');
+        $rows=$this->db->all("SELECT n.id,n.company_id,n.provider,n.order_key,n.event_type,n.payload,c.name AS company FROM order_notifications n JOIN companies c ON c.id=n.company_id WHERE n.id>? AND $visible AND n.event_type<>'checkpoint' ORDER BY n.id LIMIT 101",[$after]);
         $items=array_map(fn($r)=>['id'=>(int)$r['id'],'companyId'=>(int)$r['company_id'],'company'=>$r['company'],'provider'=>$r['provider'],'type'=>$r['event_type'],...($r['event_type']==='integration'?['status'=>json_decode($r['payload'],true)['status']??'error']:[])],array_slice($rows,0,100));
         $cursor=$items?end($items)['id']:max($after,$latest);
         $items=array_values(array_filter($items,fn($item)=>!in_array($item['type'],['resolved','integration'],true)));

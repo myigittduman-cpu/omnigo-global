@@ -12,7 +12,7 @@ final class AccountDirectoryWriter
     {
         if($role==='admin')return null;
         $id=filter_var($data['companyId']??null,FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);
-        if(!$id||!$this->db->one('SELECT id FROM companies WHERE id=?',[$id]))Http::fail(400,'Müşteri hesabı için mağaza seçin.');
+        if(!$id||!PortalCompanies::find($this->db,$id))Http::fail(400,'Müşteri hesabı için mağaza seçin.');
         return $id;
     }
     public function save(array $actor,?int $id,array $data):array

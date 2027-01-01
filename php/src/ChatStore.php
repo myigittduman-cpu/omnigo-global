@@ -11,7 +11,7 @@ final class ChatStore
         $company=$user['role']==='client'?(int)$user['company_id']:null;
         $args=[$user['id']];
         if($company!==null)$args[]=$company;
-        $scope=$company===null?'':' AND t.company_id=?';
+        $scope=' AND '.PortalCompanies::related($this->db,'t.company_id').($company===null?'':' AND t.company_id=?');
         $unread="SELECT COUNT(*) FROM chat_messages b WHERE b.thread_id=t.id AND b.sender_id<>m.user_id AND b.id>m.read_id AND b.deleted_at IS NULL";
         $from='FROM chat_threads t JOIN chat_members m ON m.thread_id=t.id WHERE m.user_id=?'.$scope;
         $latest='SELECT COALESCE(MAX(b.id),0) FROM chat_messages b WHERE b.thread_id=t.id';

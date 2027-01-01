@@ -14,7 +14,8 @@ final class DesktopClientNotifications
         if($after<0)Http::fail(400,'Bildirim konumu geçersiz.');
         $policy=new CustomerNotificationPolicy($this->db,$user,(int)$user['company_id']);
         $extra=ClientNotice::predicate($policy,'n.event_type','n.payload','n.id',NotificationResumePolicy::forUser($this->db,(int)$user['company_id'],(int)$user['id']),(int)$user['company_id'],'order');
-        $rows=$this->db->all("SELECT n.*,c.name AS company FROM order_notifications n JOIN companies c ON c.id=n.company_id WHERE n.company_id=? AND ($extra OR (n.event_type='operation' AND n.payload LIKE ?) OR (n.event_type='resolved' AND n.order_key LIKE ?)) AND n.id>? AND n.id<=? ORDER BY n.id LIMIT 101",[(int)$user['company_id'],'%"audience":"client"%','support:'.(int)$user['id'].':%',$after,$latest]);
+        $visible=PortalCompanies::visible($this->db,'c.name');
+        $rows=$this->db->all("SELECT n.*,c.name AS company FROM order_notifications n JOIN companies c ON c.id=n.company_id WHERE n.company_id=? AND $visible AND ($extra OR (n.event_type='operation' AND n.payload LIKE ?) OR (n.event_type='resolved' AND n.order_key LIKE ?)) AND n.id>? AND n.id<=? ORDER BY n.id LIMIT 101",[(int)$user['company_id'],'%"audience":"client"%','support:'.(int)$user['id'].':%',$after,$latest]);
         $more=count($rows)>100;$rows=array_slice($rows,0,100);$items=[];
         foreach($rows as $row){
             try{if(!$policy->permits($row)||StockNotificationScope::skipDelivery($this->db,$row))continue;}catch(\JsonException){continue;}

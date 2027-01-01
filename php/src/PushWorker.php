@@ -26,7 +26,7 @@ final class PushWorker
     $this->completeDelivery($job,$device,$result,$mobile);
     return true;
    }
-   $event=$job['event_id']?$this->db->one('SELECT n.*,c.name AS company FROM order_notifications n JOIN companies c ON c.id=n.company_id WHERE n.id=?',[$job['event_id']]):null;
+   $event=$job['event_id']?$this->db->one('SELECT n.*,c.name AS company FROM order_notifications n JOIN companies c ON c.id=n.company_id WHERE n.id=? AND '.PortalCompanies::visible($this->db,'c.name'),[$job['event_id']]):null;
    if($job['event_id']&&!$event){$this->finish($job,'cancelled');return true;}
    if($event)$event=$devices->enrichEvent($event);
    // Recheck at delivery time so previously queued connection alerts stay quiet too.

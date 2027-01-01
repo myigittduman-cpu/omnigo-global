@@ -42,7 +42,8 @@ final class GmailWorkspaceRoutes
         $connector=$this->connector();
         if(preg_match('~^/api/gmail/assignments/([1-9][0-9]*)$~D',$path,$match)){
             $target=$this->db->one("SELECT * FROM users WHERE id=? AND role IN ('admin','client')",[(int)$match[1]]);
-            if(!$target||!$this->security->active((int)$target['id'])||WebsiteAccountScope::matches($this->db,$target))
+            if(!$target||($target['company_id']!==null&&!PortalCompanies::find($this->db,(int)$target['company_id']))
+                ||!$this->security->active((int)$target['id'])||WebsiteAccountScope::matches($this->db,$target))
                 Http::fail(404,'Portal kullanıcısı bulunamadı.');
             $company=(int)$target['company_id'];
             $owner=(int)$target['id'];
@@ -53,6 +54,7 @@ final class GmailWorkspaceRoutes
         $actor=(int)$user['id'];
         $store=self::field($_GET,'company');
         if($store!==''&&!preg_match('/^[1-9][0-9]{0,9}$/D',$store))Http::fail(400,'Mağaza seçimi geçersiz.');
+        if($store!=='')$this->security->company($user,$store);
         if($path==='/api/gmail/mailboxes'&&$method==='GET'){
             $accounts=[['id'=>'shared','name'=>'Omnigo Global',...$connector->status(0,0)],
                 ['id'=>'personal','name'=>'Kişisel posta kutusu','ownerId'=>$actor,...$connector->status((int)$user['company_id'],$actor)]];

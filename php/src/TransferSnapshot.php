@@ -30,7 +30,7 @@ final class TransferSnapshot
         $now = time();
         $complete = true;
         $stores = [];
-        foreach ($db->all('SELECT id FROM companies ORDER BY id LIMIT '.(self::LIMIT + 1)) as $row) {
+        foreach (PortalCompanies::all($db,limit:self::LIMIT+1) as $row) {
             if (count($stores) === self::LIMIT) { $complete = false; break; }
             $stores[(int)$row['id']] = [
                 'channels'=>[], 'queueErrors'=>[], 'skippedLegacy'=>0, 'unconfigured'=>0, 'inactive'=>0,
@@ -76,9 +76,10 @@ final class TransferSnapshot
         } while ($batch['hasMore'] && $page < self::LIMIT / 20);
         if ($batch['hasMore']) $complete = false;
 
+        $scope = PortalCompanies::related($db,'company_id');
         $query = "SELECT company_id,provider,state,attempts,error,next_run FROM jobs
-            WHERE state IN ('failed','blocked') OR (state='pending' AND (next_run<? OR attempts>0 OR COALESCE(error,'')<>''))
-            OR (state='running' AND (lease_until IS NULL OR lease_until<?)) OR provider LIKE '% Hakediş'
+            WHERE $scope AND (state IN ('failed','blocked') OR (state='pending' AND (next_run<? OR attempts>0 OR COALESCE(error,'')<>''))
+            OR (state='running' AND (lease_until IS NULL OR lease_until<?)) OR provider LIKE '% Hakediş')
             ORDER BY company_id,id LIMIT ".(self::JOB_LIMIT + 1);
         $rows = $db->all($query, [$now - 120, $now]);
         $finance = new MarketplaceServiceHealth($db);
