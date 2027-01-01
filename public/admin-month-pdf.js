@@ -24,7 +24,7 @@ function validate(report){
  const seen=new Set();
  for(const row of [...rows,stats]){
   check(row&&Object.hasOwn(row,'panel')===admin&&Object.hasOwn(row,'unclassified')===admin&&fields.every(field=>Number.isSafeInteger(row[field])&&row[field]>=0));
-  if(admin)check(row.unclassified<=row.revenue);
+  if(admin)check(row.unclassified===0);
   check(row.gross-row.returned-row.customer-(admin?row.panel:0)===row.revenue);
   if(row!==stats){
    check(typeof row.channel==='string'&&row.channel.trim()&&!seen.has(row.channel));
@@ -121,12 +121,7 @@ function drawPage(doc,report,images,rows,index,pages,height){
  text('Pazaryeri bazında aylık dağılım',left,84,12,158,colors.ink,'left',true);
  text(report.rows.length+' kanal',right,84,9,60,colors.muted,'right');
 
- const unresolved=admin&&stats.unclassified>0;
- const columns=unresolved?[
-  ['channel','Pazaryeri',45],['orders','Sipariş adedi',21],['gross','Toplam satış',33],
-  ['returned','İade',26],['customer','İptal',26],['panel','Omnigo iptali',28],
-  ['unclassified','Kaynağı belirsiz',30],['revenue','Ciro',33]
- ]:[['channel','Pazaryeri',48],['orders','Sipariş adedi',24],
+ const columns=[['channel','Pazaryeri',48],['orders','Sipariş adedi',24],
   ['gross','Toplam satış',admin?37:43],['returned','İade',admin?30:39],
   ['customer','İptal',admin?30:39],...(admin?[['panel','Omnigo iptali',32]]:[]),
   ['revenue','Ciro',admin?41:49]];
@@ -185,7 +180,6 @@ function drawPage(doc,report,images,rows,index,pages,height){
   block(left,bottom+6,width,20,colors.shade);
   block(left,bottom+6,.8,20,colors.trim);
   text('Ciro hesabı',left+5,bottom+13,9,90,colors.gold);
-  if(unresolved)text('Kaynağı belirsiz iptaller cirodan düşülmedi.',right-5,bottom+13,9,145,colors.muted,'right');
   text(parts.map(tl).join('  -  ')+'  =  '+tl(stats.revenue),left+5,bottom+21,11,width-10);
  }
  line(left,height-14,right,height-14);

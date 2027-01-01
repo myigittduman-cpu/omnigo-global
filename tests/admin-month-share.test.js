@@ -5,7 +5,7 @@ import {canUseAdminClosing,closingDocument,shareable} from '../public/admin-mont
 
 function report(admin){
  const stats={orders:3,gross:140050,returned:9000,customer:10000,
-  ...(admin?{panel:3050,unclassified:2050}:{}),revenue:admin?118000:121050};
+  ...(admin?{panel:5100,unclassified:0}:{}),revenue:admin?115950:121050};
  return {store:'Örnek Mağaza',month:'2026-12',from:'2026-12-01',to:'2026-12-31',
   admin,rows:[{channel:'Çiçeksepeti',...stats}],stats};
 }
@@ -19,17 +19,19 @@ test('Ay kapanışı ilk aşamada yalnız yetkili yöneticiye açılır',()=>{
  }
 });
 
-test('Kaynağı belirsiz tutar yöneticiye ayrıca gösterilir, iki cirodan da düşülmez',async()=>{
- const manager={...report(true),partial:false,issues:['Kaynağı belirsiz']};
+test('Yönetici iptallerinin tamamı tek sütuna alınır ve yalnız yönetici cirosundan düşülür',async()=>{
+ const manager=report(true);
  const customer=report(false);
  assert.ok(shareable(manager)&&shareable(customer));
- assert.match(closingDocument(manager),/data-unclassified/);
+ assert.match(closingDocument(manager),/data-panel/);
+ assert.doesNotMatch(closingDocument(manager),/belirsiz|data-unclassified/i);
+ assert.equal(customer.stats.revenue-manager.stats.revenue,manager.stats.panel);
  assert.doesNotMatch(closingDocument(customer),/belirsiz|Omnigo iptali|satıcı|data-panel|data-unclassified/i);
  assert.equal((closingDocument(customer).match(/scope="col"/g)||[]).length,6);
  assert.ok((await createMonthClosingFile(manager)).blob.size>0);
  for(const data of [customer,manager]){
-  data.rows[0].revenue-=manager.stats.unclassified;
-  data.stats.revenue-=manager.stats.unclassified;
+  data.rows[0].revenue-=2050;
+  data.stats.revenue-=2050;
   assert.equal(shareable(data),false);
   await assert.rejects(createMonthClosingFile(data),/doğrulanamadı/);
  }
@@ -68,6 +70,7 @@ test('Önizlemenin dosyası korunur, paylaşım kapsamı değişirse yeni PDF ü
 test('Mağaza çıktısı yönetici kesintisini içeremez, uyumsuz veya eksik toplam paylaşılamaz',async()=>{
  for(const mutate of [
   r=>{r.admin=false;},
+  r=>{r.stats.unclassified=r.rows[0].unclassified=2050;},
   r=>{r.issues=['Eksik veri'];},
   r=>{r.partial=true;},
   r=>{r.stats.revenue=null;},

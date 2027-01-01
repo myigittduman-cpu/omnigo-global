@@ -19,6 +19,28 @@ function expectClosingError(callable $action,int $status):void
     throw new RuntimeException('Expected an HTTP error');
 }
 
+$source=['externalId'=>'e1','createdAt'=>'2026-11-10T12:00:00Z','cancelCents'=>2900,'grossCents'=>2900,'returnCents'=>0,
+    'products'=>[['lineId'=>'a','quantity'=>1,'cancelledQuantity'=>1,'cancelCents'=>2900,'grossCents'=>2900,'returnCents'=>0,'shippingState'=>'cancelled']]];
+$fingerprint=static fn(string $provider,string $line)=>hash('sha256',json_encode([1,$provider,'e1',strtotime($source['createdAt']),$line,1,2900],JSON_THROW_ON_ERROR));
+$proof=[$fingerprint('trendyol','a')=>'CUSTOMER',$fingerprint('n11','')=>'CUSTOMER'];
+$readBuyer=static function(string $channel,array $row,int $company=1)use($proof):int{
+    $matcher=new \Omnigo\ClosingCancellationEvidence($company,$proof);
+    $matcher->observe($channel,$row);
+    return $matcher->buyer($row['cancelCents']);
+};
+verifyClosing($readBuyer('idefix',$source+['state'=>'CANCELED'])===2900,'Buyer shipment cancellation');
+foreach(['REFUSED','MIXED','SPLIT'] as $s)verifyClosing($readBuyer('idefix',$source+['state'=>$s])===0,'No inferred buyer');
+foreach(['trendyol','n11'] as $channel){
+    verifyClosing($readBuyer($channel,$source)===2900,'Verified historical receipt');
+    verifyClosing($readBuyer($channel,$source,2)===0,'Receipt bound to company');
+    verifyClosing($readBuyer($channel,array_replace($source,['externalId'=>'e2']))===0,'Receipt bound to order');
+    verifyClosing($readBuyer($channel,array_replace($source,['createdAt'=>'2026-11-11T12:00:00Z']))===0,'Receipt bound to date');
+}
+$current=$source;
+$current['products'][0]['cancelledBy']='SELLER';
+verifyClosing($readBuyer('trendyol',$current)===0,'New direct seller evidence overrides a historical receipt');
+$current['products'][0]['cancelledBy']='CUSTOMER';
+verifyClosing($readBuyer('trendyol',$current,2)===2900,'Live customer cancellation without a receipt');
 $clock=new DateTimeImmutable('2026-12-10T21:03:00Z');
 $admin=['role'=>'admin','id'=>1];
 $db=new Database(['dsn'=>'sqlite::memory:']);
@@ -90,6 +112,7 @@ foreach([$requested,$unrelated,$mixed] as $index=>$owner){
     $save($owner,'sync_pazarama',['startDate'=>$from,'watermark'=>$through]);
     $save($owner,'order_pazarama',PazaramaSalesMapper::order($raw));
     $source=$raw;$source['items'][$owner===$unrelated?1:0]['orderItemStatus']=18;
+    if($owner===$mixed)$source['items'][1]['orderItemStatus']=18;
     $old=DeliveryMapper::pazarama($source);
     $old['details']=OrderDetailMapper::pazarama($source,$old);
     $delivery=DeliveryMapper::pazarama($raw);
@@ -112,7 +135,7 @@ verifyClosing(array_keys($rows)===['Hepsiburada','n11','Koçtaş'],'Only active 
 verifyClosing($rows['Hepsiburada']===['channel'=>'Hepsiburada','orders'=>1,'gross'=>40000,'returned'=>500,
     'customer'=>10000,'panel'=>10000,'unclassified'=>0,'revenue'=>19500],'Source status, refund deduplication and historical boundaries');
 verifyClosing($rows['Koçtaş']===['channel'=>'Koçtaş','orders'=>1,'gross'=>30000,'returned'=>5000,
-    'customer'=>0,'panel'=>0,'unclassified'=>10000,'revenue'=>25000],'Unclassified partial cancellation, only settled refunds');
+    'customer'=>0,'panel'=>10000,'unclassified'=>0,'revenue'=>15000],'Allocate a partial cancellation once, only settled refunds');
 verifyClosing($rows['n11']['orders']===null&&$report['issues']!==[],'Missing source cannot produce a zero sale');
 verifyClosing($report['partial']&&$report['stats']['orders']===null&&$report['stats']['revenue']===null&&$report['stats']['panel']===null,
     'Incomplete coverage cannot yield a definitive total');
@@ -121,6 +144,7 @@ verifyClosing($store['partial']&&!$store['admin']&&$store===AdminMonthClosing::f
 verifyClosing($store['issues']===['Bazı kayıtların doğrulanması bekleniyor.']
     &&AdminMonthClosing::forStore($store+['private'=>'hidden'])===$store,'No administrative notes in store projection');
 verifyClosing($store['rows'][0]['revenue']===29500&&$store['stats']['revenue']===null,'Only verified customer deduction');
+verifyClosing($store['rows'][2]['revenue']===25000&&$store['rows'][2]['customer']===0,'Do not deduct the residual in store reports');
 verifyClosing(!str_contains(json_encode($store),'"panel"')&&!str_contains(json_encode($store),'"unclassified"')&&!str_contains(json_encode($store),'10001')
     &&!str_contains(json_encode($store),'private'),'No panel fields or private identifiers in store report');
 $otherReport=$service->report($admin,$other,'2026-11',true,$clock);
@@ -133,13 +157,13 @@ $matched=$service->report($admin,$requested,'2026-11',true,$clock);
 verifyClosing(!$matched['partial']&&$matched['stats']['orders']===1&&$matched['stats']['customer']===25500
     &&$matched['stats']['revenue']===20000,'Customer request and final cancellation on the exact Pazarama order line');
 $different=$service->report($admin,$unrelated,'2026-11',true,$clock);
-verifyClosing(!$different['partial']&&$different['stats']['customer']===0&&$different['stats']['revenue']===45500
-    &&$different['stats']['unclassified']===25500&&$different['issues']!==[],
+verifyClosing(!$different['partial']&&$different['stats']['customer']===0&&$different['stats']['revenue']===20000
+    &&$different['stats']['panel']===25500&&$different['stats']['unclassified']===0&&$different['issues']===[],
     'Do not borrow another line or store request for the same order');
 $split=$service->report($admin,$mixed,'2026-11',true,$clock);
 verifyClosing(!$split['partial']&&$split['stats']['orders']===1&&$split['stats']['customer']===25500
-    &&$split['stats']['unclassified']===20000&&$split['stats']['revenue']===20000&&$split['issues']!==[],
-    'Only the confirmed line of a mixed cancellation is deductible');
+    &&$split['stats']['panel']===20000&&$split['stats']['unclassified']===0&&$split['stats']['revenue']===0&&$split['issues']===[],
+    'An unsupplied line after a request remains a panel deduction, separate from a confirmed buyer cancellation');
 $splitStore=AdminMonthClosing::forStore($split);
 verifyClosing(!$splitStore['partial']&&$splitStore['issues']===[]&&$splitStore['stats']['revenue']===20000
     &&!str_contains(json_encode($splitStore),'unclassified'),'Unclassified details stay internal');

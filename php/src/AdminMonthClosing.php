@@ -10,7 +10,7 @@ final class AdminMonthClosing
 {
     private const MAX_SAFE_INTEGER=9007199254740991;
 
-    public function __construct(private Database $db,private ?DeliveryCipher $cipher=null){}
+    public function __construct(private Database $db,private ?DeliveryCipher $cipher=null,private ?array $receipts=null){}
 
     public function report(array $user,int $company,string $month,bool $includePanel,?DateTimeImmutable $now=null):array
     {
@@ -23,13 +23,17 @@ final class AdminMonthClosing
             $end=min($clock,(new DateTimeImmutable($to,$clock->getTimezone()))->setTime(23,59,59,999999));
             $archive=new HistoricalSalesArchive($this->db);
             // Operational non-delivery adjustments are not marketplace cancellations.
-            $sales=new SalesAnalytics($this->db,new UndeliveredSalesReader($this->db,companies:[]),$archive);
+            $reader=new UndeliveredSalesReader($this->db,companies:[]);
+            $receipts=$this->receipts??ClosingCancellationEvidence::receipts();
             $rows=[];$issues=[];$coverageGap=false;
             foreach(CustomerMarketplaces::activeNames($this->db,$company) as $channel){
                 if(!MarketplaceVisibility::visible($channel))continue;
                 try{
-                    $data=$sales->report($user,$company,$channel,$from,$to,0,1,$clock);
+                    $provider=MarketplaceSalesSummary::REPORT_PROVIDERS[$channel]??'';
+                    $evidence=in_array($provider,['idefix','trendyol','n11'],true)?new ClosingCancellationEvidence($company,$receipts):null;
+                    $data=(new SalesAnalytics($this->db,$reader,$archive,$evidence))->report($user,$company,$channel,$from,$to,0,1,$clock);
                     $result=$this->marketplace($company,$channel,$data,$archive,$start,$end);
+                    if($evidence!==null&&isset($result['cancelled']))$result['customer']=$evidence->buyer($result['cancelled']);
                 }catch(\Throwable $error){
                     error_log('Month closing channel read failed ('.get_class($error).')');
                     $result=['issue'=>'Satış kayıtları okunamadı.'];
@@ -184,7 +188,7 @@ final class AdminMonthClosing
             if($lineSum!==$order['cancelCents'])return null;
             $sum+=$lineSum;
         }
-        // Archived or unmatched lines remain unclassified without cancelling verified live evidence.
+        // Only matched live lines contribute to the buyer deduction.
         if($sum>$total)return null;
         $matched=0;
         $cipher=$this->cipher??=new DeliveryCipher(dirname(__DIR__).'/storage/backup.key');
@@ -210,7 +214,8 @@ final class AdminMonthClosing
                     $seen[$line]=true;
                     if(!isset($sales[$id][$line]))continue;
                     [$quantity,$amount]=$sales[$id][$line];
-                    if(isset($requested[$line])&&in_array((string)($item['status']??''),['6','13'],true)
+                    // An unsupplied item (13) does not prove that a previous request was accepted.
+                    if(isset($requested[$line])&&(string)($item['status']??'')==='6'
                         &&($item['quantity']??null)===$quantity&&($item['cancelledQuantity']??null)===$quantity){
                         $confirmed[$line]=$amount;
                     }
@@ -349,9 +354,16 @@ final class AdminMonthClosing
         $gross=self::amount($source['gross']??null);
         $returned=self::amount($source['returned']??null);
         $customer=self::amount($source['customer']??null);
-        $panel=self::amount($source['panel']??null);
+        $merchant=self::amount($source['panel']??null);
+        $platform=self::amount($source['platform']??0);
         $cancelled=self::amount($source['cancelled']??null);
-        $unclassified=isset($cancelled,$customer,$panel)?self::amount($cancelled-$customer-$panel-($source['platform']??0)):null;
+        // Allocate only the residual of settled cancellations to the admin deduction.
+        // The reporting convention must never be written back as proof of who cancelled.
+        $panel=$unclassified=null;
+        if(isset($cancelled,$customer,$merchant,$platform)&&$customer+$merchant+$platform<=$cancelled){
+            $panel=$cancelled-$customer-$platform;
+            $unclassified=0; // No unallocated balance for clients using the previous report contract.
+        }
         $revenue=null;
         $notes=[];
         if(!empty($source['issue']))$notes[]=$source['issue'];
@@ -361,7 +373,10 @@ final class AdminMonthClosing
             if($gross===null)$notes[]='Satış tutarı doğrulanamadı.';
             if($returned===null)$notes[]='İade tutarı doğrulanamadı.';
             if($cancelled===null)$notes[]='İptal tutarı doğrulanamadı.';
-            elseif($unclassified>0)$notes[]='Kaynağı doğrulanamayan iptaller cirodan düşülmedi.';
+            elseif($panel===null){
+                $notes[]='İptal dağılımı doğrulanamadı.';
+                $customer=null;
+            }
             if(isset($gross,$returned,$cancelled)&&$returned+$cancelled>$gross){
                 $notes[]='İade ile iptal tutarları satışla uyuşmuyor.';
                 $customer=$panel=$unclassified=null;

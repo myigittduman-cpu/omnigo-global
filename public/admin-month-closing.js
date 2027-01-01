@@ -41,11 +41,10 @@ function summary({stats:s,admin}){
 
 export function closingDocument(report){
  const {store,rows,stats,admin,from,to,month,partial}=report;
- const unresolved=admin&&rows.some(r=>r.unclassified>0);
  const row=(r,total=false)=>'<tr><th scope="row">'+(total?label(partial?'Aktarılmış toplam':'Genel toplam'):
   '<div class="close-market">'+marketplaceLogo(r.channel,'')+esc(r.channel)+'</div>')+'</th>'+
   '<td>'+count(r.orders)+'</td><td>'+price(r.gross)+'</td><td>'+price(r.returned)+'</td><td>'+price(r.customer)+'</td>'+
-  (admin?'<td data-panel>'+price(r.panel)+'</td>':'')+(unresolved?'<td data-unclassified>'+price(r.unclassified)+'</td>':'')+
+  (admin?'<td data-panel>'+price(r.panel)+'</td>':'')+
   '<td data-revenue>'+price(r.revenue)+'</td></tr>';
  const heading=name=>'<th scope="col"'+(admin?' rowspan="2"':'')+'>'+label(name)+'</th>';
  const notes=admin&&report.issues?.length?'<ul class="close-notes">'+report.issues.map(note=>'<li>'+esc(note)+'</li>').join('')+'</ul>':'';
@@ -54,7 +53,7 @@ export function closingDocument(report){
   '<div class="table-scroll" role="region" tabindex="0" aria-label="'+label('Ay kapanışı')+'"><table class="corporate-table close-grid"><thead><tr>'+
   heading('Pazaryeri')+heading('Sipariş adedi')+heading('Toplam satış')+
   (admin?'<th scope="colgroup" colspan="2">'+label('İade / İptal')+'</th>'+heading('Omnigo iptali'):heading('İade')+heading('İptal'))+
-  (unresolved?heading('Kaynağı belirsiz'):'')+heading('Ciro')+'</tr>'+
+  heading('Ciro')+'</tr>'+
   (admin?'<tr><th scope="col">'+label('İade')+'</th><th scope="col">'+label('İptal')+'</th></tr>':'')+'</thead>'+
   '<tbody>'+rows.map(r=>row(r)).join('')+'</tbody><tfoot>'+row(stats,true)+'</tfoot></table></div>'+notes;
 }
@@ -63,7 +62,8 @@ export function shareable(report){
  const fields=['orders','gross','returned','customer','revenue',...(report.admin?['panel','unclassified']:[])];
  return !report.partial&&report.rows.length>0&&[...report.rows,report.stats].every(r=>
   fields.every(k=>Number.isSafeInteger(r[k])&&r[k]>=0)&&
-  (report.admin||(!Object.hasOwn(r,'panel')&&!Object.hasOwn(r,'unclassified')))&&r.gross-r.returned-r.customer-(report.admin?r.panel:0)===r.revenue);
+  (report.admin?r.unclassified===0:!Object.hasOwn(r,'panel')&&!Object.hasOwn(r,'unclassified'))&&
+  r.gross-r.returned-r.customer-(report.admin?r.panel:0)===r.revenue);
 }
 
 function preview({manager,customer},current){

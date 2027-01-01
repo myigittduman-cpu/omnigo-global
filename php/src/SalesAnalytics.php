@@ -8,7 +8,8 @@ final class SalesAnalytics
     public function __construct(
         private Database $db,
         private ?UndeliveredSalesReader $projection=null,
-        private ?HistoricalSalesArchive $archive=null
+        private ?HistoricalSalesArchive $archive=null,
+        private ?ClosingCancellationEvidence $closingEvidence=null
     ) {}
     public function report(array $user,int $company,string $channel,string $from,string $to,int $page=0,int $limit=25,?\DateTimeImmutable $cutoff=null,bool $historyPreset=false,?SalesProvinceReport $map=null): array
     {
@@ -73,6 +74,9 @@ final class SalesAnalytics
                 $sourceAmounts=SourceSalesAmounts::order($provider,$entry['source']);
                 SalesCalendar::add($totals,$order);SourceSalesAmounts::add($totals,$sourceAmounts);
                 $turnover=TurnoverAmounts::order($provider,$entry['source']);TurnoverAmounts::add($totals,$turnover);
+                if(!$customerView&&$this->closingEvidence!==null&&($turnover['cancelledTurnoverCents']??0)>0){
+                    $this->closingEvidence->observe($provider,$entry['source']);
+                }
                 $day=SalesCalendar::day($order['createdAt']);$days[$day]??=[...SalesCalendar::ZERO,...SourceSalesAmounts::ZERO,...TurnoverAmounts::ZERO,...TurnoverAmounts::ORDER_COUNTS,'salesOrders'=>0];SalesCalendar::add($days[$day],$order);SourceSalesAmounts::add($days[$day],$sourceAmounts);TurnoverAmounts::add($days[$day],$turnover);
                 $salesOrders=TurnoverAmounts::activeOrders($entry['source']);
                 $totals['salesOrders']+=$salesOrders;$days[$day]['salesOrders']+=$salesOrders;

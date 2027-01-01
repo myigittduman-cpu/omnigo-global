@@ -36,6 +36,12 @@ $a=fixture();$mapped=TrendyolOrderMapper::merge($a);
 check($mapped['order']['grossCents']===18025&&$mapped['order']['orders']===1,'Fatura tutarı kuruşu kuruşuna korunur');
 check(TrendyolOrderMapper::merge($a,$mapped['delivery'])===$mapped,'Tekrarlanan paket çoğalmaz');
 foreach(['Cancelled','UnSupplied','UnDelivered','Returned'] as $status){$changed=TrendyolOrderMapper::merge(fixture($status,'package1',10),$mapped['delivery']);check(!$changed['delivery']['active']&&count($changed['delivery']['products'])===0,'İptal ve iade teslimattan çıkar');check($changed['order'][$status==='Returned'?'returnCents':'cancelCents']===18025,'Muhasebe tutarları korunur');}
+foreach(['Customer','SELLER','Other'] as $actor){
+ $event=fixture('Cancelled');$event['lines'][0]['cancelledBy']=$actor;
+ $result=TrendyolOrderMapper::merge($event);
+ check(array_column($result['order']['products'],'cancelledBy')===($actor==='Other'?[]:array_fill(0,2,strtoupper($actor))),'Cancellation actor preserved per unit');
+ check(!isset($result['delivery']['details']['products'][0]['cancelledBy']),'Internal cancellation evidence is not a delivery detail');
+}
 $split=fixture('Cancelled','package2',20);$split['originPackageIds']=['package1'];$split['lines'][0]['quantity']=1;$split['lines'][0]['discountDetails']=[$split['lines'][0]['discountDetails'][0]];$split['packageTotalPrice']=90;
 $partial=TrendyolOrderMapper::merge($split,$mapped['delivery']);check($partial['order']['cancelCents']===9000&&count($partial['delivery']['products'])===1,'Yalnız ilgili adet iptal olur');
 $late=fixture('Created','package1',30);check(TrendyolOrderMapper::merge($late,$partial['delivery'])['order']['cancelCents']===9000,'Geç gelen eski paket iptali geri alamaz');

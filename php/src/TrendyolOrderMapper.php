@@ -44,6 +44,7 @@ final class TrendyolOrderMapper
             $details=$line['discountDetails']??null;$quantity=$line['quantity']??null;
             if(!is_int($quantity)||$quantity<1||$quantity>10000||!is_array($details)||count($details)!==$quantity)throw new SyncFailure(422);
             [$shipping,$label]=self::status((string)($line['orderLineItemStatusName']??$raw['shipmentPackageStatus']??''));
+            $actor=is_string($line['cancelledBy']??null)?strtoupper(trim($line['cancelledBy'])):'';
             foreach($details as $detail){
                 $id=self::identity($detail['lineItemId']??'');if(isset($seen[$id]))throw new SyncFailure(422);$seen[$id]=true;
                 $net=KoctasOrderMapper::cents($detail['lineItemPrice']??null);$seller=KoctasOrderMapper::cents($detail['lineItemSellerDiscount']??0);$platform=KoctasOrderMapper::cents($detail['lineItemTyDiscount']??0);$total+=$net;
@@ -59,6 +60,7 @@ final class TrendyolOrderMapper
                 $prior=$units[$id]??null;
                 if(!self::acceptUnit($prior,$package,$origins,$modified))continue;
                 $units[$id]=['package'=>$package,'shipBy'=>$shipping==='pending'?$shipBy:null,'origins'=>array_values(array_unique([...$origins,...($prior['origins']??[])])),'modified'=>$modified,'base'=>$base,
+                    ...($shipping==='cancelled'&&in_array($actor,['CUSTOMER','SELLER'],true)?['cancelledBy'=>$actor]:[]),
                     'sellerStockCode'=>ShipmentProductCode::normalize($line['stockCode']??null)?:($prior['sellerStockCode']??''),
                     ...ShipmentSourceProduct::read('Trendyol',$line),
                     'product'=>['lineId'=>$id,'title'=>DeliveryMapper::text($line['productName']??'',1000),'sku'=>DeliveryMapper::text($line['stockCode']??$line['barcode']??'',180),
@@ -119,6 +121,11 @@ final class TrendyolOrderMapper
         $deadlines=array_filter(array_column($units,'shipBy'));
         $delivery['details']=[...$base,...($deadlines?['shipBy'=>min($deadlines)]:[]),'status'=>$label,'trackingNumber'=>$latest['trackingNumber'],'products'=>array_map(fn($p)=>['amountCents'=>$p['grossCents'],...$p,'sellerStockCode'=>$units[$p['lineId']]['sellerStockCode']??'',
             ...array_intersect_key($units[$p['lineId']],['sourceProduct'=>true])],$products)];
+        // Keep the actor on the internal sales snapshot, outside customer delivery details.
+        foreach($products as $i=>$product){
+            $actor=$units[$product['lineId']]['cancelledBy']??null;
+            if($product['cancelCents']>0&&in_array($actor,['CUSTOMER','SELLER'],true))$products[$i]['cancelledBy']=$actor;
+        }
         $created=new \DateTimeImmutable($base['orderedAt']);
         return ['delivery'=>$delivery,'order'=>['externalId'=>$number,'createdAt'=>$base['orderedAt'],'month'=>$created->setTimezone(new \DateTimeZone('Europe/Istanbul'))->format('Y-m'),
             ...$totals,'orders'=>1,'state'=>$label,'products'=>$products,'refundsVerified'=>true]];
