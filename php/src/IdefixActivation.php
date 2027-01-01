@@ -94,7 +94,7 @@ final class IdefixActivation
         if(!in_array($id,self::STORES,true))throw new \DomainException();
         if(!(new InventoryCommonStock($this->db))->enabled($id))return 'ownership_hold';
         $stage=$this->load(0,'idefix-stage-progress');
-        if(($stage['state']??'')!=='verified')return 'stage_pending';
+        if(($stage['state']??'')!=='verified'||!IdefixStageAcceptance::hasQuantityChange($stage))return 'stage_pending';
         $approval=$this->load($id,'idefix-platform:'.$id);
         if(empty($approval['approved'])||$approval['expiresAt']<=time())return 'approval_required';
         foreach($this->binding($id) as $field=>$value)if($approval[$field]!==$value)return 'connection_changed';

@@ -54,6 +54,11 @@ foreach ([['environment'=>'prod'],['vendorId'=>'3168'],['enabled'=>false],['apiK
     rejectStage(fn()=>$run($bad));
 }
 assertStage($requests === 0);
+rejectStage(fn()=>$run(['quantity'=>$stock]));
+assertStage($requests === 1 && $writes === 0 && $state === []);
+assertStage(IdefixStageAcceptance::hasQuantityChange(['initialQuantity'=>1,'quantity'=>0]));
+assertStage(IdefixStageAcceptance::hasQuantityChange(['initialQuantity'=>0,'quantity'=>1]));
+assertStage(!IdefixStageAcceptance::hasQuantityChange(['quantity'=>5]));
 rejectStage(fn()=>IdefixStageAcceptance::run($config, [], static function(){ throw new DomainException(); }, $gateway));
 assertStage($writes === 0);
 assertStage($run()['state'] === 'polling');
@@ -65,6 +70,10 @@ $stock = 5;
 assertStage($run()['state'] === 'verified' && $state['salePriceCents'] === 1234);
 $before = $requests;
 assertStage($run() === $state && $requests === $before && $writes === 1);
+$state['initialQuantity'] = 5;
+rejectStage($run);
+assertStage($requests === $before && $writes === 1);
+$stock = 3;
 $state = [];
 $denied = true;
 assertStage($run()['state'] === 'failed');

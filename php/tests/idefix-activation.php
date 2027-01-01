@@ -34,6 +34,11 @@ try{
     for($i=0;$i<4;$i++)$s=$worker->stage($gateway);
     ensure55($s['state']==='verified'&&$writes===1);
     ensure55($worker->activate(4)==='approval_required');
+    // A legacy no-op receipt must never qualify a store for stock writes.
+    $saveStage = new ReflectionMethod(IdefixActivation::class,'save');
+    $saveStage->invoke($worker,0,'idefix-stage-progress',['initialQuantity'=>$s['quantity']]+$s);
+    ensure55($worker->activate(4)==='stage_pending');
+    $saveStage->invoke($worker,0,'idefix-stage-progress',$s);
     $approval=['action'=>'approve','approved'=>true,'vendorId'=>'3004','companyId'=>4,'scope'=>'inventory-upload','reference'=>'TEST-55','writer'=>'omnigo_only','integrator'=>'omnigo_dev','expiresAt'=>time()+3600];
     foreach([['companyId'=>2],['scope'=>'price'],['expiresAt'=>0],['reference'=>'']] as $bad){
         try{$worker->provision($bad+$approval);throw new RuntimeException();}catch(DomainException){}

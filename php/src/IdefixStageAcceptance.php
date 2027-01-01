@@ -5,6 +5,16 @@ namespace Omnigo;
 /** Caller holds an exclusive lock and must atomically persist each checkpoint or throw. */
 final class IdefixStageAcceptance
 {
+    public static function hasQuantityChange(array $state): bool
+    {
+        try {
+            return StockGatewayReceipt::quantity($state['initialQuantity'] ?? null)
+                !== StockGatewayReceipt::quantity($state['quantity'] ?? null);
+        } catch (\DomainException) {
+            return false;
+        }
+    }
+
     public static function run(array $config, array $state, \Closure $persist, ?IdefixStockGateway $gateway = null): array
     {
         if (($config['environment'] ?? null) !== 'stage' || ($config['vendorId'] ?? null) !== '954'
@@ -33,6 +43,9 @@ final class IdefixStageAcceptance
         $read = static fn() => $gateway->read($config, $identity['sku'], $deadline, $identity['barcode']);
         if ($state === []) {
             $listing = $read();
+            if ($listing['quantity'] === $identity['quantity']) {
+                throw new \DomainException('İdefix testi için mevcut stoktan farklı bir hedef adet seçin.');
+            }
             // No resubmission on crash, timeout, invalid receipt, or failure to persist the receipt.
             $state = $save($identity + [
                 'state'=>'submitting', 'startedAt'=>time(),
@@ -45,7 +58,8 @@ final class IdefixStageAcceptance
         foreach ($identity as $key=>$value) {
             if (($state[$key] ?? null) !== $value) throw new \DomainException('İdefix test hedefi değişti.');
         }
-        if (!in_array($state['state'] ?? null, ['submitting','polling','readback','failed','verified'], true)
+        if (!self::hasQuantityChange($state)
+            || !in_array($state['state'] ?? null, ['submitting','polling','readback','failed','verified'], true)
             || !is_int($state['salePriceCents'] ?? null) || $state['salePriceCents'] <= 0
             || !is_int($state['startedAt'] ?? null) || $state['startedAt'] <= 0 || $state['startedAt'] > time()) {
             throw new \DomainException('İdefix test kaydı geçersiz.');
