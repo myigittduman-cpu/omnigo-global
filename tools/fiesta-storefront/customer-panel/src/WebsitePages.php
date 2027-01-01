@@ -6,6 +6,7 @@ namespace Omnigo;
 final class WebsitePages
 {
     private const SCOPE='website-pages-v1';
+    private const SPACESHIP_DELAYS=[30,120,600];
     private const TEXT=[
         'zone'=>'Alan adı ve mevcut www kayıtları kontrol ediliyor.',
         'nameservers'=>'Alan adı sağlayıcınızda ad sunucularını güncelleyin. Omnigo etkinleşmeyi bekliyor.',
@@ -100,11 +101,18 @@ final class WebsitePages
         $config=$this->connection();
         $job=$this->job($company);
         $secret=$config?$this->credentials($config):[];
+        $checks=$job?json_decode($job['checks'],true,8,JSON_THROW_ON_ERROR):[];
+        $text=self::TEXT[$job['phase']??'']??'';
+        if(isset($checks['spaceshipRetry'])){
+            $text=sprintf('Spaceship bağlantısı bekleniyor. Otomatik deneme %d/%d için en erken saat %s (TSİ).',
+                $checks['spaceshipRetry']['attempt'],count(self::SPACESHIP_DELAYS),
+                gmdate('H:i:s',$checks['spaceshipRetry']['at']+10800));
+        }
         return ['connected'=>(bool)$config,'dnsConnected'=>isset($secret['dnsToken'])||isset($secret['spaceship']),
             'cloudflareDnsConnected'=>isset($secret['dnsToken']),'spaceshipConnected'=>isset($secret['spaceship']),
             'spaceshipChecked'=>!empty($secret['spaceship']['checked']),'suffix'=>$config?substr($config['account'],-6):null,'revision'=>$config['revision']??null,
             'job'=>$job?['phase'=>$job['phase'],'error'=>$job['message'],'checked'=>(int)$job['checked'],
-                'checks'=>json_decode($job['checks'],true,8,JSON_THROW_ON_ERROR),'text'=>self::TEXT[$job['phase']]??'']:null];
+                'checks'=>$checks,'text'=>$text]:null];
     }
 
     public function configure(array $actor,int $company,#[\SensitiveParameter] array $input,bool $disconnect):void
@@ -146,11 +154,17 @@ final class WebsitePages
 
     public function pending():?int
     {
-        $job=$this->registry->one("SELECT j.company_id FROM website_pages_jobs j JOIN website_pages_connection c ON c.account=j.account
+        $now=time();
+        $jobs=$this->registry->run("SELECT j.company_id,j.checks FROM website_pages_jobs j JOIN website_pages_connection c ON c.account=j.account
             JOIN website_owner_domains d ON d.company_id=j.company_id AND d.revision=j.revision AND d.active=0
             JOIN website_panel_owner o ON o.singleton=1 AND o.user_id=d.actor_id
-            WHERE j.message='' AND j.checked<? AND (j.phase<>'nameservers' OR j.checked<?) ORDER BY j.checked ASC LIMIT 1",[time()-25,time()-180]);
-        return $job?(int)$job['company_id']:null;
+            WHERE j.message='' AND j.checked<? AND (j.phase<>'nameservers' OR j.checked<?) ORDER BY j.checked ASC",[$now-25,$now-180]);
+        // A rate-limited domain must not hold up another customer's installation.
+        foreach($jobs as $job){
+            $state=json_decode($job['checks'],true,8,JSON_THROW_ON_ERROR);
+            if(($state['spaceshipRetry']['at']??0)<=$now)return (int)$job['company_id'];
+        }
+        return null;
     }
 
     private function save(array $job):void
@@ -266,6 +280,13 @@ final class WebsitePages
         if($job['revision']!==$row['revision']||$row['active'])Http::fail(409,'Alan adı kaydı değişti.');
         if(!$retry&&$job['message']!=='')return false;
         if(!$retry&&time()-(int)$job['checked']<match($job['phase']){'dns'=>25,'nameservers'=>180,default=>1})return false;
+        $state=json_decode($job['checks'],true,8,JSON_THROW_ON_ERROR);
+        $schedule=$state['spaceshipRetry']??null;
+        if($schedule!==null){
+            if(time()<$schedule['at'])return false;
+            unset($state['spaceshipRetry']);
+            $job['checks']=json_encode($state,JSON_THROW_ON_ERROR);
+        }
         $job['message']='';
         try{
             if($job['phase']==='dns'){
@@ -273,7 +294,24 @@ final class WebsitePages
                 if($checks['connected'])return true;
                 $job['checks']=json_encode($checks+json_decode($job['checks'],true,8,JSON_THROW_ON_ERROR),JSON_THROW_ON_ERROR);
             }else $this->advance($job,$row,$package);
-        }catch(HttpError $error){$job['message']=$error->getMessage();}
+        }catch(HttpError $error){
+            $failure=$error->getPrevious();
+            if($failure instanceof SpaceshipBackoff&&!empty($state['managed'])&&
+                in_array($job['phase'],['zone','nameservers','attach','records'],true)){
+                $attempt=$schedule['attempt']??0;
+                $delay=self::SPACESHIP_DELAYS[$attempt]??null;
+                // Keep the provider pinned across an interrupted first preflight.
+                $state['provider']='spaceship';
+                if($delay!==null&&$failure->seconds<=86400){
+                    $state['spaceshipRetry']=['attempt'=>$attempt+1,'at'=>time()+max($delay,$failure->seconds)];
+                }else{
+                    $job['message']=$delay===null
+                        ?'Spaceship bağlantısı üç otomatik denemeden sonra kurulamadı. Bağlantıyı kontrol edip yeniden deneyin.'
+                        :'Spaceship bir günden uzun bekleme süresi istedi. Kurulum durduruldu.';
+                }
+                $job['checks']=json_encode($state,JSON_THROW_ON_ERROR);
+            }else $job['message']=$error->getMessage();
+        }
         catch(\Throwable $error){
             error_log('Pages operation failed '.get_class($error).' '.basename($error->getFile()).':'.$error->getLine());
             $job['message']='Kurulum tamamlanamadı. Paketi ve bağlantıyı kontrol edip yeniden deneyin.';

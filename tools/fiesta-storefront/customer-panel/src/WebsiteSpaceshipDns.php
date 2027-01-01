@@ -2,9 +2,18 @@
 declare(strict_types=1);
 namespace Omnigo;
 
+/** Marker for a retryable provider failure. Never include credentials or raw responses. */
+final class SpaceshipBackoff extends \RuntimeException
+{
+    public function __construct(public readonly int $seconds){parent::__construct('Temporary DNS service failure');}
+}
+
 /** Credentials only reach the DNS records endpoint. No registrar operations. */
 final class WebsiteSpaceshipDns
 {
+    // Some PHP builds omit the two libcurl HTTP/2 error constants.
+    private const HTTP2_FAILURES=[16,92];
+
     public function __construct(
         #[\SensitiveParameter] private string $key,
         #[\SensitiveParameter] private string $secret,
@@ -16,7 +25,20 @@ final class WebsiteSpaceshipDns
         if(hash_equals($key,$secret))Http::fail(400,'Spaceship anahtarı ve gizli anahtar aynı olamaz.');
     }
 
-    /** @return array{int,string} */
+    private static function temporary(int $seconds=0):never
+    {
+        throw new HttpError('Spaceship geçici olarak yanıt vermiyor.',502,new SpaceshipBackoff($seconds));
+    }
+
+    private static function retryAfter(string $value):int
+    {
+        $value=trim($value);
+        if(ctype_digit($value))return (int)$value;
+        $date=\DateTimeImmutable::createFromFormat(DATE_RFC7231,$value,new \DateTimeZone('UTC'));
+        return $date?max(0,$date->getTimestamp()-time()):0;
+    }
+
+    /** @return array{int,string,int} */
     private function request(string $name,?array $items=null):array
     {
         if(WebsiteManagedDns::host($name)!=='www.'.$name)Http::fail(400,'Alan adını kontrol edin.');
@@ -25,9 +47,11 @@ final class WebsiteSpaceshipDns
         $body=$items===null?null:json_encode(['force'=>false,'items'=>$items],JSON_THROW_ON_ERROR);
         if($this->transport!==null){
             if(PHP_SAPI!=='cli')throw new \LogicException();
-            return ($this->transport)($method,$path,$body,false);
+            [$code,$response,$delay]=($this->transport)($method,$path,$body,false)+[2=>0];
+            return [$code,$response,$delay];
         }
         $response='';
+        $delay=0;
         $curl=curl_init();
         if(!$curl)Http::fail(502,'Spaceship bağlantısı kurulamadı.');
         try{
@@ -37,6 +61,10 @@ final class WebsiteSpaceshipDns
                 CURLOPT_SSL_VERIFYPEER=>true,CURLOPT_SSL_VERIFYHOST=>2,CURLOPT_CONNECTTIMEOUT=>5,CURLOPT_TIMEOUT=>14,
                 CURLOPT_HTTPHEADER=>['X-API-Key: '.$this->key,'X-API-Secret: '.$this->secret,
                     'Accept: application/json','Content-Type: application/json'],
+                CURLOPT_HEADERFUNCTION=>static function($handle,string $line)use(&$delay):int{
+                    if(stripos($line,'Retry-After:')===0)$delay=self::retryAfter(substr($line,12));
+                    return strlen($line);
+                },
                 CURLOPT_WRITEFUNCTION=>static function($handle,string $chunk)use(&$response):int{
                     if(strlen($response)+strlen($chunk)>1048576)return 0;
                     $response.=$chunk;
@@ -44,15 +72,20 @@ final class WebsiteSpaceshipDns
                 }
             ];
             if($body!==null)$options[CURLOPT_POSTFIELDS]=$body;
-            if(!curl_setopt_array($curl,$options)||curl_exec($curl)===false)
-                Http::fail(502,'Spaceship yanıtı alınamadı. Yeniden denediğinizde önce mevcut kayıtlar kontrol edilir.');
-            return [(int)curl_getinfo($curl,CURLINFO_RESPONSE_CODE),$response];
+            if(!curl_setopt_array($curl,$options))Http::fail(502,'Spaceship bağlantısı hazırlanamadı.');
+            if(curl_exec($curl)===false){
+                if(in_array(curl_errno($curl),[...self::HTTP2_FAILURES,CURLE_COULDNT_RESOLVE_HOST,CURLE_COULDNT_CONNECT,CURLE_OPERATION_TIMEDOUT,
+                    CURLE_PARTIAL_FILE,CURLE_GOT_NOTHING,CURLE_SEND_ERROR,CURLE_RECV_ERROR],true))self::temporary($delay);
+                Http::fail(502,'Spaceship bağlantısı doğrulanamadı. Lütfen bağlantıyı kontrol edin.');
+            }
+            return [(int)curl_getinfo($curl,CURLINFO_RESPONSE_CODE),$response,$delay];
         }finally{curl_close($curl);}
     }
 
-    private static function checkResponse(int $code,int $expected):void
+    private static function checkResponse(int $code,int $expected,int $delay):void
     {
         if($code===$expected)return;
+        if(in_array($code,[408,425,429,500,502,503,504],true))self::temporary(max($delay,$code===429?60:0));
         if(in_array($code,[401,403],true))Http::fail(409,'Spaceship anahtarlarını ve DNS okuma/yazma izinlerini kontrol edin.');
         if($code===404)Http::fail(409,'Alan adı bağlı Spaceship hesabında bulunamadı.');
         if(in_array($code,[400,409,422],true))Http::fail(409,'Spaceship DNS ayarlarını ve çakışan kayıtları kontrol edin.');
@@ -61,8 +94,8 @@ final class WebsiteSpaceshipDns
 
     private function read(string $domain):array
     {
-        [$code,$body]=$this->request($domain);
-        self::checkResponse($code,200);
+        [$code,$body,$delay]=$this->request($domain);
+        self::checkResponse($code,200,$delay);
         try{$page=json_decode($body,true,24,JSON_THROW_ON_ERROR);}
         catch(\JsonException){Http::fail(502,'Spaceship DNS yanıtı okunamadı.');}
         $rows=$page['items']??null;
@@ -73,7 +106,15 @@ final class WebsiteSpaceshipDns
 
     public function check(string $name):void
     {
-        $this->read($name);
+        // Interactive credential validation has no persisted job. Retry a short read once.
+        $started=microtime(true);
+        try{$this->read($name);}
+        catch(HttpError $error){
+            $failure=$error->getPrevious();
+            if(!($failure instanceof SpaceshipBackoff)||$failure->seconds>0||microtime(true)-$started>5)throw $error;
+            usleep(500000);
+            $this->read($name);
+        }
     }
 
     /** Only allow an exact match on retry, never replace customer records. */
@@ -116,8 +157,8 @@ final class WebsiteSpaceshipDns
         if(in_array('www',array_column($missing,'name'),true))$vacant($host);
         if(!$write)return;
         if($this->missing($name,$desired,true)!==$missing)Http::fail(409,'Spaceship kayıtları değişti. Lütfen yeniden kontrol edin.');
-        [$code]=$this->request($name,$missing);
-        self::checkResponse($code,204);
-        if($this->missing($name,$desired,true))Http::fail(502,'Spaceship kayıtlarının yayınlanması bekleniyor. Yeniden kontrol edin.');
+        [$code,,$delay]=$this->request($name,$missing);
+        self::checkResponse($code,204,$delay);
+        if($this->missing($name,$desired,true))self::temporary();
     }
 }

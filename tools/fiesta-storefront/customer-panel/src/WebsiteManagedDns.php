@@ -109,7 +109,8 @@ final class WebsiteManagedDns
             $state['nameservers']=[];
             return $state;
         }
-        if(!$this->api)Http::fail(409,'Bu alan adı Spaceship DNS kullanmıyor. Mevcut ayarlar korundu.');
+        if(!$this->api||($state['provider']??null)==='spaceship')
+            Http::fail(409,'Bu alan adı Spaceship DNS kullanmıyor. Mevcut ayarlar korundu.');
         $zone=$this->zones($name)[0]??null;
         if(!$zone){
             if($this->spaceship)Http::fail(409,'Alan adı Spaceship DNS veya bağlı Cloudflare hesabında doğrulanamadı. DNS ayarları korunuyor.');
