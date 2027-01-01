@@ -8,8 +8,8 @@ final class MarketplaceSalesSummary
     public const PROVIDERS=['Koçtaş'=>'koctas','n11'=>'n11','Pazarama'=>'pazarama','idefix'=>'idefix','Hepsiburada'=>'hepsiburada','PTT AVM'=>'pttavm','Trendyol'=>'trendyol','Shopify'=>'shopify'];
     // Order-only feeds extend reporting without becoming invoice or notification sources.
     public const REPORT_PROVIDERS=self::PROVIDERS+DirectOrderSales::PROVIDERS;
-    public function __construct(private Database $db,private ?UndeliveredSalesReader $projection=null,private ?HistoricalSalesArchive $archive=null){}
-    public function dashboard(int $company,array $channels,string $month,?\DateTimeImmutable $clock=null,?array $range=null,bool $includePeriodMetrics=false,bool $customerView=false,bool $homeMonth=false): array
+    public function __construct(private Database $db,private ?UndeliveredSalesReader $projection=null,private ?HistoricalSalesArchive $archive=null,private ?string $closingDirectory=null){}
+    public function dashboard(int $company,array $channels,string $month,?\DateTimeImmutable $clock=null,?array $range=null,bool $includePeriodMetrics=false,bool $customerView=false,bool $homeMonth=false,bool $shopify=false,?bool &$closedPeriod=null): array
     {
         $zone=new \DateTimeZone('Europe/Istanbul');$clock=($clock??new \DateTimeImmutable('now',$zone))->setTimezone($zone);
         $monthStart=new \DateTimeImmutable($month.'-01 00:00:00',$zone);$monthEnd=min($clock,$monthStart->modify('last day of this month')->setTime(23,59,59));
@@ -20,11 +20,21 @@ final class MarketplaceSalesSummary
         $metrics=array_fill_keys(array_column($channels,'name'),[]);
         if($includePeriodMetrics)$oldest=min($oldest,...array_column($windows,0));
         $archiveStart=min($monthStart,...array_column($windows,0));
-        $read=function()use($company,$channels,$clock,$month,$monthStart,$monthEnd,$archiveStart,$oldest,$zone,$range,$windows,$customerView,$homeMonth,&$metrics,&$items){
+        $earliest=min($archiveStart,$oldest->modify('-4 days'));
+        // Connection health reads only feed snapshots. Closing allocations are financial views.
+        $closing=$shopify||(!$includePeriodMetrics&&!$customerView)?null:ClosingSales::open($this->db,$company,$earliest,$clock,$customerView,$this->closingDirectory);
+        $closedPeriod=$closing?->overlaps($monthStart->format('Y-m-d'),$monthEnd->format('Y-m-d'))??false;
+        $web=$includePeriodMetrics&&!$customerView?$closing?->webEntry():null;
+        if($web&&!in_array(ClosingSales::WEB,array_column($channels,'name'),true))$channels[]=['name'=>ClosingSales::WEB];
+        $coverage=$closing?ClosingDashboard::archive($zone):null;
+        $read=function()use($company,$channels,$clock,$month,$monthStart,$monthEnd,$archiveStart,$oldest,$zone,$range,$windows,$customerView,$homeMonth,$closing,$coverage,$web,&$metrics,&$items){
             foreach($channels as $channel){
+                $isWeb=$web!==null&&$channel['name']===ClosingSales::WEB;
+                $statement=$closing?->includes($channel['name'])?$closing:null;
                 $provider=self::REPORT_PROVIDERS[$channel['name']]??null;$base=['channel'=>$channel['name'],'available'=>false,'message'=>'Günlük satış aktarımı bekleniyor.'];
+                if($isWeb)$provider='vizyona_web';
                 if(!$provider){$items[]=$base;continue;}
-                $row=$this->db->one('SELECT payload FROM records WHERE company_id=? AND kind=?',[$company,'sync_'.$provider]);$state=$row?json_decode($row['payload'],true,64,JSON_THROW_ON_ERROR):[];
+                $row=$isWeb?null:$this->db->one('SELECT payload FROM records WHERE company_id=? AND kind=?',[$company,'sync_'.$provider]);$state=$row?json_decode($row['payload'],true,64,JSON_THROW_ON_ERROR):[];
                 $direct=DirectOrderSales::supports($provider);
                 if($direct)$state=DirectOrderSales::state($this->db,$company,$provider);
                 if($provider==='shopify')$state=ShopifySales::state($this->db,$company);
@@ -34,12 +44,13 @@ final class MarketplaceSalesSummary
                 $watermark=$ready?(new \DateTimeImmutable($state['watermark']))->setTimezone($zone):null;
                 $live=$ready&&!isset($state['scanEnd']);
                 $history=null;
-                if(!$live||$archiveStart<$liveStart){
+                if(!$isWeb&&(!$live||$archiveStart<$liveStart)){
                     $history=($this->archive??=new HistoricalSalesArchive($this->db))->snapshot($company,$provider,$archiveStart,$clock);
                     if($live&&$history&&$history['from']>=$liveStart)$history=null;
                 }
                 if(!$live){
                     if($ready&&$provider==='koctas')$metrics[$channel['name']]=(new KoctasCompletedPeriodMetrics($this->db))->read($company,$windows,$liveStart,$watermark,$clock);
+                    if($statement&&!$history)$history=$coverage;
                     if(!$history){
                         if($ready)$base['message']='Satış aktarımı tamamlanıyor.';
                         $items[]=$base;
@@ -49,6 +60,12 @@ final class MarketplaceSalesSummary
                 if($direct)$state=DirectOrderSales::includeVerifiedHistory($state,$history);
                 $from=$history['from']??$liveStart;
                 $through=min($clock,$live?$watermark:$history['untilExclusive']->modify('-1 microsecond'));
+                $sourceFrom=$from;
+                $sourceThrough=$through;
+                if($statement){
+                    $from=min($from,$coverage['from']);
+                    $through=min($clock,max($through,$coverage['untilExclusive']->modify('-1 microsecond')));
+                }
                 $archiveEnd=$history?($live?min($history['untilExclusive'],$liveStart):$history['untilExclusive']):null;
                 $gap=$history&&$live&&$archiveEnd<$liveStart;
                 $unknown=[];
@@ -56,16 +73,17 @@ final class MarketplaceSalesSummary
                     $instant=new \DateTimeImmutable($at);
                     if($instant>=$from&&$instant<$archiveEnd&&$instant<=$through)$unknown[SalesCalendar::day($at)]=true;
                 }
-                $incomplete=static function(\DateTimeImmutable $start,\DateTimeImmutable $end)use($unknown,$gap,$archiveEnd,$liveStart):bool{
+                $incomplete=static function(\DateTimeImmutable $start,\DateTimeImmutable $end)use($unknown,$gap,$archiveEnd,$liveStart,$statement):bool{
+                    if($statement&&ClosingDashboard::covers($statement,$start,$end))return false;
                     if($gap&&$start<$liveStart&&$end>=$archiveEnd)return true;
                     $first=$start->format('Y-m-d');$last=$end->format('Y-m-d');
                     foreach($unknown as $day=>$_)if($day>=$first&&$day<=$last)return true;
                     return false;
                 };
-                $verified=static fn(\DateTimeImmutable $start,\DateTimeImmutable $end):bool=>$direct
+                $verified=static fn(\DateTimeImmutable $start,\DateTimeImmutable $end):bool=>($statement&&ClosingDashboard::covers($statement,$start,$end))||($direct
                     ? !$incomplete($start,$end)&&DirectOrderSales::refundsVerified($state,$start->format('Y-m-d'),$end->format('Y-m-d'))
                     : (!$live||$end<$liveStart||$provider!=='idefix'||($state['refundsVerified']??false)===true)
-                    &&(!$history||$start>=$archiveEnd||$end<$from||($history['refundsVerified']??false)===true);
+                    &&(!$history||$start>=$archiveEnd||$end<$from||($history['refundsVerified']??false)===true));
                 $rows=[];
                 if($live){
                     $historyStart=$provider==='n11'?$oldest->modify('-4 days'):$oldest;
@@ -76,8 +94,11 @@ final class MarketplaceSalesSummary
                     if($provider==='shopify')$rows=ShopifySales::rows($this->db,$company,min($historyStart,$monthStart)->modify('-1 day')->format('Y-m-d'),$clock->modify('+1 day')->format('Y-m-d'));
                 }
                 $orders=[];
-                foreach($this->entries($company,$provider,$rows,$history,$live?$liveStart:null) as $entry){
-                    if($provider==='amazontr')$entry=DirectOrderSales::refundEntry($state,$entry);
+                $entries=$isWeb?[$web]:$this->entries($company,$provider,$rows,$history,$live?$liveStart:null);
+                if($statement)$entries=$statement->entries($channel['name'],$entries);
+                foreach($entries as $entry){
+                    $closed=($entry['closedSale']??false)===true;
+                    if($provider==='amazontr'&&!$closed)$entry=DirectOrderSales::refundEntry($state,$entry);
                     $order=$entry['order'];if(($order['orders']??0)<=0)continue;
                     $quantity=isset($order['products'])?0:null;
                     foreach($order['products']??[] as $product)$quantity=$quantity===null||($product['netQuantity']??null)===null?null:$quantity+$product['netQuantity'];
@@ -88,19 +109,29 @@ final class MarketplaceSalesSummary
                     }
                     $orderedQuantity=SalesUnitTotals::quantity($entry['source'],'quantity');
                     if($customerView)$salesQuantity=SalesUnitTotals::activeOrder($entry['source']);
-                    $turnover=TurnoverAmounts::order($provider,$entry['source']);
+                    $turnover=TurnoverAmounts::order($closed?'':$provider,$entry['source']);
+                    $salesOrders=$entry['salesOrders']??TurnoverAmounts::activeOrders($entry['source']);
+                    if($closed&&$customerView){
+                        $salesQuantity=$quantity;
+                        $turnover['salesTurnoverCents']=$order['grossCents']-$order['cancelCents']-$order['returnCents'];
+                    }
+                    if(!$customerView&&($entry['closingBreakdown']??false)===true){
+                        $turnover['closingBreakdown']=true;
+                        $turnover['panelCancellationCents']=$entry['panelCancellationCents'];
+                    }
                     if($provider==='amazontr'&&($entry['source']['amazonRemainingCents']??null)===0
                         &&($entry['source']['state']??null)==='CANCELED'&&$turnover['turnoverCents']===null){
                         $turnover['salesTurnoverCents']=0;
                     }
                     $orders[]=['at'=>new \DateTimeImmutable($order['createdAt']),'quantity'=>$quantity,'salesQuantity'=>$salesQuantity,
                         'orderedQuantity'=>$orderedQuantity,
-                        'salesOrders'=>TurnoverAmounts::activeOrders($entry['source']),'operationalCancelCents'=>$order['operationalCancelCents']??0,...SourceSalesAmounts::order($provider,$entry['source']),...$turnover,...TurnoverAmounts::orderCounts($entry['source']),...array_intersect_key($order,SalesCalendar::ZERO)];
+                        'salesOrders'=>$salesOrders,'operationalCancelCents'=>$order['operationalCancelCents']??0,...SourceSalesAmounts::order($provider,$entry['source']),...$turnover,...TurnoverAmounts::orderCounts($entry['source']),...array_intersect_key($order,SalesCalendar::ZERO)];
                 }
                 $periods=[];foreach(['today'=>1,'seven'=>7,'thirty'=>30] as $key=>$days)$periods[$key]=SalesSummaryPeriods::rolling($orders,$days,$clock,$from,$through);
                 if($provider==='hepsiburada')foreach(['seven'=>7,'thirty'=>30] as $key=>$days)$periods[$key]=SalesSummaryPeriods::completed($orders,$days,$clock,$from,$through);
                 if($provider==='n11')foreach(['seven','thirty'] as $key)$periods[$key]=N11SummaryPeriods::window($orders,$key,$clock,$from,$through);
-                $periods['month']=SalesSummaryPeriods::window($orders,$monthStart,$monthEnd,$from,$through);
+                $selected=$statement?->overlaps($monthStart->format('Y-m-d'),$monthEnd->format('Y-m-d'));
+                $periods['month']=SalesSummaryPeriods::window($orders,$monthStart,$monthEnd,$selected?$from:$sourceFrom,$selected?$through:$sourceThrough);
                 if($gap||$unknown){
                     $affected=static fn(array $p):bool=>$incomplete(new \DateTimeImmutable($p['from'],$zone),new \DateTimeImmutable($p['to'].' 23:59:59',$zone));
                     foreach($periods as $key=>$period){
@@ -108,30 +139,45 @@ final class MarketplaceSalesSummary
                         if(isset($period['previous'])&&($periods[$key]['partial']||$affected($period['previous'])))$periods[$key]['previous']=null;
                     }
                 }
-                if($direct)$periods=array_map(static fn(array $period)=>DirectOrderSales::period($period,$state),$periods);
+                if($direct||$statement)foreach($periods as $key=>$period){
+                    $periods[$key]=ClosingDashboard::period($period,$statement,$customerView,$direct,$state);
+                }
                 $chartEnd=$provider==='hepsiburada'?$clock->setTime(0,0)->modify('-1 second'):$clock;
                 $chartStart=$chartEnd->setTime(0,0)->modify('-29 days');$chartLabel='Son 30 gün';
                 if($provider==='n11'){$chartStart=new \DateTimeImmutable($periods['thirty']['from'].' 00:00:00',$zone);$chartLabel='Son 1 aylık satış';}
                 if($range!==null||$month!==$clock->format('Y-m')){$chartStart=$monthStart;$chartEnd=$monthEnd;$chartLabel=$range!==null?'Seçili tarih aralığı':'Seçili ay';}
                 $chart=[];for($day=$chartStart;$day<=$chartEnd;$day=$day->modify('+1 day')){
-                    $value=SalesSummaryPeriods::window($orders,$day,min($clock,$day->setTime(23,59,59)),$from,$through);
+                    $closedDay=$statement&&$day->format('Y-m')===ClosingSales::MONTH;
+                    $value=SalesSummaryPeriods::window($orders,$day,min($clock,$day->setTime(23,59,59)),$closedDay?$from:$sourceFrom,$closedDay?$through:$sourceThrough);
                     $known=(!$direct||$value['orders']>0||DirectOrderSales::verified($state,$value['from'],$value['to']))&&$value['available']&&!$value['partial']&&!isset($unknown[$day->format('Y-m-d')])
                         &&!($gap&&$day->setTime(23,59,59)>=$archiveEnd&&$day<$liveStart);$entry=['date'=>$day->format('Y-m-d')];
+                    if($closedDay){
+                        $known=true;
+                        if(!$customerView){
+                            $entry['closingBreakdown']=true;
+                            $entry['panelCancellationCents']=$value['panelCancellationCents']??0;
+                        }
+                    }
                     foreach([...array_keys(TurnoverAmounts::ZERO),'amountCents','salesCents','panelSalesCents','platformDiscountCents','sellerDiscountCents','grossCents','cancelCents','returnCents','quantity','salesQuantity','orderedQuantity'] as $key)$entry[$key]=$known?$value[$key]:null;
-                    if($direct&&!DirectOrderSales::refundsVerified($state,$value['from'],$value['to']))$entry['amountCents']=$entry['returnCents']=null;
+                    if($direct&&!$closedDay&&!DirectOrderSales::refundsVerified($state,$value['from'],$value['to']))$entry['amountCents']=$entry['returnCents']=null;
                     $chart[]=$entry;
                 }
                 $refundsVerified=$verified($monthStart,$monthEnd)&&(!$direct||isset($periods['month']['returnCents']));
                 foreach($windows as $key=>[$start,$end]){
-                    if(isset($metrics[$channel['name']][$key]))continue;
-                    if($gap&&$start>=$archiveEnd&&$end<$liveStart)continue;
-                    $window=SalesPeriodMetrics::marketplace($orders,[$key=>[$start,$end]],$from,$through,$verified($start,$end),$customerView,$direct,$state);
+                    if($isWeb&&($orders[0]['at']<$start||$orders[0]['at']>$end))continue;
+                    if(!$statement||!ClosingDashboard::covers($statement,$start,$end)){
+                        if(isset($metrics[$channel['name']][$key]))continue;
+                        if($gap&&$start>=$archiveEnd&&$end<$liveStart)continue;
+                    }
+                    $overlap=$statement?->overlaps($start->format('Y-m-d'),$end->format('Y-m-d'));
+                    $window=SalesPeriodMetrics::marketplace($orders,[$key=>[$start,$end]],$overlap?$from:$sourceFrom,$overlap?$through:$sourceThrough,$verified($start,$end),$customerView,$direct,$state,$statement);
                     if(!isset($window[$key]))continue;
                     if($incomplete($start,$end))$window[$key]['partial']=true;
                     $metrics[$channel['name']][$key]=$window[$key];
                 }
                 // An archive read solely for the comparison must not activate the selected period.
-                if(!$live&&($monthStart>=$archiveEnd||$monthEnd<$from)){
+                if($isWeb&&($orders[0]['at']<$monthStart||$orders[0]['at']>$monthEnd))continue;
+                if(!$live&&($monthStart>=$archiveEnd||$monthEnd<$sourceFrom)&&!$selected){
                     if($ready)$base['message']='Satış aktarımı tamamlanıyor.';
                     $items[]=$base;
                     continue;
@@ -144,12 +190,13 @@ final class MarketplaceSalesSummary
                         'salesOrders'=>$current['salesOrders']??null,'salesTurnoverCents'=>$current['salesTurnoverCents']??null,
                     ];
                 }
+                if(!$selected){$from=$sourceFrom;$through=$sourceThrough;}
                 // PTT return/net figures come from validated order statuses, not bank repayment confirmation.
                 $items[]=['channel'=>$channel['name'],'selectedRange'=>$range,'available'=>true,'displayBasis'=>'sales_before_returns','panelBasis'=>['idefix'=>'before_discounts','pazarama'=>'buyer_payment'][$provider]??'invoice','periodPolicy'=>$provider==='n11'?'n11_inclusive':null,'completedPeriods'=>$provider==='hepsiburada','chartLabel'=>$chartLabel,'refundsVerified'=>$refundsVerified,'periods'=>$periods,'days'=>$chart,'coverageFrom'=>$from->format('Y-m-d'),'asOf'=>$through->format(DATE_ATOM)];
             }
         };
         $this->db->pdo->inTransaction()?$read():$this->db->transaction($read);
-        $summary=SalesPeriodMetrics::summarize($windows,$metrics,$includePeriodMetrics);
+        $summary=SalesPeriodMetrics::summarize($windows,$metrics,$includePeriodMetrics,$web?[ClosingSales::WEB]:[]);
         return ['date'=>$clock->format('Y-m-d'),'channels'=>$items,...($includePeriodMetrics
             ?['periodMetrics'=>$summary]
             :['currentMonthTurnoverCents'=>$summary['all']['month']['turnoverCents']])];

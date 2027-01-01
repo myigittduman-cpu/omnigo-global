@@ -7,7 +7,23 @@ export const isVizyonaReport=data=>data?.workspaceAccess?.vizyonaClient===true||
 export const salesTurnoverVisible=data=>data?.sensitiveVisibility?.turnover!==false&&data?.workspaceAccess?.storeRole!=='accounting_logistics';
 export const customerTurnover=row=>row?.turnoverDisplayBasis==='after_cancellations'||row?.turnoverDisplayBasis==='before_cancellations'||row?.sensitiveVisibility?.cancellations===false;
 
+const integer=value=>Number.isSafeInteger(value)?value:null;
+
+// The server marks verified operator splits on each applicable period, never on customer projections.
+export function closingAmounts(row,verified=row?.refundsVerified!==false){
+ const gross=integer(row.turnoverCents),cancelled=integer(row.cancelledTurnoverCents);
+ const panel=integer(row.panelCancellationCents),returned=verified?integer(row.returnCents):null;
+ const split=panel!==null&&cancelled!==null&&panel>=0&&panel<=cancelled;
+ const sales=integer(row.salesTurnoverCents);
+ const revenue=gross!==null&&cancelled!==null&&sales!==null&&sales===gross-cancelled&&returned!==null
+  ?integer(sales-returned):null;
+ return {gross,returned,revenue,customer:split?cancelled-panel:null,panel:split?panel:null};
+}
+
+export const displayedTurnoverValue=row=>row?.closingBreakdown===true?closingAmounts(row).revenue:rawTurnoverValue(row);
+
 export function turnoverValue(row){
+ if(row?.closingBreakdown===true)return closingAmounts(row).revenue;
  if(row?.turnoverDisplayBasis==='after_cancellations'||row?.turnoverDisplayBasis==='before_cancellations')return rawTurnoverValue(row);
  if(Object.hasOwn(row||{},'salesTurnoverCents'))return Number.isSafeInteger(row.salesTurnoverCents)?row.salesTurnoverCents:null;
  if(!Object.hasOwn(row||{},'turnoverCents')&&!Object.hasOwn(row||{},'grossCents'))return rawTurnoverValue(row);
@@ -26,4 +42,5 @@ export function turnoverTotal(rows,valueOf=turnoverValue){
 export const turnoverDays=(days,valueOf=turnoverValue)=>(days||[]).map(day=>({...day,amountCents:valueOf(day)}));
 export const turnoverNote='Satış tutarından iptaller çıkarılır. İadeler, komisyon ve giderler bu tutardan düşülmez; bu rakam hesaba geçen ödeme değildir. Sipariş ve sevkiyat tabloları fatura tutarını kullanır.';
 export const turnoverLabel=row=>customerTurnover(row)?'Ciro':'Satış cirosu';
-export const turnoverDescription=row=>customerTurnover(row)&&row?.turnoverDisplayBasis!=='after_cancellations'?'Ciro, pazaryerlerinden aktarılan satış tutarıdır. Sipariş ve sevkiyat tablolarında fatura tutarı gösterilir.':turnoverNote;
+export const turnoverDescription=row=>row?.closingBreakdown===true?'Toplam ciro, toplam satıştan iadeler, müşteri iptalleri ve Omnigo iptalleri düşülerek hesaplanır.':
+ customerTurnover(row)&&row?.turnoverDisplayBasis!=='after_cancellations'?'Ciro, pazaryerlerinden aktarılan satış tutarıdır. Sipariş ve sevkiyat tablolarında fatura tutarı gösterilir.':turnoverNote;

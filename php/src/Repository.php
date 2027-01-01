@@ -5,7 +5,7 @@ namespace Omnigo;
 final class Repository
 {
     public const CHANNELS = ['Hepsiburada','n11','idefix','PTT AVM','Pazarama','Koçtaş','Teknosa','Trendyol'];
-    public function __construct(private Database $db,private ?UndeliveredSalesReader $salesProjection=null,private ?DeliveryCipher $deliveryCipher=null) {}
+    public function __construct(private Database $db,private ?UndeliveredSalesReader $salesProjection=null,private ?DeliveryCipher $deliveryCipher=null,private ?string $closingDirectory=null) {}
     public function createCompany(string $name,?array $marketplaces=null): int
     {
         $this->db->run('INSERT INTO companies(name) VALUES(?)', [$name]);
@@ -157,7 +157,10 @@ final class Repository
             if($range['from']===$historyStart&&$range['to']===$today)$range['history']=true;
             ReportPeriod::range($range['from'],$range['to'],!empty($range['history']));
         }
-        $result['marketplaceSales']=(new MarketplaceSalesSummary($this->db,$projection,$archive))->dashboard($company,$reportChannels,$month,$clock,$range,includePeriodMetrics:$user['role']==='admin',customerView:$user['role']==='client',homeMonth:!$shopify);
+        $closedPeriod=false;
+        $result['marketplaceSales']=(new MarketplaceSalesSummary($this->db,$projection,$archive,$this->closingDirectory))->dashboard(
+            $company,$reportChannels,$month,$clock,$range,includePeriodMetrics:$user['role']==='admin',
+            customerView:$user['role']!=='admin',homeMonth:!$shopify,shopify:$shopify,closedPeriod:$closedPeriod);
         // Hiding/deleting a store changes presentation and connectivity, never historical totals.
         if(!$shopify)$result['channels']=array_values(array_filter($result['channels'],CustomerMarketplaces::active(...)));
         $result['storeMarketplaces']=ShopifyPageScope::names(CustomerMarketplaces::activeNames($this->db,$company,$result['channels']),$shopify);
@@ -176,7 +179,8 @@ final class Repository
                 +array_intersect_key($today,TurnoverAmounts::ZERO);
         }
         if($range===null&&$projection->enabled($company))$result=UndeliveredSales::dashboard($result,$month);
-        if($range!==null){$result['sales']=DashboardDateRange::sales($result['marketplaceSales'],$month);$result['dateRange']=$range;}
+        if($range!==null||$closedPeriod)$result['sales']=DashboardDateRange::sales($result['marketplaceSales'],$month);
+        if($range!==null)$result['dateRange']=$range;
         $inRange=fn(?string $date)=>$date!==null&&$date!==''&&($range!==null?DashboardDateRange::includes($date,$range['from'],$range['to']):str_starts_with($date,$month));
         $result['sales']=array_values(array_filter($result['sales'],fn($r)=>$r['month']===$month));
         $result['reports']=array_values(array_filter($result['reports'],fn($r)=>$range!==null?($r['month']>=substr($range['from'],0,7)&&$r['month']<=substr($range['to'],0,7)):$r['month']===$month));
@@ -198,7 +202,12 @@ final class Repository
         $summary['refundsVerified']=!array_filter($result['sales'],fn($sale)=>($sale['refundsVerified']??true)===false);
         $result['summary'] = $summary;
         $result=TurnoverAmounts::dashboard($result,customerView:$user['role']==='client');
+        if($closedPeriod&&$user['role']==='admin')ClosingDashboard::breakdown($result);
         $result=CustomerDashboardAccess::filter($this->db,$user,$company,$result,$month,$shopify);
+        if($closedPeriod&&$user['role']==='admin'&&isset($result['homeMonth']['channels'])){
+            $result['homeMonth']['channels']=array_values(array_filter($result['homeMonth']['channels'],
+                static fn(array $row):bool=>$row['channel']!==ClosingSales::WEB));
+        }
         if(isset($result['inventoryLayout']['marketplaceChannels'])){
             $result['inventoryLayout']['marketplaceChannels']=array_values(array_intersect(
                 $result['inventoryLayout']['marketplaceChannels'],$result['storeMarketplaces']));

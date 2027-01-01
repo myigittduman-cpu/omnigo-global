@@ -28,7 +28,7 @@ function coverageNote(period,fields){
  const lines=[];
  const add=(label,names)=>{if(names?.length)lines.push(esc(label+' · '+names.join(', ')))};
  if(visible.has('turnover'))add('Cirosu eksik',missing.turnover);
- if(visible.has('cancellationAmount'))add('İptal tutarı eksik',missing.cancelledTurnover);
+ if(visible.has('cancellationAmount')||visible.has('customerCancellationAmount'))add('İptal tutarı eksik',missing.cancelledTurnover);
  if(visible.has('returnAmount'))add('İadesi doğrulanamadı',missing.returns);
  add('Dönemin bir kısmı aktarıldı',missing.coverage);
  if(!lines.length)return period.partial?html`<p class="sales-period-coverage">Kısmi aktarım · Mevcut kayıtlar</p>`:'';
@@ -53,7 +53,7 @@ export function salesPeriodMetrics(metrics,state){
   const other=details[key==='month'?'previousMonth':'month'];
   const fields=manual?.open?[
    ['turnover','Toplam ciro',true],['combined','İade / iptal',true],['afterReturns','İptal/iade sonrası ciro',true],['orders','Toplam sipariş',false],
-  ]:visibleSalesBreakdown(report);
+  ]:visibleSalesBreakdown(report,{period});
   const previous=key==='month'&&!period.partial&&!metrics.previousMonth?.partial?metrics.previousMonth:null;
   const prior=analysisMeasures(previous,previous?.refundsVerified);
   return html`<article class="panel sales-period-card overview-period-visual" data-current-period="${key==='month'}">

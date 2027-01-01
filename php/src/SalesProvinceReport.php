@@ -34,6 +34,13 @@ final class SalesProvinceReport
                 MarketplaceVisibility::visible($row['name']) && ($channel === 'all' || $channel === $row['name'])
                 && ($user['role'] === 'admin' || $row['status'] === 'active' || !empty($row['historical']))));
             if ($channel !== 'all' && !$channels) Http::fail(404,'Pazaryeri bulunamadı.');
+            if($channel==='all'&&$user['role']==='admin'&&!in_array(ClosingSales::WEB,array_column($channels,'name'),true)){
+                $start=new \DateTimeImmutable($from,$clock->getTimezone());
+                $end=min($clock,new \DateTimeImmutable($to.' 23:59:59.999999',$clock->getTimezone()));
+                if(ClosingSales::open($this->db,$this->company,$start,$end,false)?->webEntry()!==null){
+                    $channels[]=['name'=>ClosingSales::WEB];
+                }
+            }
             $this->cities = [];
             $this->earliestOrderDate = null;
             $this->firstMonth=substr($from,0,7);
@@ -138,8 +145,9 @@ final class SalesProvinceReport
         $day=SalesCalendar::day($order['createdAt']);
         if($this->earliestOrderDate===null||$day<$this->earliestOrderDate)$this->earliestOrderDate=$day;
         $ref = (string)($source['externalId'] ?? '');
-        $city = $this->destinations[$ref] ?? self::UNKNOWN;
-        if ($city === self::UNKNOWN && !array_key_exists($ref,$this->destinations)) {
+        $unknownProvince=($source['_unknownProvince']??false)===true;
+        $city = $unknownProvince?self::UNKNOWN:($this->destinations[$ref] ?? self::UNKNOWN);
+        if (!$unknownProvince && $city === self::UNKNOWN && !array_key_exists($ref,$this->destinations)) {
             $city = self::shippingProvince($source);
             if($city===self::UNKNOWN){
                 $this->shipmentDestinations??=$this->loadShipmentDestinations($channel);
@@ -152,7 +160,16 @@ final class SalesProvinceReport
         $amount = TurnoverAmounts::order($provider,$source);
         $orders = (int)$order['orders'];
         $active = TurnoverAmounts::activeOrders($source);
+        if(($source['_closedSale']??false)===true){
+            // The map presents a single revenue measure per destination, including the unlocated bucket.
+            $sales=$amount['salesTurnoverCents'];
+            $returned=$source['returnCents']??null;
+            $amount['turnoverCents']=$amount['salesTurnoverCents']=is_int($sales)&&is_int($returned)
+                &&$returned>=0&&$returned<=$sales?$sales-$returned:null;
+            $active=$customerView?$orders:($returned>0?0:$active);
+        }
         $units = $customerView?SalesUnitTotals::activeOrder($source) : SalesUnitTotals::quantity($source,'quantity');
+        if($customerView&&!empty($source['_closedSale']))$units=SalesUnitTotals::quantity($source,'netQuantity');
         $totals = [&$this->totals,&$this->cities[$city],&$this->cities[$city]['channels'][$channel]];
         foreach ($totals as &$total) {
             TurnoverAmounts::add($total,$amount);

@@ -21,6 +21,10 @@ final class SalesSummaryPeriods
             $value['operationalCancelCents']+=$order['operationalCancelCents']??0;
             SourceSalesAmounts::add($value,$order);
             TurnoverAmounts::add($value,$order);
+            if(($order['closingBreakdown']??false)===true){
+                $value['closingBreakdown']=true;
+                $value['panelCancellationCents']=($value['panelCancellationCents']??0)+$order['panelCancellationCents'];
+            }
             $value['quantity']=$value['quantity']===null||$order['quantity']===null?null:$value['quantity']+$order['quantity'];
             $value['salesQuantity']=$value['salesQuantity']===null||($order['salesQuantity']??null)===null?null:$value['salesQuantity']+$order['salesQuantity'];
             $value['orderedQuantity']=SalesUnitTotals::add($value['orderedQuantity'],$order['orderedQuantity']??null);

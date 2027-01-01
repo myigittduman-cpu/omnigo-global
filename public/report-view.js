@@ -40,7 +40,7 @@ export function analysisShell(state){
   <button class="btn" type="button" data-analysis-view="map" aria-pressed="${showMap}">Satış haritası</button>
  </div>
  </div>
- ${web?i18nHtml`<div class="toolbar">${web}<span class="form-help">Seçili dönemin web siparişleri pazaryeri toplamlarına dahil değildir.</span></div>`:''}
+ ${web?i18nHtml`<div class="toolbar">${web}<span class="form-help" data-web-exclusion>Seçili dönemin web siparişleri pazaryeri toplamlarına dahil değildir.</span></div>`:''}
  <div class="report-result" aria-live="polite" ${showMap?'hidden':''}>${loadingState('Rapor hazırlanıyor…')}</div>
  <div data-sales-map-root ${showMap?'':'hidden'}></div></section>`;
 }
@@ -70,7 +70,8 @@ export function dailyManagerFigures(state,report,range=managerRange()){
    const matches=series.days?.filter(day=>day.date===key)??[];
    const day=matches.length===1?matches[0]:null;
    if(!series.available||!day||day.partial||day.coverageLimited)return null;
-   return analysisMeasures(day);
+   const values=analysisMeasures(day);
+   return day.closingBreakdown===true?{...values,turnover:values.afterReturns}:values;
   });
   return {name:series.channel,values};
  });

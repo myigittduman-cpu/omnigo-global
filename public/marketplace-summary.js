@@ -1,4 +1,4 @@
-import {rawTurnoverValue,turnoverDescription,turnoverValue,turnoverDays,salesTurnoverVisible} from './sales-turnover.js';
+import {displayedTurnoverValue,rawTurnoverValue,turnoverDescription,turnoverValue,turnoverDays,salesTurnoverVisible} from './sales-turnover.js';
 import {t as i18nT,text as i18nText,html as i18nHtml} from './i18n.js';
 import {currentLocale} from './i18n.js';
 import {esc,money} from './ui.js';
@@ -11,7 +11,7 @@ const number=value=>new Intl.NumberFormat(currentLocale(),{maximumFractionDigits
 const day=value=>new Date(value+'T12:00:00+03:00').toLocaleDateString(currentLocale(),{day:'numeric',month:'short',timeZone:'Europe/Istanbul'});
 const valueOf=(period,metric,native=false,grossOnly=false)=>period?.available?(metric==='quantity'
  ?(grossOnly&&Object.hasOwn(period,'orderedQuantity')?period.orderedQuantity:native?period.salesQuantity:period.quantity)
- :grossOnly?rawTurnoverValue(period):turnoverValue(period)):null;
+ :grossOnly?displayedTurnoverValue(period):turnoverValue(period)):null;
 const format=(value,metric)=>value==null?'—':metric==='quantity'?number(value)+' adet':money(value);
 export function salesChange(current,previous){
  if(current==null||previous==null)return null;
@@ -28,7 +28,7 @@ export const summaryChart=financialChart;
 function breakdown(period,item){
  if(!period?.available)return '';
  const amounts=analysisMeasures(period,item.refundsVerified);
- const fields=visibleSalesBreakdown(item);
+ const fields=visibleSalesBreakdown(item,{period});
  const values=fields.map(([key,label,monetary])=>[label,formatSalesMeasure(amounts[key],monetary)]);
  if(salesTurnoverVisible(item)&&!item.hideMarketplaceSalesCancellations){
   if(item.panelBasis==='before_discounts'&&Number.isSafeInteger(period.platformDiscountCents)&&Number.isSafeInteger(period.sellerDiscountCents))
@@ -47,10 +47,10 @@ export function summaryBody(item,metric,month,detailsOpen=false,amounts=true,{ch
  const monthLabel=item?.selectedRange?day(item.selectedRange.from)+' – '+day(item.selectedRange.to):new Date(month+'-01T12:00:00+03:00').toLocaleDateString(currentLocale(),{month:'long',year:'numeric',timeZone:'Europe/Istanbul'});
  const periodNote=(n11?i18nT(' n11 panelindeki dönem kullanılır; başlangıç günü ve bugün dahildir.'):'')+(grossOnly?i18nT(' Tarihler Türkiye saatine göredir.'):i18nT(' Tarihler Türkiye saatine göredir; iptal ve iadeler sipariş gününde gösterilir.'));
  const detailRows=[['today',i18nT('Bugünkü satış')],['seven',n11?i18nT('Son 1 haftalık satış'):i18nT('Son 7 gün')],['thirty',n11?i18nT('Son 1 aylık satış'):i18nT('Son 30 gün')],['month',monthLabel]];
- const grossDays=(item?.days??[]).map(row=>({date:row.date,amountCents:rawTurnoverValue(row),quantity:Object.hasOwn(row,'orderedQuantity')?row.orderedQuantity:row.quantity}));
+ const grossDays=(item?.days??[]).map(row=>({date:row.date,amountCents:displayedTurnoverValue(row),quantity:Object.hasOwn(row,'orderedQuantity')?row.orderedQuantity:row.quantity}));
  const chartDays=grossOnly?grossDays:amounts?turnoverDays(item?.days):item?.days;
  const chartOptions=grossOnly?{...item,displayBasis:'turnover'}:amounts?{...item,displayBasis:'turnover'}:item;
- const calculationDetails=chartOnly?'':i18nHtml`${metric==='amount'?detailRows.filter(([key])=>periods[key]?.available).map(([key,label])=>i18nHtml`<section class="summary-detail-period"><h4>${esc(label)}</h4>${breakdown(periods[key],item)}</section>`).join(''):''}<p class="summary-source">${known?(amounts?(item?.hideMarketplaceSalesCancellations?'':i18nT(turnoverDescription(item)))+periodNote:periodNote):esc(i18nT(item?.message||'Günlük satış aktarımı bekleniyor.'))}</p>`;
+ const calculationDetails=chartOnly?'':i18nHtml`${metric==='amount'?detailRows.filter(([key])=>periods[key]?.available).map(([key,label])=>i18nHtml`<section class="summary-detail-period"><h4>${esc(label)}</h4>${breakdown(periods[key],item)}</section>`).join(''):''}<p class="summary-source">${known?(amounts?(item?.hideMarketplaceSalesCancellations?'':i18nT(turnoverDescription(periods.month?.closingBreakdown===true?periods.month:item)))+periodNote:periodNote):esc(i18nT(item?.message||'Günlük satış aktarımı bekleniyor.'))}</p>`;
  const details=i18nHtml`<details class="summary-details" data-summary-details ${detailsOpen?'open':''}><summary>${i18nT(chartOnly?'Satış grafiği':'Grafik ve hesaplama ayrıntıları')}</summary>${summaryChart(chartDays,metric,chartOptions)}${calculationDetails}</details>`;
  const switcher=amounts?i18nHtml`<div class="summary-switch" role="group" aria-label="Satış ölçüsü"><button type="button" data-sales-metric="quantity" aria-pressed="${metric==='quantity'}">Adet</button><button type="button" data-sales-metric="amount" aria-pressed="${metric==='amount'}">Tutar</button></div>`:'';
  return i18nHtml`<div class="summary-top"><h3>Satış özeti</h3>${switcher}</div><div class="summary-metrics">${metricBox('today',i18nT('Bugünkü satış'),i18nT('düne göre'))}${metricBox('seven',n11?i18nT('Son 1 haftalık satış'):i18nT('Son 7 gün'),n11?i18nT('önceki döneme göre'):i18nT('önceki 7 güne göre'))}${metricBox('thirty',n11?i18nT('Son 1 aylık satış'):i18nT('Son 30 gün'),n11?i18nT('önceki döneme göre'):i18nT('önceki 30 güne göre'))}</div>${periods.month?.available?i18nHtml`<div class="summary-month"><span>${esc(monthLabel)}</span><strong>${format(valueOf(periods.month,metric,native,grossOnly),metric)}</strong></div>`:''}${!known||(!grossOnly&&item?.refundsVerified===false)?i18nHtml`<p class="summary-availability">${!known?esc(i18nT(item?.message||'Günlük satış aktarımı bekleniyor.')):i18nT('İade verisi henüz aktarılmadı.')}</p>`:''}${details}${known?i18nHtml`<p class="summary-asof">Son aktarım: ${esc(new Date(item.asOf).toLocaleString(currentLocale(),{timeZone:'Europe/Istanbul',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}))}</p>`:''}`;

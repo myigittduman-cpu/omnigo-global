@@ -1,6 +1,6 @@
 import {currentLocale} from './i18n.js';
 import {money} from './ui.js';
-import {totalTurnoverLabel,isVizyonaReport,cancelledTurnoverValue,customerTurnover,rawTurnoverValue,salesTurnoverVisible} from './sales-turnover.js';
+import {closingAmounts,totalTurnoverLabel,isVizyonaReport,cancelledTurnoverValue,customerTurnover,rawTurnoverValue,salesTurnoverVisible} from './sales-turnover.js';
 
 const integer=value=>Number.isSafeInteger(value)?value:null;
 
@@ -24,7 +24,7 @@ export function analysisMeasures(totals,refundsVerified=true){
  const afterCancellations=Object.hasOwn(totals||{},'salesTurnoverCents')?integer(totals.salesTurnoverCents):
   totals?.turnoverDisplayBasis==='after_cancellations'?rawTurnoverValue(totals):
   turnover!==null&&cancelled!==null?turnover-cancelled:null;
- return {
+ const result={
   turnover,
   afterReturns:afterCancellations!==null&&returned!==null?afterCancellations-returned:null,
   cancellationAmount:cancelled,
@@ -34,9 +34,15 @@ export function analysisMeasures(totals,refundsVerified=true){
   returnedOrders:refundsVerified?integer(totals?.returnedOrders):null,
   units:integer(totals?.soldUnits),
  };
+ if(totals?.closingBreakdown===true){
+  const values=closingAmounts(totals,refundsVerified&&totals.refundsVerified!==false);
+  return {...result,turnover:values.gross,afterReturns:values.revenue,returnAmount:values.returned,
+   customerCancellationAmount:values.customer,panelCancellationAmount:values.panel};
+ }
+ return result;
 }
 
-export function visibleSalesBreakdown(report,{orders=true}={}){
+export function visibleSalesBreakdown(report,{orders=true,period=report}={}){
  const moneyVisible=salesTurnoverVisible(report);
  if(isVizyonaReport(report))return [
   ...(moneyVisible?[['turnover',totalTurnoverLabel(),true]]:[]),
@@ -47,6 +53,12 @@ export function visibleSalesBreakdown(report,{orders=true}={}){
  const returns=flags?.returns??!customerTurnover(report);
  const net=cancellation&&returns&&flags?.afterCancellationTurnover!==false;
  const adjusted=report?.turnoverDisplayBasis==='after_cancellations'&&(!cancellation||flags?.afterCancellationTurnover===false);
+ if(period?.closingBreakdown===true&&moneyVisible&&net)return [
+  ['turnover','Toplam satış',true],['returnAmount','İade',true],
+  ['customerCancellationAmount','İptal',true],['panelCancellationAmount','Omnigo iptali',true],
+  ['afterReturns','Toplam ciro',true],
+  ...(orders?salesBreakdownFields.filter(([, ,amount])=>!amount):[]),
+ ];
  return salesBreakdownFields.filter(([field,,amount])=>{
   if(amount&&!moneyVisible||!amount&&!orders)return false;
   if(field==='cancellationAmount'||field==='cancelledOrders')return cancellation;

@@ -1,4 +1,4 @@
-import {turnoverDescription,rawTurnoverValue,salesTurnoverVisible,customerTurnover} from './sales-turnover.js';
+import {turnoverDescription,displayedTurnoverValue,salesTurnoverVisible,customerTurnover} from './sales-turnover.js';
 import {analysisMeasures,visibleSalesBreakdown} from './analysis-metrics.js';
 import {rankBestsellers} from './report-bestsellers.js';
 import {t as i18nT,text as i18nText,html as i18nHtml} from './i18n.js';
@@ -20,7 +20,7 @@ export function reportTables(r){
  return [
   {name:i18nT('Özet'),head:[i18nT('Gösterge'),i18nT('Seçili dönem'),i18nT('Önceki dönem')],rows:summary,money:amounts?[1,2]:[],integerRows:fields.flatMap(([, ,amount],index)=>amount?[]:[index])},
   {name:i18nT('Günlük satışlar'),head:[i18nT('Pazaryeri'),i18nT('Gün'),...fields.map(label),i18nT('Kapsam')],rows:r.series.flatMap(s=>s.days.map(d=>{
-   const known=amounts?rawTurnoverValue(d):d.orders??null;
+   const known=amounts?displayedTurnoverValue(d):d.orders??null;
    const coverage=d.coverageLimited?(known===null?'Teyit bekliyor':'Kısmi veri'):known===null?'Veri yok':d.partial?'Kısmi gün':'Tam gün';
    const metrics=analysisMeasures(d,s.refundsVerified??r.refundsVerified);
    return [s.channel,d.date,...fields.map(([key,,amount])=>value(metrics,key,amount)),i18nT(coverage)];

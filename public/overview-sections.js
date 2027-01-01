@@ -16,7 +16,7 @@ import {customerOverviewMenu} from './customer-overview-menu.js';
 import {usesCustomerOverviewTabs} from './customer-overview-layout.js';
 import {bindOverviewSalesDistribution} from './balanced-overview.js';
 import {marketplaceLogo,webChannel} from './marketplace-branding.js';
-import {webOrdersEntry,bindWebOrdersEntry,canReadWebOrders,filterWebOrders} from './vizyona-web-orders.js';
+import {webOrdersEntry,bindWebOrdersEntry,canReadWebOrders,filterWebOrders,hasClosingWebSale} from './vizyona-web-orders.js';
 
 const overviewMeasureVisits=new WeakMap();
 
@@ -36,7 +36,7 @@ export function overviewSections(state,{summary,sales,header=''}){
  const contents={closing:()=>canUseAdminClosing(state)?adminClosingShell():closingShell(),summary:()=>summary,sales:()=>sales,top:()=>topShell(state),attention:()=>attentionShell(state)};
  const panels=Object.keys(sections).map(key=>html`<div id="overview-panel-${key}" role="tabpanel" aria-labelledby="overview-tab-${key}" ${key===active?'':'hidden'}>${contents[key]()}</div>`).join('');
  const web=webOrdersEntry(state);
- return html`<section class="overview-sections" data-overview-sections>${header}${web?html`<div class="toolbar">${web}<span class="form-help">Seçili dönemin web siparişleri pazaryeri toplamlarına dahil değildir.</span></div>`:''}<nav class="overview-section-tabs ${state.user?.role==='admin'?'overview-section-tabs--admin':usesCustomerOverviewTabs(state)?'overview-section-tabs--customer':''}" role="tablist" aria-label="Genel bakış bölümleri">${tabs}</nav>${panels}</section>`;
+ return html`<section class="overview-sections" data-overview-sections>${header}${web?html`<div class="toolbar">${web}${hasClosingWebSale(state)?'':html`<span class="form-help">Seçili dönemin web siparişleri pazaryeri toplamlarına dahil değildir.</span>`}</div>`:''}<nav class="overview-section-tabs ${state.user?.role==='admin'?'overview-section-tabs--admin':usesCustomerOverviewTabs(state)?'overview-section-tabs--customer':''}" role="tablist" aria-label="Genel bakış bölümleri">${tabs}</nav>${panels}</section>`;
 }
 export function webTopProducts(rows,from,to){
  const products=new Map();
@@ -68,7 +68,7 @@ export function overviewTopContent(state){
 export function overviewTopResult(data,canViewReport=false){
  const rows=rankBestsellers(data.products),raw=customerTurnover(data);
  const visible=visibleSalesBreakdown(data,{orders:false});
- const fields=canViewReport?visible.filter(([key])=>key==='turnover'):visible;
+ const fields=canViewReport?visible.filter(([key])=>key===(data.closingBreakdown===true?'afterReturns':'turnover')):visible;
  const more=rows.length>3?html`<button type="button" class="btn" data-overview-top-more aria-expanded="false">Tümünü göster</button>`:'';
  const hint=canViewReport?html`<p class="panel-note">Ayrıntılar için Analiz ve Raporlar bölümünde En çok satanlar listesini açın.</p>`:'';
  const values=rows.map(row=>analysisMeasures(row,data.refundsVerified!==false&&row.refundsVerified!==false));

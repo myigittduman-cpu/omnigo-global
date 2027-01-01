@@ -141,6 +141,15 @@ export function bindReporting(app,state,{navigate}={}){
  const analyticsActionsHost=analysisForm||root;
  const analysisToolbar=root.querySelector('.analysis-period');
  const mapRoot=root.querySelector('[data-sales-map-root]');
+ const syncWebSummary=analysis=>{
+  const note=root.querySelector('[data-web-exclusion]');
+  if(!note)return;
+  const web=webChannel(state.data.company);
+  const included=analysis?.closingBreakdown===true&&analysis.series.some(item=>item.channel===web?.label);
+  note.hidden=included;
+  const amount=root.querySelector('[data-vizyona-web-orders] [data-web-period]');
+  if(amount)amount.hidden=included;
+ };
  const map=mapRoot?bindSalesMap(mapRoot,{company:token.company,current:valid}):null;
  const showingMap=()=>mapRoot&&!mapRoot.hidden;
  const manager=view==='analytics'&&!shopify?managerComparison(state,()=>valid()&&!showingMap(),()=>root.querySelector('[data-manager-figures]')):null;
@@ -193,6 +202,7 @@ export function bindReporting(app,state,{navigate}={}){
   if(!valid()||!report)return;
   if(view==='analytics'){
    if(showingMap())return;
+   syncWebSummary(report);
    productPage=productPageData(report.products,productPage).page;
    const result=root.querySelector('.report-result');
    result.dataset.reportHasContent='true';
@@ -234,7 +244,10 @@ export function bindReporting(app,state,{navigate}={}){
  async function refresh(manual=false,selectedPeriod=upcomingPeriod){
   if(busy||!valid())return;
   if(view==='analytics')syncAnalysisPeriod();
-  if(showingMap())return map.refresh(mapRequestRange());
+  if(showingMap()){
+   syncWebSummary(null);
+   return map.refresh(mapRequestRange());
+  }
   const seq=++revision;const target=view==='analytics'?root.querySelector('.report-result'):view==='connections'?root.querySelector('.health-result'):root;
   target.setAttribute('aria-busy','true');
   try{

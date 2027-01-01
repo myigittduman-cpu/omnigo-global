@@ -2,7 +2,7 @@ import {api} from './api.js';
 import {calendarToday,shiftCalendarDay} from './calendar-date.js';
 import {customerCan} from './customer-access.js';
 import {currentLocale,html,t} from './i18n.js';
-import {marketplaceLogo,webChannel} from './marketplace-branding.js';
+import {marketplaceLogo,webChannel,vizyonaWeb} from './marketplace-branding.js';
 import {salesTurnoverVisible} from './sales-turnover.js';
 import {money,toast} from './ui.js';
 import {sameWorkspace,workspaceToken} from './workspace-context.js';
@@ -16,6 +16,18 @@ export function canReadWebOrders(state){
 
 export function canReadVizyonaWeb(state){
  return canReadWebOrders(state)&&webChannel(state.data.company).id==='vizyona-web';
+}
+
+export function hasClosingWebSale(state){
+ return state.user?.role==='admin'&&state.data.closingBreakdown===true&&
+  state.data.sales?.some(row=>row.channel===vizyonaWeb&&row.month===state.month&&row.closingBreakdown===true)===true;
+}
+
+// A statement channel is not a marketplace connection or an additional live order feed.
+export function salesChannels(state,activeOnly=false){
+ const channels=activeOnly?state.data.channels.filter(channel=>channel.status==='active'):state.data.channels;
+ return hasClosingWebSale(state)&&!channels.some(channel=>channel.name===vizyonaWeb)
+  ?[...channels,{name:vizyonaWeb}]:channels;
 }
 
 export function fiestaSalesChannel(state){
@@ -75,7 +87,8 @@ export function webOrdersEntry(state){
  if(!canReadWebOrders(state))return '';
  const web=webChannel(state.data.company);
  const marker=web.id==='vizyona-web'?'data-vizyona-web-orders':'data-fiesta-web-orders';
- return html`<button type="button" class="btn" ${marker} title="Web sipariş geçmişi">${marketplaceLogo(web.label,'')}<span>${web.label}</span><b data-web-period></b></button>`;
+ const historyOnly=state.view==='overview'&&hasClosingWebSale(state);
+ return html`<button type="button" class="btn" ${marker} title="Web sipariş geçmişi">${marketplaceLogo(web.label,'')}<span>${web.label}</span>${historyOnly?'':'<b data-web-period></b>'}</button>`;
 }
 
 export function bindWebOrdersEntry(root,state,range=()=>state.reportFilters,navigate){

@@ -1,11 +1,11 @@
-import {rawTurnoverValue} from './sales-turnover.js';
+import {displayedTurnoverValue} from './sales-turnover.js';
 import {html as i18nHtml,t} from './i18n.js';
 import {currentLocale} from './i18n.js';
 import {esc,money} from './ui.js';
 
 // Only SVG geometry changes with screen size. All points keep their source value.
 export function salesTrendPlot(active,series,colors,{width,height,left,right=22,top=20,bottom=38,variant}){
- const values=active.flatMap(item=>item.days.map(rawTurnoverValue)).filter(Number.isFinite);
+ const values=active.flatMap(item=>item.days.map(displayedTurnoverValue)).filter(Number.isFinite);
  const low=Math.min(0,...values),high=Math.max(100,...values);
  const scale=10**Math.floor(Math.log10((high-low)/4));
  const step=([1,2,5,10].find(n=>n*scale>=(high-low)/4)??10)*scale;
@@ -22,13 +22,13 @@ export function salesTrendPlot(active,series,colors,{width,height,left,right=22,
   const paletteIndex=series.indexOf(item)%colors.length;
   const color=colors[paletteIndex];
   const path=item.days.map((day,index)=>{
-   const value=rawTurnoverValue(day);
+   const value=displayedTurnoverValue(day);
    if(!Number.isFinite(value)){pen=false;return '';}
    const command=(pen?'L':'M')+x(index)+' '+y(value);pen=true;return command;
   }).join(' ');
-  const single=item.days.filter(day=>Number.isFinite(rawTurnoverValue(day))).length===1;
+  const single=item.days.filter(day=>Number.isFinite(displayedTurnoverValue(day))).length===1;
   const points=item.days.map((day,index)=>{
-   const value=rawTurnoverValue(day);
+   const value=displayedTurnoverValue(day);
    if(!Number.isFinite(value))return '';
    const label=[item.channel,day.date.split('-').reverse().join('.'),money(value),
     ...(day.coverageLimited?[t('Kısmi veri')]:day.partial?[t('Kısmi gün')]:[])].join(' · ');

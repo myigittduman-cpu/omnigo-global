@@ -22,13 +22,13 @@ final class SalesPeriodMetrics
         ];
     }
 
-    public static function marketplace(array $orders,array $windows,\DateTimeImmutable $from,\DateTimeImmutable $through,bool $refundsVerified,bool $customerView=false,bool $direct=false,array $state=[]): array
+    public static function marketplace(array $orders,array $windows,\DateTimeImmutable $from,\DateTimeImmutable $through,bool $refundsVerified,bool $customerView=false,bool $direct=false,array $state=[],?ClosingSales $closing=null): array
     {
         $periods=[];
         foreach($windows as $key=>[$start,$end]){
             $value=SalesSummaryPeriods::window($orders,$start,$end,$from,$through);
             if(!$value['available'])continue;
-            if($direct)$value=DirectOrderSales::period($value,$state);
+            if($direct&&!ClosingDashboard::covers($closing,$start,$end))$value=DirectOrderSales::period($value,$state);
             $periods[$key]=[
                 'turnoverCents'=>$value[$customerView?'salesTurnoverCents':'turnoverCents'],
                 'returnCents'=>$refundsVerified?$value['returnCents']:null,
@@ -41,6 +41,10 @@ final class SalesPeriodMetrics
                 'partial'=>$value['partial'],
                 'availableFrom'=>max($start,$from)->format('Y-m-d'),
             ];
+            if(!$customerView&&(!empty($value['closingBreakdown'])||$closing?->overlaps($value['from'],$value['to']))){
+                $periods[$key]['closingBreakdown']=true;
+                $periods[$key]['panelCancellationCents']=$value['panelCancellationCents']??0;
+            }
             if($direct&&!$customerView&&$value['orders']>0&&$value['turnoverCents']===null){
                 $verified=0;
                 $lower=max($start,$from);
@@ -56,15 +60,23 @@ final class SalesPeriodMetrics
         return $periods;
     }
 
-    public static function summarize(array $windows,array $channels,bool $allowPartial=true): array
+    public static function summarize(array $windows,array $channels,bool $allowPartial=true,array $periodOnly=[]): array
     {
         $groups=['all'=>$channels];
         foreach($channels as $channel=>$periods)$groups[$channel]=[$channel=>$periods];
         $summary=[];
-        foreach($groups as $name=>$group){
+        foreach($groups as $name=>$base){
             foreach($windows as $key=>[$from,$to]){
+                $group=$base;
+                // Archived channels contribute only to periods where they have a report row.
+                foreach($periodOnly as $channel)if(!isset($group[$channel][$key]))unset($group[$channel]);
+                if(!$group&&$name!=='all')continue;
                 $available=array_column($group,$key);
                 $metrics=[];
+                if(in_array(true,array_column($available,'closingBreakdown'),true)){
+                    $metrics['closingBreakdown']=true;
+                    $metrics['panelCancellationCents']=array_sum(array_column($available,'panelCancellationCents'));
+                }
                 $missing=[];
                 foreach($group as $channel=>$periods){
                     if(!empty($periods[$key]['partial']))$missing['coverage'][]=(string)$channel;

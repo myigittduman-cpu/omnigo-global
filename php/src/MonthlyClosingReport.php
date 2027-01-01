@@ -20,6 +20,10 @@ final class MonthlyClosingReport
             $channels=CustomerMarketplaces::reportingChannels($this->db,$company,(new Repository($this->db))->records($company,'channels',$user));
             $channels=array_values(array_filter($channels,static fn($c)=>MarketplaceVisibility::visible($c['name'])&&($user['role']==='admin'||$c['status']==='active'||!empty($c['historical']))));
             $sales=new SalesAnalytics($this->db,archive:new HistoricalSalesArchive($this->db));$rows=[];
+            if($channels&&$user['role']==='admin'&&!in_array(ClosingSales::WEB,array_column($channels,'name'),true)
+                &&ClosingSales::open($this->db,$company,new \DateTimeImmutable($from,$clock->getTimezone()),new \DateTimeImmutable($to,$clock->getTimezone()),false)?->webEntry()){
+                $channels[]=['name'=>ClosingSales::WEB];
+            }
             foreach($channels as $channel){
                 $data=$sales->report($user,$company,$channel['name'],$from,$to,0,1,$clock);
                 $available=($data['available']??false)===true;$totals=$data['totals']??[];

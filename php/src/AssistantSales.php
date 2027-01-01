@@ -106,19 +106,27 @@ final class AssistantSales
         $admin=$user['role']==='admin';
         $count=$admin?'salesOrders':'orders';
         $revenue=$admin?'salesTurnoverCents':'turnoverCents';
+        // Use the same single revenue figure for totals, comparisons, rankings and chart bars.
+        $salesRow=static function(array $row)use($admin):array{
+            if($admin&&($row['closingBreakdown']??false)===true){
+                $row['salesTurnoverCents']=isset($row['salesTurnoverCents'],$row['returnCents'])
+                    ?$row['salesTurnoverCents']-$row['returnCents']:null;
+            }
+            return $row;
+        };
         $format=static function(array $row)use($count,$revenue):string{
             $parts=[];
             if(isset($row[$count]))$parts[]=$row[$count].' sipariş';
             if(isset($row[$revenue]))$parts[]='Toplam Ciro '.self::money($row[$revenue]);
             return $parts?implode(', ',$parts):'Doğrulanmış toplam yok';
         };
-        $current=$visible['totals'];
+        $current=$salesRow($visible['totals']);
         $lines=[$period.' · '.$format($current).'.'];
         if($report['availableChannels']<$report['selectedChannels']){
             $lines[]="Kısmi kapsam ({$report['availableChannels']}/{$report['selectedChannels']} kanal).";
         }
         if(in_array($intent,['sales','anomaly'],true)){
-            $previous=$visible['previousTotals']??null;
+            $previous=isset($visible['previousTotals'])?$salesRow($visible['previousTotals']):null;
             if(!$previous)$lines[]='Karşılaştırma için eşleşen dönem verisi eksik.';
             else{
                 $lines[]=$report['previousFrom'].' – '.$report['previousTo'].' · '.$format($previous).'.';
@@ -136,8 +144,9 @@ final class AssistantSales
             $answer.="\nSeçilen dönemde pazaryeri performansı";
             $ranked=[];
             foreach($visible['channels'] as $channel){
-                $answer.="\n".$channel['name'].' · '.$format($channel['totals']);
-                $cents=$channel['totals'][$revenue]??null;
+                $totals=$salesRow($channel['totals']);
+                $answer.="\n".$channel['name'].' · '.$format($totals);
+                $cents=$totals[$revenue]??null;
                 if(is_int($cents)&&$cents>0)$ranked[]=['label'=>$channel['name'],'cents'=>$cents];
             }
             usort($ranked,static fn(array $a,array $b):int=>$b['cents']<=>$a['cents']);
