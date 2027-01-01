@@ -5,8 +5,9 @@ import {stats} from '../public/views.js';
 import {overviewSalesDistribution} from '../public/balanced-overview.js';
 import {analysisResult} from '../public/report-view.js';
 import {salesRangeResult} from '../public/sales-analytics-view.js';
+import {summaryBody} from '../public/marketplace-summary.js';
 import {reportTables} from '../public/report-export-data.js';
-import {displayedTurnoverValue,turnoverValue,withSalesPolicyAccess} from '../public/sales-turnover.js';
+import {displayedTurnoverValue,turnoverDescription,turnoverValue,withSalesPolicyAccess} from '../public/sales-turnover.js';
 
 const month='2027-01',from=month+'-01',to=month+'-31';
 const company={id:1,name:'Vizyona'};
@@ -56,6 +57,32 @@ for(const role of ['admin','client'])test('Policy sales columns match overview, 
  assert.deepEqual(days.rows[0].slice(2,-1),cells);
  if(!admin)assert.doesNotMatch(table+analytics+JSON.stringify(sheets),/Omnigo iptali|₺50,00/);
  assert.equal(JSON.stringify({state,report}),before);
+});
+
+test('January policy notes match sales details, marketplace periods and exported reports without exposing manager actions',()=>{
+ const {report}=fixture('admin');
+ const detail=data=>salesRangeResult({...data,available:true,productCount:0,asOf:data.generatedAt},{products:false});
+ const notes=data=>reportTables(data).at(-1).rows.map(row=>row[1]).join(' ');
+ const period={...report.totals,from,to,available:true,policyRevenueCents:100000};
+ const summary=data=>summaryBody({...data,available:true,asOf:report.generatedAt,days:[]},'amount',month,true);
+ const manager={...report,totals:period};
+ const expected='Omnigo iptalleri cirodan düşülmez. Yalnızca eksik satış tutarı bir kez eklenir.';
+ for(const text of [detail(manager),summary({periods:{month:period}}),notes(manager)]){
+  assert.ok(text.includes(expected));
+  assert.doesNotMatch(text,/Omnigo iptalleri düşülerek/);
+ }
+ assert.equal(turnoverValue(period),100000);
+ const client={...fixture('client').report,hideMarketplaceSalesCancellations:false};
+ const clientText='Ciro, toplam satıştan iade ve iptaller düşülerek hesaplanır.';
+ for(const text of [detail(client),notes(client),turnoverDescription({...manager,role:'client'})]){
+  assert.ok(text.includes(clientText));
+  assert.doesNotMatch(text,/Omnigo iptal|eksik satış/);
+ }
+ assert.doesNotMatch(summary({...client,periods:{month:{...client.totals,from,to,available:true}}}),/Omnigo iptal|eksik satış/);
+ const prior='Toplam ciro, toplam satıştan iadeler, müşteri iptalleri ve Omnigo iptalleri düşülerek hesaplanır.';
+ assert.equal(turnoverDescription({...period,from:'2026-12-01',to:'2026-12-31'}),prior);
+ assert.equal(turnoverDescription({...manager,from:'2026-12-31'}),prior);
+ assert.equal(turnoverDescription({...period,salesPolicy:false}),prior);
 });
 
 test('Hidden money, restricted projections and stale role markers never reveal operator deductions',()=>{

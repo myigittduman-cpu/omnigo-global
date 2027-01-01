@@ -10,11 +10,12 @@ export const customerTurnover=row=>row?.turnoverDisplayBasis==='after_cancellati
 const integer=value=>Number.isSafeInteger(value)?value:null;
 
 // Period selection belongs to the server. Never apply the new breakdown to a mixed range.
+const policyStart='2027-01';
 export function salesPolicyActive(report,period=report){
  const start=period?.dateRange?.from??period?.from??period?.month;
  const selected=period?.salesPolicy===true||
   (report?.salesPolicy===true&&Object.hasOwn(period??{},'policyRevenueCents'));
- return selected&&(!start||start>='2027-01');
+ return selected&&(!start||start>=policyStart);
 }
 export const policyPanelVisible=report=>(report?.closingBreakdown??report?.totals?.closingBreakdown??report?.summary?.closingBreakdown)===true&&report.role!=='client'&&
  !isVizyonaReport(report)&&!customerTurnover(report);
@@ -61,8 +62,11 @@ export function turnoverTotal(rows,valueOf=turnoverValue){
 export const turnoverDays=(days,valueOf=turnoverValue)=>(days||[]).map(day=>({...day,amountCents:valueOf(day)}));
 export const turnoverNote='Satış tutarından iptaller çıkarılır. İadeler, komisyon ve giderler bu tutardan düşülmez; bu rakam hesaba geçen ödeme değildir. Sipariş ve sevkiyat tabloları fatura tutarını kullanır.';
 export const turnoverLabel=row=>customerTurnover(row)?'Ciro':'Satış cirosu';
-export const turnoverDescription=row=>salesPolicyActive(row)?(policyPanelVisible(row)?
- 'Ciro, toplam satıştan iade ve iptaller ile Omnigo iptalleri düşülerek hesaplanır.':
+// Marketplace summary periods carry the policy amounts without the parent report flag.
+const usesPolicyNote=row=>salesPolicyActive(row)||(row?.salesPolicy===undefined&&row?.closingBreakdown===true&&
+ row.from>=policyStart&&Object.hasOwn(row,'policyRevenueCents'));
+export const turnoverDescription=row=>usesPolicyNote(row)?(policyPanelVisible(row)?
+ 'İade / İptal tutarı toplam satıştan düşülür. Omnigo iptalleri cirodan düşülmez. Yalnızca eksik satış tutarı bir kez eklenir.':
  'Ciro, toplam satıştan iade ve iptaller düşülerek hesaplanır.'):
  row?.closingBreakdown===true?'Toplam ciro, toplam satıştan iadeler, müşteri iptalleri ve Omnigo iptalleri düşülerek hesaplanır.':
  customerTurnover(row)&&row?.turnoverDisplayBasis!=='after_cancellations'?'Ciro, pazaryerlerinden aktarılan satış tutarıdır. Sipariş ve sevkiyat tablolarında fatura tutarı gösterilir.':turnoverNote;

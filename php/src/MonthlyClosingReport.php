@@ -17,18 +17,36 @@ final class MonthlyClosingReport
         $protected=$policy->protectsLifecycle($user,$to);
         $detailed=$user['role']==='admin'||(!$protected&&CustomerTableVisibility::fromAccess($access,'overview')['returns']);
         $read=function()use($user,$company,$month,$clock,$from,$to,$access,$protected,$detailed){
-            $channels=CustomerMarketplaces::reportingChannels($this->db,$company,(new Repository($this->db))->records($company,'channels',$user));
-            $channels=array_values(array_filter($channels,static fn($c)=>MarketplaceVisibility::visible($c['name'])&&($user['role']==='admin'||$c['status']==='active'||!empty($c['historical']))));
+            $currentCustomer=$from>=SalesPolicy::START&&$user['role']==='client';
+            if($currentCustomer){
+                // Use the same active channel list as the manager. Sales reads still run as the customer.
+                $names=array_filter(CustomerMarketplaces::activeNames($this->db,$company),MarketplaceVisibility::visible(...));
+                $channels=array_map(static fn(string $name)=>['name'=>$name],$names);
+            }else{
+                $channels=CustomerMarketplaces::reportingChannels($this->db,$company,(new Repository($this->db))->records($company,'channels',$user));
+                $channels=array_values(array_filter($channels,static fn($c)=>MarketplaceVisibility::visible($c['name'])&&($user['role']==='admin'||$c['status']==='active'||!empty($c['historical']))));
+            }
             $manual=$from>=SalesPolicy::START?ManualSalesTotals::load($this->db,$company,$from,$to):null;
-            $sales=new SalesAnalytics($this->db,archive:new HistoricalSalesArchive($this->db),manualTotals:$manual);$rows=[];
+            $reader=$currentCustomer?new UndeliveredSalesReader($this->db,companies:[]):null;
+            $sales=new SalesAnalytics($this->db,$reader,archive:new HistoricalSalesArchive($this->db),manualTotals:$manual);$rows=[];
             if($channels&&$user['role']==='admin'&&!in_array(ClosingSales::WEB,array_column($channels,'name'),true)
                 &&ClosingSales::open($this->db,$company,new \DateTimeImmutable($from,$clock->getTimezone()),new \DateTimeImmutable($to,$clock->getTimezone()),false)?->webEntry()){
                 $channels[]=['name'=>ClosingSales::WEB];
             }
+            $coverageGap=false;
             foreach($channels as $channel){
-                $data=$sales->report($user,$company,$channel['name'],$from,$to,0,1,$clock);
+                try{
+                    $data=$sales->report($user,$company,$channel['name'],$from,$to,0,1,$clock);
+                }catch(\Throwable $error){
+                    if(!$currentCustomer||($error instanceof HttpError&&$error->getCode()!==404))throw $error;
+                    // A selected connection can still be waiting for setup or a first import.
+                    error_log('Monthly channel unavailable ('.get_class($error).')');
+                    $data=['available'=>false];
+                }
                 $available=($data['available']??false)===true;$totals=$data['totals']??[];
                 $partial=$available&&(!empty($data['partialHistory'])||(new \DateTimeImmutable($data['asOf']??'1970-01-01'))->setTimezone($clock->getTimezone())->format('Y-m-d')<$to);
+                if($currentCustomer&&$partial&&empty($totals['orders']))$available=false;
+                $coverageGap=$coverageGap||!$available||$partial;
                 $row=['channel'=>$channel['name'],'state'=>!$available?'unavailable':($partial?'partial':'complete'),
                     'message'=>!$available?($data['message']??'Veri bekleniyor'):($partial?'Eksik tarih kapsamı':'Aktarılmış kayıtlar doğrulandı'),
                     'coverageFrom'=>$data['coverageFrom']??null,'asOf'=>$data['asOf']??null];
@@ -38,36 +56,40 @@ final class MonthlyClosingReport
                     $row['afterReturnsCents']=$from>=SalesPolicy::START
                         ?($totals['policyRevenueCents']??null):$row['salesTurnoverCents']-$row['returnCents'];
                 }
-                if($from>=SalesPolicy::START&&$user['role']==='client'){
+                if($currentCustomer){
                     foreach(['policyGrossCents','policyAdjustmentCents','policyRevenueCents'] as $field){
                         $row[$field]=$available?($totals[$field]??null):null;
+                    }
+                    if($available&&$row['policyRevenueCents']===null){
+                        $row['state']='partial';
+                        $row['message']='Tutar doğrulanmayı bekliyor';
                     }
                 }
                 $rows[]=$row;
             }
-            if($manual&&$user['role']==='client'&&$company===1&&!in_array('Vizyona Web',array_column($rows,'channel'),true)){
+            if($currentCustomer){
                 $start=new \DateTimeImmutable($from,$clock->getTimezone());
                 $end=min($clock,(new \DateTimeImmutable($to,$clock->getTimezone()))->setTime(23,59,59,999999));
-                $web=(new AdminMonthClosing($this->db))->customerWeb($company,$start,$end,$manual);
-                if($web!==null)$rows[]=$web;
+                foreach((new AdminMonthClosing($this->db))->customerWebRows($company,$start,$end,$manual) as $web){
+                    $coverageGap=$coverageGap||$web['state']!=='complete';
+                    $rows[]=$web;
+                }
             }
             $result=self::summarize($rows);
-            if($from>=SalesPolicy::START&&$user['role']==='client'){
+            if($currentCustomer){
                 $fields=['orders'];
                 if(CustomerTurnoverDisplay::canView($access)){
                     array_push($fields,'policyGrossCents','policyAdjustmentCents','policyRevenueCents');
                 }
                 $allowed=array_flip($fields);
                 $total=array_fill_keys($fields,0);
-                $available=0;
                 foreach($result['rows'] as &$row){
                     $row=array_intersect_key($row,$allowed+array_flip(['channel','state','message']));
-                    if($row['state']==='unavailable')continue;
-                    $available++;
                     foreach($fields as $field)$total[$field]=isset($total[$field],$row[$field])?$total[$field]+$row[$field]:null;
                 }
                 unset($row);
-                $result['totals']=$available?$total:array_fill_keys($fields,null);
+                // A channel with missing coverage must never make a subtotal look like a full closing.
+                $result['totals']=$result['rows']&&!$coverageGap?$total:array_fill_keys($fields,null);
                 return $result+compact('month','from','to','fields')+['salesPolicy'=>true,'inProgress'=>$clock->format('Y-m')===$month];
             }
             return self::visible([...$result,'month'=>$month,'from'=>$from,'to'=>$to,'inProgress'=>$clock->format('Y-m')===$month],$user['role']==='admin',$access,$protected,$detailed);

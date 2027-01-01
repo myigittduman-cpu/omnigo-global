@@ -51,28 +51,9 @@ final class AdminMonthClosing
                 $rows[]=self::project($channel,$result,$issues,$policyPeriod);
                 $coverageGap=$coverageGap||!empty($result['partial']);
             }
-            $result=$this->vizyonaWeb($company,$start,$end,$policyPeriod?$manual:null);
-            if($result!==null){
-                $rows[]=self::project('Vizyona Web',$result,$issues,$policyPeriod);
-                $coverageGap=$coverageGap||!empty($result['partial']);
-            }
-            $sites=[];
-            foreach(WebsiteCommonOrders::projects($this->db,$company) as $key){
-                $label=FiestaWebOrders::matches($company,$key)?FiestaWebOrders::LABEL:WebsiteCommonOrders::LABEL;
-                $sites[$label][]=$key;
-            }
-            foreach($sites as $label=>$keys){
-                try{
-                    $result=$this->checkout($company,$keys,$start,$end);
-                    if($policyPeriod){
-                        if($manual->amount($label,$from,$to)>0)$this->matchCheckout($manual,$label,$company,$keys,$start,$end);
-                        $result=self::requestedWeb($result,$manual,$label,$from,$to);
-                    }
-                }catch(\Throwable $error){
-                    error_log('Website checkout unavailable ('.get_class($error).')');
-                    $result=['issue'=>'Web siparişleri okunamadı.'];
-                }
+            foreach($this->webResults($company,$start,$end,$policyPeriod?$manual:null) as $label=>$result){
                 $rows[]=self::project($label,$result,$issues,$policyPeriod);
+                $coverageGap=$coverageGap||!empty($result['partial']);
             }
             if(!$rows)$issues[]='Bu mağazanın rapora açık satış kanalı bulunmuyor.';
             $stats=self::totals($coverageGap?[]:$rows,true);
@@ -368,22 +349,51 @@ final class AdminMonthClosing
             $source=$sync->history($company);
             $result=self::webHistory($source,$health,$start,$end,$manual);
             return $manual===null?$result:self::requestedWeb($result,$manual,'Vizyona Web',$start->format('Y-m-d'),$end->format('Y-m-d'));
-        }catch(Throwable $error){
+        }catch(\Throwable $error){
             error_log('Web history unavailable ('.get_class($error).')');
             return ['issue'=>'Web siparişleri okunamadı.'];
         }
     }
 
-    public function customerWeb(int $company,DateTimeImmutable $start,DateTimeImmutable $end,ManualSalesTotals $manual):?array
+    /** Group readable projects once per channel. Both reports use the same order matching and cutoff. */
+    private function webResults(int $company,DateTimeImmutable $start,DateTimeImmutable $end,?ManualSalesTotals $manual):\Generator
     {
         $result=$this->vizyonaWeb($company,$start,$end,$manual);
-        if($result===null)return null;
-        $available=isset($result['gross'],$result['orders']);
-        $partial=!empty($result['partial']);
-        return ['channel'=>'Vizyona Web','state'=>!$available?'unavailable':($partial?'partial':'complete'),
-            'message'=>!$available?'Veri bekleniyor':($partial?'Eksik tarih kapsamı':'Aktarılmış kayıtlar doğrulandı'),
-            'orders'=>$result['orders']??null,'policyGrossCents'=>$result['gross']??null,
-            'policyAdjustmentCents'=>$available?0:null,'policyRevenueCents'=>$result['gross']??null];
+        if($result!==null)yield 'Vizyona Web'=>$result;
+        $sites=[];
+        foreach(WebsiteCommonOrders::projects($this->db,$company) as $key){
+            $label=FiestaWebOrders::matches($company,$key)?FiestaWebOrders::LABEL:WebsiteCommonOrders::LABEL;
+            $sites[$label][]=$key;
+        }
+        $from=$start->format('Y-m-d');$to=$end->format('Y-m-d');
+        foreach($sites as $label=>$keys){
+            try{
+                $result=$this->checkout($company,$keys,$start,$end);
+                if($manual!==null){
+                    if($manual->amount($label,$from,$to)>0)$this->matchCheckout($manual,$label,$company,$keys,$start,$end);
+                    $result=self::requestedWeb($result,$manual,$label,$from,$to);
+                }
+            }catch(\Throwable $error){
+                error_log('Website checkout unavailable ('.get_class($error).')');
+                $result=['issue'=>'Web siparişleri okunamadı.'];
+            }
+            yield $label=>$result;
+        }
+    }
+
+    /** Only customer-safe aggregates leave this projection. */
+    public function customerWebRows(int $company,DateTimeImmutable $start,DateTimeImmutable $end,ManualSalesTotals $manual):\Generator
+    {
+        foreach($this->webResults($company,$start,$end,$manual) as $label=>$result){
+            $issues=[];
+            $row=self::project($label,$result,$issues,true);
+            $available=isset($row['orders'],$row['gross'],$row['revenue']);
+            $partial=!empty($result['partial']);
+            yield ['channel'=>$label,'state'=>!$available?'unavailable':($partial?'partial':'complete'),
+                'message'=>!$available?'Veri bekleniyor':($partial?'Eksik tarih kapsamı':'Aktarılmış kayıtlar doğrulandı'),
+                'orders'=>$row['orders'],'policyGrossCents'=>$row['gross'],
+                'policyAdjustmentCents'=>$available?$row['gross']-$row['revenue']:null,'policyRevenueCents'=>$row['revenue']];
+        }
     }
 
     private static function webHistory(array $source,array $health,DateTimeImmutable $start,DateTimeImmutable $end,?ManualSalesTotals $manual=null):array

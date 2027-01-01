@@ -3,7 +3,7 @@ declare(strict_types=1);
 require dirname(__DIR__).'/bootstrap.php';
 
 use Omnigo\{AdminMonthClosing,Database,FinanceSchema,FinanceStore,FiestaWebOrders,HttpError,
-    ManualClosingEntries,ReportingRoutes,Security,WebsiteSchema};
+    ManualClosingEntries,MonthlyClosingReport,ReportingRoutes,Security,WebsiteSchema};
 
 function verifyEntry(bool $ok,string $message):void
 {
@@ -23,7 +23,7 @@ $schema=file_get_contents(__DIR__.'/schema.sqlite.sql');
 if($schema===false)throw new RuntimeException('Missing SQLite test fixture');
 $db->pdo->exec($schema);
 WebsiteSchema::install($db);
-$db->run("INSERT INTO companies(id,name) VALUES(2,'Other'),(4,'Test')");
+$db->run("INSERT INTO companies(id,name) VALUES(2,'Other'),(4,'FIESTA ANKASTRE')");
 $db->run("INSERT INTO users(id,email,name,password,role) VALUES(1,'test@example.invalid','Test','-','admin')");
 $admin=['id'=>1,'role'=>'admin','csrf'=>'fixture'];
 $client=['id'=>2,'company_id'=>4,'role'=>'client'];
@@ -184,4 +184,40 @@ $db->run("UPDATE finance_sync SET payload='invalid' WHERE company_id=4 AND provi
 entryError(503,fn()=>$service->entries(4,'2027-01-01','2027-01-31'));
 entryError(503,fn()=>$save());
 verifyEntry($store->state(4,'manual_closing')['payload']==='invalid','Never overwrite unreadable entries');
+
+// Start with a clean in-memory ledger and compare the actual client endpoint with both admin projections.
+$db->run("DELETE FROM finance_sync WHERE company_id=4 AND provider IN ('manual_closing','manual_closing_ops')");
+$db->run("INSERT INTO users(id,company_id,email,name,password,role) VALUES(2,4,'client@example.invalid','Example','-','client')");
+foreach(['channels'=>['name'=>'Koçtaş','status'=>'active','selected'=>true,'hidden'=>false],
+    'sync_koctas'=>['startDate'=>'2026-12-31T21:00:00Z','watermark'=>'2027-01-02T22:00:00Z']] as $kind=>$data){
+    $db->run('INSERT INTO records(company_id,kind,payload,updated) VALUES(4,?,?,?)',[$kind,json_encode($data,JSON_THROW_ON_ERROR),$stamp]);
+}
+$compareWeb=static function(int $cents)use($db,$admin,$client,$clock):void{
+    $manager=(new AdminMonthClosing($db))->report($admin,4,'2027-01',true,$clock);
+    $report=(new MonthlyClosingReport($db))->report($client,4,'2027-01',$clock);
+    $expected=['Koçtaş'=>0,FiestaWebOrders::LABEL=>$cents];
+    foreach([$manager,AdminMonthClosing::forStore($manager)] as $view){
+        verifyEntry(count($view['rows'])===2&&array_column($view['rows'],'revenue','channel')===$expected
+            &&$view['stats']['revenue']===$cents,'Admin closing includes each channel once');
+    }
+    verifyEntry(count($report['rows'])===2&&array_column($report['rows'],'policyRevenueCents','channel')===$expected
+        &&$report['totals']['policyRevenueCents']===$cents,'Customer closing matches Fiesta Web revenue and total');
+    verifyEntry(!preg_match('/"(manualEntries|panel|panelCancellationCents|entryId|orderNumber|note|requestId)":/',
+        json_encode($report,JSON_THROW_ON_ERROR)),'No manual closing fields in customer response');
+};
+$compareWeb(5000);
+$save();$save();
+$compareWeb(6200);
+$save($matched);
+$compareWeb(6200);
+$save(['action'=>'update','entryId'=>$input['requestId'],'revision'=>1,'requestId'=>$edit['requestId'],'amountCents'=>1800]);
+$compareWeb(6800);
+$save(['revision'=>2]+$drop);
+$compareWeb(5000);
+$db->run("DELETE FROM records WHERE company_id=4 AND kind='sync_koctas'");
+$waiting=(new MonthlyClosingReport($db))->report($client,4,'2027-01',$clock);
+$manager=(new AdminMonthClosing($db))->report($admin,4,'2027-01',true,$clock);
+verifyEntry($waiting['partial']&&$waiting['totals']['policyRevenueCents']===null&&$manager['stats']['revenue']===null
+    &&array_column($waiting['rows'],'policyRevenueCents','channel')===['Koçtaş'=>null,FiestaWebOrders::LABEL=>5000],
+    'Missing coverage preserves available rows without reporting a false total');
 echo "Manual month closing entries OK\n";
