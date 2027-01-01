@@ -160,6 +160,48 @@ require __DIR__.'/pages-fixture.php';
         must(!WebsiteDnsProof::check($row,fn():bool=>true)['https'],'untrusted DNS response');
     }
     PagesNetwork::$reply=$answer($row['target'],PagesNetwork::$address);
+    $signed=static fn(string $host,int $type,string $data):array=>[
+        'Status'=>0,'AD'=>true,'Question'=>[['name'=>$host.'.','type'=>$type]],
+        'Answer'=>[['name'=>$host.'.','type'=>$type,'data'=>$data]]
+    ];
+    $records=['TXT'=>$signed('_omnigo.'.$row['host'],16,'"'.PagesNetwork::$txt.'"'),
+        'CNAME'=>$signed($row['host'],5,$row['target'].'.')];
+    PagesNetwork::$signedReplies=$records;
+    $managed=static fn():array=>WebsiteDnsProof::check($row,fn():bool=>true);
+    $probes=PagesNetwork::$probes;
+    $queries=PagesNetwork::$dnsQueries;
+    $original=PagesNetwork::$txt;
+    PagesNetwork::$txt='different proof';
+    must(!$managed()['txt'],'existing TXT must not be replaced');
+    PagesNetwork::$txt=$original;
+    PagesNetwork::$noTxt=true;
+    PagesNetwork::$aliases=['another.pages.dev'];
+    must(!$managed()['https'],'local alias conflict');
+    PagesNetwork::$aliases=[];
+    PagesNetwork::$missing=false;
+    must(!$managed()['https'],'local address conflict');
+    PagesNetwork::$missing=true;
+    must(!WebsiteDnsProof::check($row)['https']&&!WebsiteDnsProof::check($row,fn():bool=>false)['https']&&
+        PagesNetwork::$dnsQueries===$queries,'signed fallback only after project confirmation');
+    foreach(['TXT','CNAME'] as $recordType){
+        foreach([['AD'=>false],['CD'=>true],['TC'=>true],['Question'=>'invalid'],['Status'=>2],
+            ['Answer'=>array_merge($records[$recordType]['Answer'],$records[$recordType]['Answer'])],
+            ['Answer'=>[['name'=>'other.example.org']+$records[$recordType]['Answer'][0]]],
+            ['Answer'=>[['data'=>'incorrect']+$records[$recordType]['Answer'][0]]]] as $invalid){
+            PagesNetwork::$signedReplies[$recordType]=$invalid+$records[$recordType];
+            must(!$managed()['https'],'reject unverified or conflicting DNS');
+        }
+        PagesNetwork::$signedReplies=$records;
+    }
+    PagesNetwork::$reply=$answer($row['target'],'192.168.0.1');
+    must(!$managed()['https']&&PagesNetwork::$probes===$probes,'private address not probed');
+    PagesNetwork::$reply=$answer($row['target'],PagesNetwork::$address);
+    PagesNetwork::$body='wrong project';
+    must(!$managed()['https'],'signed records never replace HTTPS proof');
+    PagesNetwork::$body=$row['proof'];
+    must($managed()===['txt'=>true,'route'=>true,'https'=>true],'signed records while local DNS is empty');
+    PagesNetwork::$noTxt=false;
+    PagesNetwork::$signedReplies=[];
     PagesNetwork::$body='another site';
     must(!WebsiteDnsProof::check($row,fn():bool=>true)['https'],'DNS never replaces HTTPS proof');
     PagesNetwork::$body=$row['proof'];
