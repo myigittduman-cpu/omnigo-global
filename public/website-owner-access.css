@@ -56,3 +56,31 @@
  .wa-panel .wa-bar,.wa-panel .wa-box>.wa-actions {align-items:stretch;flex-direction:column}
  .wa-panel .wa-bar .btn {flex:auto}
 }
+
+.wa-panel [hidden]{display:none!important}
+.wa-panel .wo-tabs {display:flex;gap:8px;padding-bottom:6px;overflow-x:auto;scrollbar-width:thin}
+.wa-panel .wo-tabs button{flex:1 0 max-content;min-height:44px;white-space:nowrap}
+.wa-panel .wo-tabs [aria-pressed=true]{color:var(--wa-gold);border-color:var(--wa-gold);background:color-mix(in srgb,var(--wa-gold) 10%,transparent)}
+.wa-panel :is(.wo-pane,.wo-domain,.wo-preview,.wo-job,.wo-record){display:grid;grid-template-columns:minmax(0,1fr);gap:14px;margin:0;min-width:0;align-content:start}
+.wa-panel .wo-pane{min-height:min(440px,48dvh)}
+.wa-panel .wo-job,.wa-panel .wo-record{padding:14px;gap:8px;border:1px solid var(--wa-line);border-radius:10px}
+.wa-panel .wo-record strong,.wa-panel .wo-job strong{color:var(--wa-gold)}
+.wa-panel .wo-copy{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.wa-panel .wo-copy code{overflow-wrap:anywhere;white-space:normal;font-size:14px;color:inherit}
+.wa-panel .wo-copy button{flex:none;width:40px;height:40px;display:grid;place-items:center;border:1px solid var(--wa-line);border-radius:8px;background:var(--control-surface,#132034);color:var(--wa-gold)}
+.wa-panel .wo-copy svg{width:18px;height:18px}
+.wa-panel .wo-preview iframe{width:100%;height:clamp(300px,54dvh,650px);border:1px solid var(--wa-line);border-radius:8px;background:white}
+.wa-panel .wo-pane [data-edition]{display:block;margin-top:6px;min-width:0;width:100%;max-width:100%;min-height:44px;padding:9px;border:1px solid var(--wa-line);border-radius:8px;background-color:var(--control-surface,#15243a);color:inherit}
+.wa-panel .wo-pane .wa-box h4{overflow-wrap:anywhere;min-width:0}
+.wa-panel .wo-pane .btn{white-space:normal}
+@media(max-width:900px),(max-height:500px){
+ .wa-panel .wo-pane [data-edition]{font-size:16px}
+ .wa-panel .wo-tabs button{flex:0 0 auto}
+}
+
+
+@media(max-width:640px){
+ .wa-panel .wo-tabs {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+ .wa-panel .wo-tabs button.btn {min-inline-size:0;padding:7px 4px;min-height:54px;font-size:12px;line-height:1.35;white-space:normal;overflow-wrap:anywhere}
+}
+.wa-panel :is([data-web-notice],.wo-preview,.wo-pane,.wo-domain) {scroll-margin-block-start:130px}

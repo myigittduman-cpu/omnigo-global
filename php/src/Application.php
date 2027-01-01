@@ -146,11 +146,11 @@ final class Application
             $enabled=empty($this->config['store_review']);
             $scan=new PortalSecurityScan($this->db,$this->config,$storage);
             if($method==='GET')Http::json([
-                ...(new SystemHealth($this->db,$storage))->inspect(),'actions'=>$enabled?$actions->status():[],
+                ...(new SystemHealth($this->db,$storage))->inspect(),'actions'=>$enabled?$actions->status($user,$this->db):[],
                 'securityScan'=>$enabled&&$scan->available()?['latest'=>$scan->latest()]:null,
             ]);
             if($method==='POST'&&$enabled)
-                Http::json($actions->enqueue(Http::body()['action']??null),202);
+                Http::json($actions->enqueue(Http::body()['action']??null,$user,$this->db),202);
             Http::fail(405,'Bu bakım işlemi desteklenmiyor.');
         }
         if($path==='/api/session/operator'&&$method==='POST')Http::json((new ClientSessionOperator($this->db))->start($user,Http::body()['name']??null));

@@ -66,9 +66,36 @@ function editor(data,action,account){
 export async function mountWebsiteAccess({host,company,current,drafts,onUpdated}){
  styles();
  const id=Number(company.id),url='/admin/users?webAccess=1&company='+id;
- host.innerHTML=html`<section class="wa-panel"><div data-web-notice aria-live="polite"></div><div data-web-page></div></section>`;
+ host.innerHTML=html`<section class="wa-panel">
+  <nav class="wo-tabs" aria-label="Mağaza araçları">
+   <button type="button" class="btn" data-wo-tab="users" aria-pressed="true">Web kullanıcıları</button>
+   <button type="button" class="btn" data-wo-tab="backups" aria-pressed="false">Sunucu yedekleri</button>
+   <button type="button" class="btn" data-wo-tab="domain" aria-pressed="false">Alan adı kurulumu</button>
+  </nav>
+  <div data-web-notice aria-live="polite"></div><div data-web-page></div><div data-web-operations hidden></div></section>`;
  const page=host.querySelector('[data-web-page]'),notice=host.querySelector('[data-web-notice]');
- const valid=()=>current()&&page.isConnected;
+ const tools=host.querySelector('[data-web-operations]');
+ const valid=()=>current()&&page.isConnected&&!page.hidden;
+ let active='users',switching=false;
+ const tabs=[...host.querySelectorAll('[data-wo-tab]')];
+ for(const tab of tabs)tab.onclick=async()=>{
+  const section=tab.dataset.woTab;
+  if(switching||busy||!current()||section===active)return;
+  switching=true;
+  try{
+   if(!await drafts.canLeave()||!current())return;
+   const module=section==='users'?null:await import('./website-owner-operations.js');
+   if(!current())return;
+   active=section;
+   tabs.forEach(item=>item.setAttribute('aria-pressed',String(tab===item)));
+   notice.replaceChildren();page.replaceChildren();tools.replaceChildren();
+   page.hidden=section!=='users';tools.hidden=!page.hidden;
+   if(!module){await load();return;}
+   const body=document.createElement('section');body.className='wo-pane';tools.append(body);
+   await module.mountOwnerTools({host:body,section,company,drafts,notice,current:()=>current()&&active===section&&body.isConnected});
+  }catch(error){if(current())notice.innerHTML=contentError(error.message);}
+  finally{switching=false;}
+ };
  let data,busy=false;
  const report=error=>{if(valid())notice.innerHTML=contentError(error.message);};
  const controls=(disabled)=>{page.querySelectorAll('button').forEach(b=>b.disabled=disabled);};
@@ -120,7 +147,7 @@ export async function mountWebsiteAccess({host,company,current,drafts,onUpdated}
   const form=page.querySelector('form');
   bindAccountPassword(form.elements.password,form.querySelector('[data-password-actions]'));
   if(form.elements.level){
-   const hints={viewer:'Kayıtları inceleyebilir. Değişiklik yapamaz.',orders:'Sipariş oluşturabilir. Durum, belge ve kargo işlemlerini yönetebilir.',editor:'Site taslağını ve taslak ayarlarını düzenleyebilir, medya yükleyebilir. Yayın yapamaz.',manager:'Sipariş, içerik, yayın, dışa aktarma, alan adı ve hizmet ayarlarını yönetebilir.'};
+   const hints={viewer:'Kayıtları inceleyebilir. Değişiklik yapamaz.',orders:'Sipariş oluşturabilir. Durum, belge ve kargo işlemlerini yönetebilir.',editor:'Site taslağını ve taslak ayarlarını düzenleyebilir, medya yükleyebilir. Yayın yapamaz.',manager:'Sipariş, içerik, yayın, dışa aktarma ve hizmet ayarlarını yönetebilir. Alan adı ve yedekleme yetkisi yoktur.'};
    const describe=()=>{form.querySelector('[data-level-note]').textContent=t(hints[form.elements.level.value]);};
    form.elements.level.addEventListener('change',describe);describe();
   }

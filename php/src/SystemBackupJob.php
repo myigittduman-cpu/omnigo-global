@@ -32,6 +32,7 @@ final class SystemBackupJob
             $temporary=$path.'.tmp';
             if($progress)$progress('Şifreli arşiv oluşturuluyor ve doğrulanıyor.');
             $details=StreamingBackup::create($database(),$key,$temporary,$storage);
+            if(class_exists(WebsiteRecoveryArchive::class))WebsiteRecoveryArchive::companion($storage,$path,$key);
             if(!rename($temporary,$path))throw new \RuntimeException('Yedek tamamlanamadı.');
             $status=['lastAttempt'=>gmdate('c'),'lastSuccess'=>gmdate('c'),'state'=>'verified','file'=>basename($path),
                 'bytes'=>filesize($path),'sha256'=>hash_file('sha256',$path),...$details];

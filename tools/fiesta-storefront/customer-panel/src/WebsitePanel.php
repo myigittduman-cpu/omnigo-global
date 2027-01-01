@@ -40,7 +40,7 @@ final class WebsitePanel
     /** Resolve only from the project owner's company, never from the site title. */
     public static function entryFor(Database $db,int $company):?string
     {
-        if($company!==4)return WebsiteDomainLogin::registration($company)['store']??null;
+        if($company!==4)return WebsiteDomainLogin::registration($company,$db)['store']??null;
         $name=$db->one('SELECT name FROM companies WHERE id=?',[$company])['name']??'';
         $name=mb_strtoupper(trim(str_replace(['İ','ı'],'I',$name)),'UTF-8');
         return match ($name) {

@@ -26,14 +26,27 @@ final class WebsiteDomainLogin
         return $rows;
     }
 
-    public static function registration(int $company):?array
+    public static function reserved(int $company,string $host,string $store):bool
     {
-        return self::configured()[$company]??null;
+        $fixed=self::configured();
+        return isset($fixed[$company])||in_array($host,array_column($fixed,'host'),true)||in_array($store,array_column($fixed,'store'),true)
+            ||$host==='fiestaankastre.com'||str_ends_with($host,'.fiestaankastre.com');
+    }
+
+    public static function registration(int $company,?Database $db=null):?array
+    {
+        $fixed=self::configured()[$company]??null;
+        if($fixed||!$db||!class_exists(WebsiteOwnerDomain::class))return $fixed;
+        return WebsiteOwnerDomain::binding($db,$company);
     }
 
     public static function loginUrl(Database $db,int $company):?string
     {
         $host=self::registration($company)['host']??null;
+        if(!$host){
+            $dynamic=self::registration($company,$db);
+            return $dynamic?'https://'.$dynamic['host'].'/admin/login':null;
+        }
         if(!$host||!$db->one('SELECT company_id FROM website_projects WHERE company_id=? AND domain=? AND published_version IS NOT NULL',[$company,$host]))return null;
         return 'https://'.$host.'/admin/login';
     }

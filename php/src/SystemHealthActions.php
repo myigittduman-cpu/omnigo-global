@@ -16,13 +16,21 @@ final class SystemHealthActions
 
     public function __construct(private string $storage){}
 
-    public function status():array
+    public function status(?array $actor=null,?Database $db=null):array
     {
-        return ['labels'=>self::LABELS,'jobs'=>$this->read('system-health-actions.json')];
+        $labels=self::LABELS;$jobs=$this->read('system-health-actions.json');
+        if(class_exists(WebsiteOwnerAccess::class)&&(!$db||!$actor||!WebsiteOwnerAccess::allowed($db,$actor))){
+            foreach(['backup','restore'] as $hidden)unset($labels[$hidden],$jobs[$hidden]);
+        }
+        return ['labels'=>$labels,'jobs'=>$jobs];
     }
 
-    public function enqueue(mixed $id):array
+    public function enqueue(mixed $id,?array $actor=null,?Database $db=null):array
     {
+        if(in_array($id,['backup','restore'],true)&&class_exists(WebsiteOwnerAccess::class)){
+            if(!$actor||!$db)Http::fail(403,'Yetkili hesap gerekiyor.');
+            WebsiteOwnerAccess::requireOwner($db,$actor);
+        }
         if(!is_string($id)||!isset(self::LABELS[$id]))Http::fail(400,'Geçerli bir bakım işlemi seçin.');
         return $this->change(function(array &$jobs)use($id):array{
             $current=$jobs[$id]??null;
@@ -37,6 +45,10 @@ final class SystemHealthActions
     public function runPending(SystemHealth $health,Database $db):void
     {
         if(PHP_SAPI!=='cli')throw new \LogicException('Bakım işlemleri yalnız komut satırında çalıştırılır.');
+        if(class_exists(WebsiteRecovery::class)){
+            try{(new WebsiteRecovery($db,$this->storage))->work();}
+            catch(\Throwable $error){error_log('Recovery worker unavailable '.get_class($error));}
+        }
         $queued=$this->change(static function(array &$jobs):array{
             foreach($jobs as &$job){
                 if($job['state']==='running'){
