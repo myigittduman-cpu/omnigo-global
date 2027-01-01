@@ -5,20 +5,26 @@ namespace Omnigo;
 /** One incident or one proven renewal. No seller, customer or payout data leaves Omnigo. */
 final class FiestaRenewalWatch
 {
-    private const START = 1798839588;
+    private const STORES = [
+        'fiesta'=>['company'=>4, 'start'=>1798839588, 'tag'=>'OGW270102F6B'],
+        'vizyona'=>['company'=>1, 'start'=>1798840997, 'tag'=>'OGW270102V7C'],
+        'terzioglu'=>['company'=>2, 'start'=>1798840990, 'tag'=>'OGW270102T9D'],
+    ];
     private const CODES = [
         'waiting'=>'00', 'renewed'=>'01', 'verification'=>'11', 'login'=>'12',
         'profile'=>'13', 'report'=>'14', 'receipt'=>'15', 'interrupted'=>'16',
         'stale'=>'17', 'observer'=>'18',
     ];
     private const MAILBOX = 'admin@omnigoglobal.com';
-    private const TAG = 'OGW270102F6B';
 
-    public function __construct(private readonly string $directory) {}
+    public function __construct(private readonly string $directory, private readonly string $store = 'fiesta')
+    {
+        if (!isset(self::STORES[$store])) throw new \InvalidArgumentException('Unsupported watch scope');
+    }
 
     private function locked(callable $action): array
     {
-        $path = $this->directory.'/fiesta-renewal-watch.json';
+        $path = $this->directory.'/'.$this->store.'-renewal-watch.json';
         if (is_link($path) || is_link($path.'.lock')) throw new \RuntimeException('Watch path');
         $lock = fopen($path.'.lock', 'c');
         if (!$lock) throw new \RuntimeException('Watch lock');
@@ -47,20 +53,21 @@ final class FiestaRenewalWatch
 
     public function receive(Database $db, array $scope, array $input, int $now): array
     {
+        $target = self::STORES[$this->store];
         $code = $input['outcome'] ?? null;
         $at = $input['at'] ?? null;
-        if (($scope['store'] ?? '') !== 'fiesta' || ($scope['companyId'] ?? null) !== 4
-            || ($input['mode'] ?? null) !== 'fiesta-renewal' || count($input) !== 3
+        if (($scope['store'] ?? '') !== $this->store || ($scope['companyId'] ?? null) !== $target['company']
+            || ($input['mode'] ?? null) !== $this->store.'-renewal' || count($input) !== 3
             || !is_string($code) || !isset(self::CODES[$code]) || !is_int($at)
-            || $at <= self::START || $at > $now + 30 || ($code === 'waiting' && $at < $now - 180)) {
+            || $at <= $target['start'] || $at > $now + 30 || ($code === 'waiting' && $at < $now - 180)) {
             Http::fail(400, 'İzleme kaydı doğrulanamadı.');
         }
         if ($code === 'renewed') {
-            $record = (new FinanceStore($db))->state(4, UpcomingPayoutAdapter::stateKey('idefix'));
+            $record = (new FinanceStore($db))->state($target['company'], UpcomingPayoutAdapter::stateKey('idefix'));
             $pub = json_decode($record['payload'] ?? '{}', true, 32, JSON_THROW_ON_ERROR)['published'] ?? [];
             $checked = $pub['checkedAt'] ?? null;
             if (($pub['connection'] ?? null) !== $scope['connection'] || !is_int($checked)
-                || $checked <= self::START || abs($at - $checked) > 180 || empty($pub['days'])) {
+                || $checked <= $target['start'] || abs($at - $checked) > 180 || empty($pub['days'])) {
                 $code = 'receipt';
             }
         }
@@ -76,10 +83,11 @@ final class FiestaRenewalWatch
     }
 
     /** Add one opaque, read, archived marker in the linked mailbox. Never send email. */
-    private static function signal(\Closure $api, string $code, int $time): void
+    private function signal(\Closure $api, string $code, int $time): void
     {
+        $tag = self::STORES[$this->store]['tag'];
         $stage = $code === 'waiting' ? 'armed' : 'end';
-        $id = strtolower(self::TAG).'-'.$stage.'@omnigoglobal.com';
+        $id = strtolower($tag).'-'.$stage.'@omnigoglobal.com';
         $query = http_build_query(['q'=>'in:anywhere rfc822msgid:'.$id,
             'fields'=>'messages(id),resultSizeEstimate,nextPageToken','maxResults'=>1]);
         $prior = $api('GET', 'messages?'.$query);
@@ -89,9 +97,9 @@ final class FiestaRenewalWatch
         }
         $raw = implode("\r\n", [
             'From: Omnigo <'.self::MAILBOX.'>', 'To: '.self::MAILBOX, 'Message-ID: <'.$id.'>',
-            'Date: '.gmdate('r'), 'Subject: '.self::TAG.' '.$stage.' '.self::CODES[$code],
+            'Date: '.gmdate('r'), 'Subject: '.$tag.' '.$stage.' '.self::CODES[$code],
             'MIME-Version: 1.0', 'Content-Type: text/plain; charset=UTF-8', '',
-            self::TAG.' '.self::CODES[$code].' '.gmdate('Y-m-d H:i:s', $time+10800).' TSİ',
+            $tag.' '.self::CODES[$code].' '.gmdate('Y-m-d H:i:s', $time+10800).' TSİ',
         ]);
         $response = $api('POST', 'messages?internalDateSource=receivedTime', ['raw'=>GmailWorkspace::encode($raw)]);
         if (!preg_match('/^[a-f0-9]+$/D', $response['id'] ?? '')) throw new \UnexpectedValueException('Signal');
@@ -107,7 +115,7 @@ final class FiestaRenewalWatch
             return $state;
         });
         if (!$state['last'] || $state['done'] || ($state['armed'] && $state['code'] === 'waiting')) return $state;
-        self::signal($mailbox(), $state['code'], $state['at']);
+        $this->signal($mailbox(), $state['code'], $state['at']);
         return $this->locked(static function(array $next) use ($state): array {
             if ($state['code'] === 'waiting') $next['armed'] = true;
             else $next['done'] = true;

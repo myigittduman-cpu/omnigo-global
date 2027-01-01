@@ -38,4 +38,17 @@ for when, monitor in [(8, 'b'), (200, 'a')]:
     history = [(base+1, start, 'a'), (base+when, clear, monitor), (base+when+1, 'updated', None)]
     if watch['outcome'](history, base+300, True)[0] != 'interrupted':
         raise AssertionError('Timing or session mismatch')
-print('21 renewal event cases passed')
+verify('login', start, 'seller-login-rejected', clear, 'updated')
+verify('receipt', start, clear, 'portal-receipt-timeout', 'updated')
+verify('observer', start, 'watch-unavailable', clear, 'updated')
+verify('observer', start, 'session-latch-unavailable', clear, 'updated')
+verify('waiting', 'updated', 'updated')
+verify('interrupted', start, clear, 'viewer', 'updated')
+verify('verification', 'seller-verification-required')
+history = [(base+1, start, 'a'), (base+178, clear, 'a'), (base+353, 'updated', None)]
+if watch['outcome'](history, base+354, True)[0] != 'interrupted':
+    raise AssertionError('Reader deadline exceeded')
+for key in ['SESSION', 'MONITOR', 'READER', 'TIMER']:
+    if '@' + watch['STORE'] + '.' not in watch[key]:
+        raise AssertionError('Wrong unit scope')
+print('30 checks passed', watch['STORE'])

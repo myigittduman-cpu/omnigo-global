@@ -1,4 +1,4 @@
-"""Track the next Fiesta renewal without opening a browser or touching its profile."""
+"""Track one store's next İdefix renewal without opening a browser or touching its profile."""
 import json
 import os
 import re
@@ -9,19 +9,20 @@ import time
 import urllib.request
 from pathlib import Path
 
-BASE = 1798839588  # Last manually verified receipt, seconds since epoch
-SESSION = "omnigo-idefix-session@fiesta.service"
-MONITOR = "omnigo-idefix-monitor@fiesta.service"
-READER = "omnigo-idefix@fiesta.service"
-TIMER = "omnigo-idefix@fiesta.timer"
-VIEWER = "omnigo-vault-viewer.service"
+STARTS = {"fiesta": 1798839588, "vizyona": 1798840997, "terzioglu": 1798840990}
+STORE = os.environ.get("OMNIGO_RENEWAL_STORE", "fiesta")
+BASE = STARTS[STORE]
+SESSION = f"omnigo-idefix-session@{STORE}.service"
+MONITOR = f"omnigo-idefix-monitor@{STORE}.service"
+READER = f"omnigo-idefix@{STORE}.service"
+TIMER = f"omnigo-idefix@{STORE}.timer"
 CODES = re.compile(r"watching(-pending)?|watch-unavailable|attempt-started|marker-cleared|seller-(login(-route|-form-unavailable|-pending|-unconfirmed|-limited|-rejected)?|401|403|429|5xx|network|timeout|verification-required|autofill-unavailable)|portal(-receipt-timeout)?|panel-(unavailable|route)|wrong-seller|invalid-report|runtime|unverified|session-latch-unavailable|receipt|scope|profile|credential|config|store|identity|connection")
 
 
 def events():
     args = ["journalctl", "--since", "@" + str(BASE + 1), "--no-pager", "-o", "json",
             "--output-fields=MESSAGE,_SYSTEMD_UNIT,_SYSTEMD_INVOCATION_ID,UNIT"]
-    for unit in (SESSION, MONITOR, READER, TIMER, VIEWER):
+    for unit in (SESSION, MONITOR, READER, TIMER):
         args.extend(["-u", unit])
     with subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as journal:
         for line in journal.stdout:
@@ -31,8 +32,9 @@ def events():
             unit = item.get("_SYSTEMD_UNIT")
             invocation = item.get("_SYSTEMD_INVOCATION_ID")
             code = None
-            if item.get("UNIT") in (SESSION, MONITOR, TIMER, VIEWER):
-                code = "boundary" if item["UNIT"] != VIEWER else "viewer"
+            # The manual viewer suspends this store's timer. Other shops share its viewer unit.
+            if item.get("UNIT") in (SESSION, MONITOR, TIMER):
+                code = "viewer" if item["UNIT"] == TIMER else "boundary"
             elif unit in (SESSION, MONITOR, READER) and isinstance(msg, str):
                 if CODES.fullmatch(msg) and (unit == MONITOR or msg not in ("attempt-started", "marker-cleared")):
                     code = msg
@@ -45,7 +47,7 @@ def events():
 
 
 def outcome(rows, now, healthy):
-    # Only the first attempt after the manually verified receipt is in scope.
+    # Only the first attempt after this store's verified baseline is in scope.
     last = BASE
     attempt = cleared = viewer = 0
     monitor = None
@@ -63,7 +65,7 @@ def outcome(rows, now, healthy):
         elif code == "attempt-started":
             if attempt or not invocation or at - viewer < 180:
                 return "interrupted", at
-            attempt, monitor = at, invocation
+            attempt, monitor, issue = at, invocation, None
         elif code == "marker-cleared":
             if not attempt or monitor != invocation or not 0 <= at - attempt <= 180 or cleared:
                 return "interrupted", at
@@ -71,10 +73,14 @@ def outcome(rows, now, healthy):
         elif code == "updated":
             last = at
             if attempt:
-                if cleared and 0 <= at - cleared <= 180:
+                if issue:
+                    return issue
+                if cleared and attempt <= cleared <= at <= attempt + 180:
                     return "renewed", at
                 return "interrupted", at
             issue = None
+        elif code in ("watch-unavailable", "session-latch-unavailable"):
+            return "observer", at
         elif code == "seller-verification-required":
             return "verification", at
         elif code in ("profile", "wrong-seller", "seller-autofill-unavailable", "credential", "scope"):
@@ -107,7 +113,7 @@ def post(code, at):
     secret = (Path(os.environ["CREDENTIALS_DIRECTORY"]) / "idefix-token").read_text(encoding="ascii").strip()
     if not re.fullmatch("[0-9a-f]{64}", secret):
         raise ValueError("credential")
-    payload = {"mode": "fiesta-renewal", "outcome": code, "at": at}
+    payload = {"mode": STORE + "-renewal", "outcome": code, "at": at}
     req = urllib.request.Request("https://yonetim.omnigoglobal.com/api/idefix-panel-worker",
                                  data=json.dumps(payload).encode("ascii"),
                                  headers={"Content-Type": "application/json", "Accept": "application/json",

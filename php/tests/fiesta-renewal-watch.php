@@ -61,10 +61,46 @@ try {
         return ['messages'=>[['id'=>'abc1']]];
     };
     expectRenewal($watch->tick($now,$already)['done']);
-    echo "Watch isolation, receipts, outage and idempotence passed.\n";
+    $shops = ['vizyona'=>[1,'OGW270102V7C'], 'terzioglu'=>[2,'OGW270102T9D']];
+    $watches = [];
+    $fixture = file_get_contents($dir.'/fiesta-renewal-watch.json');
+    foreach ($shops as $name=>[$id,$tag]) {
+        $db->run('INSERT INTO companies VALUES(?,?)',[$id,$name]);
+        $watches[$name] = $item = new FiestaRenewalWatch($dir,$name);
+        $shop = ['store'=>$name,'companyId'=>$id,'connection'=>$id.':2'];
+        $input = ['mode'=>$name.'-renewal'] + $pulse;
+        foreach ([[$scope,$input],[$shop,$pulse],[['companyId'=>4]+$shop,$input],
+            [['store'=>$id===1?'terzioglu':'vizyona']+$shop,$input]] as [$wrong,$event]) {
+            try {
+                $item->receive($db,$wrong,$event,$now);
+                throw new RuntimeException('Cross-store write');
+            } catch (HttpError) {}
+        }
+        expectRenewal(!$item->receive($db,$shop,$input,$now)['closed']);
+        expectRenewal($item->tick($now,$mail)['armed'] && str_contains(end($received),$tag.' armed 00'));
+        $finance->writeState($id,$key,['published'=>['connection'=>$shop['connection'],
+            'checkedAt'=>$id===1?$now:$now-700,'days'=>['2027-01-04'=>2100]]],null);
+    }
+    foreach ($shops as $name=>[$id,$tag]) {
+        $shop = ['store'=>$name,'companyId'=>$id,'connection'=>$id.':2'];
+        $input = ['mode'=>$name.'-renewal','outcome'=>'renewed']+$pulse;
+        expectRenewal($watches[$name]->receive($db,$shop,$input,$now)['closed']);
+        expectRenewal($watches[$name]->tick($now,$mail)['done']);
+        expectRenewal(str_contains(end($received),$tag.' end '.($id===1?'01':'15')));
+        if ($id===1) expectRenewal(!$watches['terzioglu']->tick($now,$mail)['done']);
+        expectRenewal($fixture===file_get_contents($dir.'/fiesta-renewal-watch.json'));
+    }
+    try {
+        new FiestaRenewalWatch($dir,'../fake');
+        throw new RuntimeException('Unrecognised watch');
+    } catch (InvalidArgumentException) {}
+    echo "Three isolated renewal scopes, acknowledgements and deduplication passed.\n";
 } finally {
-    foreach (['fiesta-renewal-watch.json','fiesta-renewal-watch.json.lock','fiesta-renewal-watch.json.tmp'] as $file) {
-        if (is_file($dir.'/'.$file)) unlink($dir.'/'.$file);
+    foreach (['fiesta','vizyona','terzioglu'] as $store) {
+        foreach (['','.lock','.tmp'] as $end) {
+            $path = $dir.'/'.$store.'-renewal-watch.json'.$end;
+            if (is_file($path)) unlink($path);
+        }
     }
     rmdir($dir);
 }
