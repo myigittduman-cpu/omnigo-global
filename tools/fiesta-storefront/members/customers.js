@@ -53,6 +53,7 @@ export async function customerPage({box,session,scope,hub}) {
   const key='og.customer.focus.'+scope;
   let focus;
   try{focus=sessionStorage.getItem(key);sessionStorage.removeItem(key);}catch{}
+  focus=location.hash.match(/^#customer-(\d+)$/)?.[1]||focus;
   let members=[],visible=[],page=0,orderRows=[],notice='',guests=false;
   const fields=[
     ['Müşteri',r=>r.name],['E-posta',r=>r.email],['Telefon',r=>r.phone],['Grup',r=>r.group],

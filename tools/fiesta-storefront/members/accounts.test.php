@@ -54,6 +54,8 @@ $words=['version'=>0,'rows'=>[['label'=>'register','value'=>'Üye ol']]];
 check($store->options('words',$words)['version']===1);
 check($store->options('words')['rows']===$words['rows']);
 rejects(409,fn()=>$store->options('words',$words));
+check($store->options('mediaRules',['version'=>0,'rows'=>[['photoKey'=>'parentCover','value'=>'on']]])['version']===1);
+rejects(422,fn()=>$store->options('mediaRules',['version'=>1,'rows'=>[['photoKey'=>'parentCover','value'=>'wrong']]]));
 rejects(422,fn()=>$store->options('geo',['version'=>0,'rows'=>[['country'=>'DE','target'=>'https://example.org']]]));
 $call('code',['purpose'=>'reset']);
 $call('code',['purpose'=>'reset']);

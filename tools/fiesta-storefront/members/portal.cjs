@@ -6,6 +6,16 @@ function replaceOnce(value,oldText,newText) {
   return value.replace(oldText,()=>newText);
 }
 function portal(text) {
+  const flags="        $data['stockFlags']=$flags;";
+  text=replaceOnce(text,flags,flags+String.raw`
+        if (!isset($data['site']['shop'])) return $data;
+        try {
+            require_once __DIR__.'/WebsiteShoppers.php';
+            $photoRows=WebsiteShoppers::open(4,$key)->options('mediaRules')['rows'];
+            if ($photoRows) $data['mediaRules']=array_column($photoRows,'value','photoKey');
+        } catch (\Throwable) {
+            error_log('Store photo preferences unavailable');
+        }`);
   const visitor="            $window=in_array($input['kind']??null,WebsiteAudience::FORMS,true)?900:10;";
   const desk="            if($_GET['desk']==='paytrSetup'){";
   text=replaceOnce(text,visitor,String.raw`            if(($input['channel']??null)==='shop-account'){
@@ -17,12 +27,18 @@ function portal(text) {
                 Http::json($accounts->visitor($input,$session,$origin,[WebsiteShoppers::class,'sendCode']));
             }
 `+visitor);
-  return replaceOnce(text,desk,String.raw`            if(in_array($_GET['desk'],['shoppers','shopMetrics','localPrices','customs','geo','words'],true)){
+  return replaceOnce(text,desk,String.raw`            if(in_array($_GET['desk'],['shoppers','shopMetrics','localPrices','customs','geo','words','mediaRules','memberLog'],true)){
                 require_once __DIR__.'/WebsiteShoppers.php';
                 $accounts=WebsiteShoppers::open($company,$key);
-                if(in_array($_GET['desk'],['localPrices','customs','geo','words'],true)&&in_array($method,['GET','PATCH'],true)){
+                if($_GET['desk']==='memberLog'&&$method==='GET'){
+                    $records=$this->db->all("SELECT created,action FROM audit WHERE company_id=? AND after_value=?
+                        AND (action LIKE 'Site üyeliği · %' OR action LIKE 'Bölge ve dil ayarları · %' OR action='Ürün fotoğrafları güncellendi')
+                        ORDER BY created DESC LIMIT 50",[$company,json_encode(['site'=>$key])]);
+                    Http::json(['items'=>$records]);
+                }
+                if(in_array($_GET['desk'],['localPrices','customs','geo','words','mediaRules'],true)&&in_array($method,['GET','PATCH'],true)){
                     $result=$accounts->options($_GET['desk'],$method==='GET'?null:Http::body(40000,true));
-                    if($method==='PATCH')$projects->audit($company,$user,'Bölge ve dil ayarları · '.$_GET['desk'],$key);
+                    if($method==='PATCH')$projects->audit($company,$user,$_GET['desk']==='mediaRules'?'Ürün fotoğrafları güncellendi':'Bölge ve dil ayarları · '.$_GET['desk'],$key);
                     Http::json($result);
                 }
                 if($_GET['desk']==='shopMetrics'&&$method==='GET')Http::json($accounts->metrics($this->db));

@@ -154,8 +154,58 @@ export async function connection({box,data,scope,session,hub}) {
     ['İşlem geçmişi',()=>'<article><h2>Kayıtlar</h2>'+go('5-0','history','Yönetici işlemleri')+go('5-0','notifications','Müşteri bildirimleri')+'</article>']
   ];
   const show=index=>{
+    if(body.querySelector('[data-desk-dirty]')&&!confirm('Kaydedilmemiş fotoğraf ayarları kapatılsın mı?'))return;
     tabs.querySelectorAll('button').forEach((item,i)=>item.setAttribute('aria-pressed',String(i===index)));
     body.innerHTML=sections[index][1]();
+    if(index===0){
+      const [details,photos]=body.querySelectorAll('article');
+      const status=document.createElement('p');
+      const sync=data.mainWarehouse;
+      status.textContent=sync?.checkedAt?'Stok kontrolü · '+time(sync.checkedAt)+(sync.current?'':' · Güncelleme bekliyor'):'Stok kontrol bilgisi yok';
+      details.append(status);
+      const holder=document.createElement('div');
+      photos.querySelector('h2').after(holder);
+      void photoPanel(holder,session,scope);
+    }
+    if(index===3){
+      const log=document.createElement('article');log.className='og-activity';
+      log.innerHTML='<h2>Üyelik ve ayar işlemleri</h2>';body.append(log);
+      session.request('/websites?'+scope+'&desk=memberLog').then(({items})=>{
+        if(!items?.length)log.insertAdjacentHTML('beforeend','<p>Henüz kayıt yok.</p>');
+        for(const item of items||[])log.insertAdjacentHTML('beforeend','<p>'+esc(time(item.created))+' · '+esc(item.action)+'</p>');
+      }).catch(()=>{log.textContent='İşlem geçmişi alınamadı.';});
+    }
   };
   sections.forEach(([title],i)=>{const button=document.createElement('button');button.type='button';button.textContent=title;button.onclick=()=>show(i);tabs.append(button);});show(0);
+}
+
+async function photoPanel(holder,session,scope){
+  window.addEventListener('beforeunload',event=>{
+    if(holder.isConnected&&holder.querySelector('[data-desk-dirty]')){event.preventDefault();event.returnValue='';}
+  });
+  const endpoint='/websites?'+scope+'&desk=mediaRules';
+  const options=[['childToParent','Varyant fotoğrafları ana üründe görünsün'],['parentToChild','Ana ürünün ek fotoğrafları varyantlarda görünsün'],['parentCover','Ana ürün kapağı varyant galerisine eklensin']];
+  try{
+    let {version,rows}=await session.request(endpoint);
+    const state=Object.fromEntries(rows.map(r=>[r.photoKey,r.value]));
+    holder.innerHTML='<form class="og-media-options">'+options.map(([id,label])=>'<label>'+label+'<input role="switch" type="checkbox" name="'+id+'" '+(state[id]==='on'?'checked':'')+'></label>').join('')+
+      '<label>Fotoğraf kalitesi<select name="resolution"><option value="standard">Dengeli</option><option value="original">Yüksek</option></select></label><small>Yalnızca tanımlı varyantlar arasında fotoğraf paylaşılır. Ürün kapakları korunur.</small><button type="submit" disabled>Kaydet</button><div role="status"></div></form>';
+    const form=holder.querySelector('form'),save=form.querySelector('button'),status=form.querySelector('[role=status]');
+    form.elements.namedItem('resolution').value=state.resolution||'standard';
+    form.onchange=()=>{save.disabled=false;form.dataset.deskDirty='';status.textContent='Kaydedilmemiş ayarlar';};
+    form.onsubmit=async event=>{
+      event.preventDefault();
+      if(save.disabled)return;
+      save.disabled=true;
+      const changes=options.map(([photoKey])=>({photoKey,value:form.elements.namedItem(photoKey).checked?'on':'off'}));
+      changes.push({photoKey:'resolution',value:form.elements.namedItem('resolution').value});
+      for(const field of form.querySelectorAll('input,select'))field.disabled=true;
+      try{
+        const saved=await session.request(endpoint,'PATCH',{version,rows:changes});
+        version=saved.version;
+        form.removeAttribute('data-desk-dirty');status.textContent='Mağaza fotoğraf ayarları güncellendi.';
+      }catch(error){save.disabled=false;status.textContent=error.message;}
+      finally{for(const field of form.querySelectorAll('input,select'))field.disabled=false;}
+    };
+  }catch{holder.textContent='Fotoğraf ayarları alınamadı.';}
 }

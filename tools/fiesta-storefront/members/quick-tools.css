@@ -1,0 +1,12 @@
+.web-builder-bar [data-palette]{color:#ffe7b6;border-color:#d5bb8755;white-space:nowrap}
+dialog.og-quick{box-sizing:border-box;margin:auto;width:min(570px,calc(100vw - 20px));padding:22px;max-height:90dvh;border:1px solid #d4ddea;border-radius:16px;background:#fff;color:#132d4c;font:14px/1.5 system-ui;box-shadow:0 24px 100px #0a193d40}
+dialog.og-quick::backdrop{background:#0b1d3a70}
+dialog.og-quick>div{display:flex;justify-content:space-between;align-items:center;font-size:18px}
+dialog.og-quick button{background:#e8eff7;color:#172e50;border:none;border-radius:8px;font-size:20px;width:34px;height:34px;cursor:pointer}
+dialog.og-quick input{margin:16px 0;padding:12px;width:100%;border:1px solid #c9d6e8;border-radius:9px;color:#102844;background:#f7faff;font:15px system-ui}
+dialog.og-quick section{display:grid;gap:6px;overflow-y:auto;max-height:45dvh}
+dialog.og-quick a{color:#173257;background:#f3f6fa;display:flex;justify-content:space-between;padding:10px 14px;text-decoration:none;border-radius:8px}
+dialog.og-quick a::after{content:'↗';color:#806126}
+dialog.og-quick a:hover{background:#e4edf6}
+dialog.og-quick small{display:block;margin-top:14px;color:#57687c}
+@media(max-width:780px){.web-builder-bar nav{flex-wrap:wrap}.web-builder-bar [data-palette]{padding:6px 8px;font-size:12px}}

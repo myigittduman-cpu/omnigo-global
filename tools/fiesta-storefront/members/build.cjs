@@ -57,7 +57,17 @@ async function build(source,target) {
   change('website-directory.js',navigation);
   change('website-management.js',management);
   change('website-desk.js',desk);
-  const scripts=['customers.js','console.js','settings.js'];
+  const storeView=s=>{
+    const marker='const items=new Map(products.map(p=>[p.key,p]));';
+    return "import {applyVariantMedia} from './variant-media.js';\n"+once(s,marker,marker+'\n applyVariantMedia(items,media,s.modules?.variants,source.mediaRules);');
+  };
+  change('fiesta-store-view.js',storeView);
+  function quick(file,marker){
+    change(file,s=>"import {addQuickTools} from './quick-tools.js';\n"+once(s,marker,marker+'\n addQuickTools(session,data);'));
+  }
+  quick('website-orders.js',"const data=await session.request('/websites'+scope);");
+  quick('website-builder.js','addWebLogout(session,async()=>!loading&&!uploads&&await guard.canLeave());');
+  const scripts=['customers.js','console.js','settings.js','quick-tools.css','quick-tools.js','variant-media.js'];
   for(const file of scripts)files.set(file,Buffer.from(await read(file)));
   const css=await read('console.css');
   change('website-management.css',s=>s+'\n'+css);
@@ -69,15 +79,28 @@ async function build(source,target) {
   worker=once(worker,'adminFiles=new Set([','adminFiles=new Set(['+scripts.map(v=>JSON.stringify(v)).join(',')+',');
   worker=once(worker,"  if(pathname==='/api/website-public'&&['GET','HEAD'].includes(request.method))",
     "  if(pathname==='/api/shop-account')return shopperAccount(request);\n  if(pathname==='/api/website-public'&&['GET','HEAD'].includes(request.method))");
+  const publicKeys='site,media,stockFlags,checkoutMethods';
+  assert.equal(worker.split(publicKeys).length,3);
+  worker=worker.replaceAll(publicKeys,publicKeys+',mediaRules');
   put('_worker.js',worker+'\n'+await read('edge.js'));
   const store=await read('account.js'),style=await read('account.css');
   const assets=oldShop+'account-'+digest(store+style).slice(0,12);
   put(assets+'.js',store);put(assets+'.css',style);
   index=once(index,'</head>','<link rel="stylesheet" href="/'+assets+'.css"><script defer src="/'+assets+'.js"></script></head>');
-  put('index.html',index);
+  put(oldShop+'variant-media.js',await read('variant-media.js'));
+  put(oldShop+'fiesta-store-view.js',storeView(await zip.file(oldShop+'fiesta-store-view.js').async('string')));
+  const shopFiles=new Map();
+  for(const [name,item] of Object.entries(zip.files)){
+    if(!item.dir&&name.startsWith(oldShop))shopFiles.set(name.slice(oldShop.length),await item.async('nodebuffer'));
+  }
+  const shop='vitrin-'+digest(Buffer.concat([...shopFiles.values()])).slice(0,12)+'/';
+  zip.remove(oldShop);
+  for(const [file,bytes] of shopFiles)put(shop+file,/\.(js|css)$/.test(file)?bytes.toString('utf8').replaceAll(oldShop,shop):bytes);
+  put('_headers',(await zip.file('_headers').async('string')).replaceAll(oldShop,shop));
+  put('index.html',index.replaceAll(oldShop,shop));
   const output=await zip.generateAsync({type:'nodebuffer',compression:'DEFLATE',compressionOptions:{level:7}});
   await fs.writeFile(target,output);
-  console.log({app,assets,hash:digest(output),bytes:output.length});
+  console.log({app,shop,hash:digest(output),bytes:output.length});
 }
 if(require.main===module)build(...process.argv.slice(2)).catch(e=>{console.error(e.message);process.exitCode=1;});
 module.exports={build,navigation,management,desk,addPaths};

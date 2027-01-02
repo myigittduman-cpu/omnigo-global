@@ -19,7 +19,7 @@ async function run(){
    const context=await browser.newContext({viewport:{width,height},serviceWorkers:'block'});
    const page=await context.newPage(), errors=[];
    let entered=false;
-   page.setDefaultTimeout(4500);
+   page.setDefaultTimeout(9500);
    page.on('pageerror',err=>{errors.push(err.message);console.log('JS error',err.message.slice(0,110),err.stack?.split('\n')[1]?.slice(0,100));});
    await page.route('**/*',async route=>{
     try{
@@ -41,10 +41,14 @@ async function run(){
        if(q.has('buyers'))return json({rows:[]});
        if(q.get('desk')==='shoppers')return json({items:[member],more:false});
        if(q.get('desk')==='shopMetrics')return json({members:{total:1,logins:1,registrations:1},sales:{net:100,gross:100,valid:1},pending:{requests:1,restock:1,reviews:0}});
+       if(q.get('desk')==='memberLog')return json({items:[]});
        if(q.has('desk'))return json({version:0,rows:[]});
-       return json(q.has('site')?data:{items:[data]});
+       // Exercise a full-size editor on desktop. Keep repeated responsive checks light.
+       const model=width!==1440&&page.url().endsWith('/admin/urunler')?{...data,site:{...data.site,catalog:data.site.catalog.slice(0,6)}}:data;
+       return json(q.has('site')?model:{items:[model]});
      }
-     if(p.startsWith('/admin')&&!p.startsWith('/admin/ui/'))return route.fulfill({contentType:'text/html; charset=utf-8',body:admin['website-management.html']});
+     if(p.startsWith('/admin')&&req.isNavigationRequest()&&req.frame()!==page.mainFrame())return route.fulfill({contentType:'text/html; charset=utf-8',body:admin['website-frame.html']});
+     if(p.startsWith('/admin')&&!p.startsWith('/admin/ui/'))return route.fulfill({contentType:'text/html; charset=utf-8',body:admin[p==='/admin/siparisler'?'website-orders.html':p==='/admin/urunler'?'website-builder.html':'website-management.html']});
      const name=p==='/'?'index.html':p.slice(1),file=zip.file(name);
      if(!file)return route.abort();
      return route.fulfill({contentType:({js:'text/javascript',css:'text/css',html:'text/html',png:'image/png',woff2:'font/woff2',webp:'image/webp',svg:'image/svg+xml'})[name.split('.').pop()]||'application/octet-stream',body:await file.async('nodebuffer')});
@@ -86,7 +90,15 @@ async function run(){
     await page.keyboard.press('Escape');
     await page.goto(base+'/admin/interaktif/entegrasyon-ve-otomasyon/omnigo-yonetimi');
     await page.locator('.og-connection article').first().waitFor();
+    const sw=page.locator('.og-media-options [role=switch]').first();
+    await sw.waitFor();
+    await sw.click();
+    assert(await sw.isChecked());
     await check('integration');
+    await page.locator('.og-media-options button').click();
+    await page.locator('.og-media-options [role=status]').filter({hasText:'güncellendi'}).waitFor();
+    await page.locator('.og-switch button').last().click();
+    await page.locator('.og-activity p').waitFor();
     const links=await page.evaluate(async ({root,site})=>{
       const {siteDirectory}=await import(root+'website-directory.js');
       const {siteLink}=await import(root+'panel-navigation.js');
@@ -98,9 +110,19 @@ async function run(){
       await page.locator(path.endsWith('satis')?'.og-numbers':'[data-lines]').waitFor();
       await check(path.endsWith('satis')?'report':'words');
     }
+    for(const path of ['/admin/siparisler','/admin/urunler']){
+      await page.goto(base+path);
+      await page.locator('[data-palette]').click({timeout:30000});
+      await page.locator('.og-quick a').first().waitFor();
+      await check(path.endsWith('urunler')?'builder':'quick');
+      await page.keyboard.press('Escape');
+      await page.keyboard.press('Control+k');
+      await page.locator('.og-quick input').fill('Örnek Müşteri');
+      await page.locator('.og-quick a[href$="#customer-1"]').waitFor();
+    }
     console.log(width,height,'PASS',links.length,'menu actions');
    }catch(e){
-    console.error('At',width,page.url(),(await page.locator('body').innerText()).slice(0,240));throw e;
+    console.error('At',width,page.url(),(await page.locator('body').innerText({timeout:500}).catch(()=>'' )).slice(0,240));throw e;
    }finally{await context.close();}
   }
  }finally{await browser.close();}

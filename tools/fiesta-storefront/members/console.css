@@ -62,6 +62,18 @@ body .og-head nav.og-utilities :is(a,button):hover{background:#ffffff1f;color:#f
 @media(max-width:880px){body.og-console>header.og-head{flex-wrap:wrap}.og-head .og-search{flex:1 0 100%}.og-head .og-search input{font-size:16px}.og-utilities{margin-left:auto}.og-switch,.og-numbers{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:685px){body .og-head nav.og-utilities a,body .og-head nav.og-utilities [data-pop=assistant]{display:none}.og-utilities{gap:4px}.og-member-fields{grid-template-columns:1fr}.og-member-toolbar>*{flex:1}.og-member-toolbar details div{right:0}.og-numbers>div{padding:12px}}
 @media(max-width:390px){.og-head [data-management-back] span{display:none}}
+.og-connection .og-activity{grid-column:span 2}
+@media(max-width:1320px){.og-connection .og-activity{grid-column:auto}}
+.og-console .desk .og-media-options{display:grid;gap:10px}
+.og-console .desk .og-media-options label{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:13px;line-height:1.42;padding:10px 0;border-bottom:1px solid #e6edf6}
+.og-console .desk .og-media-options input[type=checkbox]{appearance:none;box-sizing:border-box;flex:0 0 38px;border:0;height:22px;min-height:22px;width:38px;padding:3px;background:#c5cfdc;border-radius:14px;cursor:pointer}
+.og-console .desk .og-media-options input[type=checkbox]::before{display:block;content:"";background:white;height:16px;width:16px;border-radius:50%}
+.og-console .desk .og-media-options input[type=checkbox]:checked{background:#245989}
+.og-console .desk .og-media-options input[type=checkbox]:checked::before{margin-left:auto}
+.og-console .desk .og-media-options select{width:auto}
+.og-console .desk .og-media-options small{color:#57687c;font-size:12px;line-height:1.5}
+.og-console .desk .og-media-options button{background:#133358;color:#fff}
+.og-console .desk .og-media-options button:disabled{opacity:.53}
 body.og-console .shop-workspace aside .og-shortcuts :is(a,button){color:#e8eff9;background:transparent}
 body.og-console .shop-workspace aside .og-shortcuts :is(a,button):hover{background:#ffffff1c;color:#ffe5af}
 body.og-console .shop-workspace aside .og-shortcuts [data-pop=more]{background:#ffffff13;border:1px solid #ffffff26;color:#ffe3a5}

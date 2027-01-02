@@ -331,6 +331,7 @@ final class WebsiteShoppers
             'localPrices'=>['region'=>60,'sku'=>100,'amount'=>12],
             'customs'=>['country'=>2,'rate'=>6],
             'geo'=>['country'=>2,'target'=>20],
+            'mediaRules'=>['photoKey'=>18,'value'=>12],
             'words'=>['label'=>24,'value'=>40]
         ];
         if (!isset($schema[$name])) Http::fail(404,'Ayar bulunamadı.');
@@ -349,7 +350,15 @@ final class WebsiteShoppers
             if (isset($item['rate'])&&(!preg_match('/^\d{1,3}(\.\d{1,2})?$/D',$item['rate'])||(float)$item['rate']>100)) Http::fail(422,'Oran 0 ile 100 arasında olmalı.');
             if (isset($item['target'])&&!in_array($item['target'],['catalog','contact','home'],true)) Http::fail(422,'Geçersiz hedef.');
             if (isset($item['label'])&&!in_array($item['label'],['login','register','profile','reset'],true)) Http::fail(422,'Geçersiz metin.');
-            $id=isset($item['sku'])?$item['region'].'/'.$item['sku']:($item['label']??$item['country']);
+            if (isset($item['photoKey'])) {
+                $allowed=match ($item['photoKey']) {
+                    'childToParent','parentToChild','parentCover'=>['on','off'],
+                    'resolution'=>['standard','original'],
+                    default=>[]
+                };
+                if (!in_array($item['value'],$allowed,true)) Http::fail(422,'Fotoğraf ayarını kontrol edin.');
+            }
+            $id=isset($item['sku'])?$item['region'].'/'.$item['sku']:($item['photoKey']??$item['label']??$item['country']);
             if (isset($clean[$id])) Http::fail(422,'Aynı kuralı iki kez eklemeyin.');
             $clean[$id]=$item;
         }
