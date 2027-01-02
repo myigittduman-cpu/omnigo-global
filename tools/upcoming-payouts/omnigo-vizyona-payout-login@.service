@@ -13,7 +13,7 @@ Environment=XDG_RUNTIME_DIR=/run/omnigo-vault-og-pay-vizyona-%i
 RuntimeDirectory=omnigo-vault-og-pay-vizyona-%i
 RuntimeDirectoryMode=0700
 LoadCredentialEncrypted=vault:/etc/credstore.encrypted/omnigo-og-pay-vizyona-%i.cred
-ExecStart=/usr/bin/xvfb-run -a -s "-screen 0 1320x870x24 -nolisten tcp" /opt/omnigo/vizyona-payout/vault login %i
+ExecStart=/usr/bin/xvfb-run -a -s "-screen 0 1320x870x24 -nolisten tcp -noreset" /opt/omnigo/vizyona-payout/vault login %i
 RuntimeMaxSec=600
 TimeoutStopSec=25
 UMask=0077

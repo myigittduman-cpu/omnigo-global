@@ -32,8 +32,15 @@ ws=$!
 sleep 1
 kill -0 "$ws"
 keyboard=/opt/omnigo/panel-vault/keyboard
-XFILESEARCHPATH="$keyboard/%N" "$keyboard/xvkbd" -secure -no-keypad -no-functionkey -geometry 880x180+220+682 >/dev/null 2>&1 &
-x11vnc -localhost -no6 -rfbport "$vnc_port" -passwdfile "$viewer_code" -afteraccept 'touch "$XDG_RUNTIME_DIR/viewer-connected"' -input KMB -clear_mods -clear_keys -nomodtweak -add_keysyms -once -timeout 120 -noshared -dontdisconnect -nosel -noxdamage -quiet >/dev/null 2>&1
+keyboard_path="$keyboard/%N"
+modifiers=(-nomodtweak)
+if [[ $standalone == 1 ]]; then
+ setxkbmap -model pc105 -layout tr -variant basic -option ''
+ keyboard_path="$keyboard/%N-turkish:$keyboard/%N"
+ modifiers=(-modtweak -xkb)
+fi
+XFILESEARCHPATH="$keyboard_path" "$keyboard/xvkbd" -secure -no-keypad -no-functionkey -geometry 880x180+220+682 >/dev/null 2>&1 &
+x11vnc -localhost -no6 -rfbport "$vnc_port" -passwdfile "$viewer_code" -afteraccept 'touch "$XDG_RUNTIME_DIR/viewer-connected"' -input KMB -clear_mods -clear_keys "${modifiers[@]}" -add_keysyms -once -timeout 120 -noshared -dontdisconnect -nosel -noxdamage -quiet >/dev/null 2>&1
  [[ -f $XDG_RUNTIME_DIR/viewer-connected ]]
 }
 if [[ $mode == viewer ]]; then
