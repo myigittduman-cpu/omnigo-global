@@ -82,13 +82,43 @@ async function build(source,target) {
   const publicKeys='site,media,stockFlags,checkoutMethods';
   assert.equal(worker.split(publicKeys).length,3);
   worker=worker.replaceAll(publicKeys,publicKeys+',mediaRules');
-  put('_worker.js',worker+'\n'+await read('edge.js'));
+  const routes=JSON.parse(await zip.file('_routes.json').async('string'));
+  assert.deepEqual(routes.include,['/admin','/admin/*','/api','/api/*','/parasut-oauth-live','/parasut-oauth-live.html']);
+  routes.include.push('/sitemap.xml','/urun/*');
+  put('_routes.json',JSON.stringify(routes));
+  // Never fall back to the old one-URL file when the dynamic route is unavailable.
+  zip.remove('sitemap.xml');
+  const accountRoute="  if(pathname==='/api/shop-account')return shopperAccount(request);";
+  worker=once(worker,accountRoute,
+    "  if(pathname==='/sitemap.xml'||pathname.startsWith('/urun/'))return fiestaProductPage(request,env);\n"+accountRoute);
+  put('_worker.js',worker+'\n'+await read('edge.js')+'\n'+await read('product-pages.js'));
+  const script=await zip.file(oldShop+'fiesta-store.js').async('string');
+  const direct="const directKey=()=>/^\\/urun\\/([a-f0-9]{64})$/.exec(location.pathname)?.[1];";
+  const routing=direct+"\nconst route=()=>preview?selection:location.hash.slice(1)||(directKey()?'product/'+directKey():'home');";
+  let storefront=once(script,"const route=()=>preview?selection:location.hash.slice(1)||'home';",routing);
+  storefront=once(storefront,' let hash=route();',
+    " if(!preview&&directKey()&&location.hash)history.replaceState(history.state,'','/'+location.search+location.hash);\n let hash=route();");
+  const setTitle=" document.title=model.s.brand+' | '+result.title;";
+  storefront=once(storefront,setTitle,setTitle+
+    "\n if(!preview){\n  const item=result.kind==='product'&&model.items.get(result.id);\n"+
+    "  const canonical=location.origin+(item?'/urun/'+item.key:'/');\n"+
+    "  find('link[rel=canonical]')?.setAttribute('href',canonical);\n"+
+    "  find('meta[property=\"og:url\"]')?.setAttribute('content',canonical);\n"+
+    "  find('meta[property=\"og:title\"]')?.setAttribute('content',document.title);\n"+
+    "  find('meta[name=description]')?.setAttribute('content',String(item?.description||item?.title||model.s.heroTitle||model.s.brand).slice(0,180));\n"+
+    "  const photo=find('meta[property=\"og:image\"]');\n  if(photo)photo.content=model.media[item?.imageKey]||model.media[model.s.images.banner]||'';\n }");
+  put(oldShop+'fiesta-store.js',storefront);
+  const baseStyle=oldShop+'fa261230-store.css';
+  put(baseStyle,(await zip.file(baseStyle).async('string'))+'\n'+await read('catalog.css'));
   const store=await read('account.js'),style=await read('account.css');
   const assets=oldShop+'account-'+digest(store+style).slice(0,12);
   put(assets+'.js',store);put(assets+'.css',style);
   index=once(index,'</head>','<link rel="stylesheet" href="/'+assets+'.css"><script defer src="/'+assets+'.js"></script></head>');
   put(oldShop+'variant-media.js',await read('variant-media.js'));
-  put(oldShop+'fiesta-store-view.js',storeView(await zip.file(oldShop+'fiesta-store-view.js').async('string')));
+  let listing=storeView(await zip.file(oldShop+'fiesta-store-view.js').async('string'));
+  listing=once(listing,"!label||p.title.toUpperCase().startsWith(label+' ')",
+    "!label||p.title.toUpperCase().startsWith(label+' ')||shop.brands.some(b=>b.name===label&&p.brandId===b.id)");
+  put(oldShop+'fiesta-store-view.js',listing);
   const shopFiles=new Map();
   for(const [name,item] of Object.entries(zip.files)){
     if(!item.dir&&name.startsWith(oldShop))shopFiles.set(name.slice(oldShop.length),await item.async('nodebuffer'));

@@ -1,0 +1,19 @@
+/* Balance the extra categories and brand without affecting the navigation bar. */
+@media(min-width:1121px){
+ .categories>div:has(>a:nth-child(9):last-child){grid-template-columns:repeat(9,minmax(0,1fr));gap:clamp(9px,1vw,20px)}
+ .categories>div:has(>a:nth-child(9):last-child) strong{font-size:clamp(12px,.98vw,16px);overflow-wrap:normal}
+}
+@media(min-width:541px) and (max-width:1120px){
+ .categories>div:has(>a:nth-child(9):last-child){grid-template-columns:repeat(3,minmax(0,1fr))}
+ .categories>div:has(>a:nth-child(9):last-child) span{aspect-ratio:2.25}
+}
+@media(min-width:1001px){
+ .brands:has(>a:nth-child(4):last-child){grid-template-columns:repeat(4,minmax(0,1fr))}
+ .brands:has(>a:nth-child(4):last-child) a{font-size:clamp(16px,1.58vw,29px)}
+}
+@media(min-width:541px) and (max-width:1000px){
+ .brands:has(>a:nth-child(4):last-child){grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+.categories a:is([href="#category/klimalar"],[href="#category/oto-paspaslari"]) img{background:white;object-fit:contain}
+.brands a[href="#brand/matvex"] img{background:#fff;object-fit:contain;object-position:right}
+.brands a[href="#brand/matvex"]:before{background:linear-gradient(90deg,#0b1526 0%,#0b1526df 41%,#0b152611 95%)}

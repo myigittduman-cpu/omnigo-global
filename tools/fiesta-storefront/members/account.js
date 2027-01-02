@@ -158,7 +158,7 @@
       if(tools)delete tools.dataset.state;
       mount();
     }
-    if(!initialHash&&!location.hash&&['catalog','contact'].includes(landing))location.replace('#'+landing);
+    if(location.pathname==='/'&&!initialHash&&!location.hash&&['catalog','contact'].includes(landing))location.replace('#'+landing);
   }).catch(()=>{ /* Offline storefronts retain their default labels. */ });
   const container=document.querySelector('#app');
   if(container)new MutationObserver(mount).observe(container,{childList:true,subtree:true});
