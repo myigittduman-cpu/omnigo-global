@@ -110,9 +110,16 @@ final class FiestaChannels
             $remote=$p==='hepsiburada'?HepsiburadaStockIdentity::catalogSku($row):$row['remote_id'];
             $version=$versions[$p]??=MarketplaceStockJob::connectionVersion($db,4,$p);
             if(!$remote||!$version)continue;
-            $active=in_array($e['saleActive']??null,[true,1],true)&&in_array($e['stockWriteEligible']??($p!=='amazontr'),[true,1],true);
+            $sale=$e['saleActive']??null;
+            $active=in_array($sale,[true,1],true)&&in_array($e['stockWriteEligible']??($p!=='amazontr'),[true,1],true);
+            $restriction=match(true){
+                $active=>null,
+                in_array($sale,[false,0],true)=>'İlan pasif',
+                in_array($sale,[true,1],true)=>'Gönderime uygun değil',
+                default=>'Durum doğrulanamadı',
+            };
             $offers[$key][$p]=['provider'=>$p,'sku'=>$card['sku'],'barcode'=>$card['barcode'],'remote'=>$remote,
-                'listing'=>$row['listing_key'],'connection'=>$version,'busy'=>(bool)$row['busy'],'active'=>$active,
+                'listing'=>$row['listing_key'],'connection'=>$version,'busy'=>(bool)$row['busy'],'active'=>$active,'restriction'=>$restriction,
                 'quantity'=>ActiveMarketplaceListings::quantity($row),'price'=>is_int($e['offerPriceCents']??null)?$e['offerPriceCents']:null];
         }
         return $offers;
@@ -137,7 +144,7 @@ final class FiestaChannels
         $s=$state['pending'][$key][$p]['quantity']??null;
         $can=$permitted&&$offer['active']&&!$offer['busy']&&is_int($price)&&$price>0&&!in_array($q['state']??null,self::PENDING,true);
         $status=match(true){
-            !$permitted=>'Gönderim izni yok',!$offer['active']=>'İlan pasif',$offer['busy']=>'İşlem bekliyor',
+            !$permitted=>'Gönderim izni yok',!$offer['active']=>$offer['restriction'],$offer['busy']=>'İşlem bekliyor',
             ($q['state']??null)==='uncertain'=>'Sonuç belirsiz',($q['state']??null)==='blocked'=>'Kontrol gerekiyor',
             $q!==null=>'Fiyat bekliyor',!$price=>'Fiyat doğrulanamadı',isset($known['price'])=>'Doğrulandı',default=>'Son okuma'
         };

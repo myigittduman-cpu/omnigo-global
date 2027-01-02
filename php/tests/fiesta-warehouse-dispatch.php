@@ -160,6 +160,16 @@ try{
     }
     if(!file_put_contents($store.'/backup.key',random_bytes(32)))throw new \RuntimeException();
     $cipher=new DeliveryCipher($store.'/backup.key');
+    foreach([[null,true,'Durum doğrulanamadı'],[0,true,'İlan pasif'],[false,true,'İlan pasif'],[1,false,'Gönderime uygun değil']] as [$sale,$eligible,$expected]){
+        $mock=initialize();
+        $flags=json_decode($db->one('SELECT evidence FROM inventory_listings')['evidence'],true,48,JSON_THROW_ON_ERROR);
+        $flags['saleActive']=$sale;
+        $flags['stockWriteEligible']=$eligible;
+        $db->run('UPDATE inventory_listings SET evidence=?',[json_encode($flags,JSON_THROW_ON_ERROR)]);
+        $view=FiestaChannels::listing($db,snapshot(),[$key])[$key]['n11'];
+        observe(4,12);
+        report($view['status']===$expected&&!$view['editable']&&!runTask()&&!$mock->writes&&!$mock->prices,'protected state '.$expected);
+    }
     $mock=initialize();
     report(!runTask()&&!record()['pending'],'activation no batch');
     putenv('FIESTA_PARASUT_STOCK_FROM='.(time()+300));
