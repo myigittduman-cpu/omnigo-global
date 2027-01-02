@@ -4,7 +4,7 @@ import {fileURLToPath} from 'node:url';
 import {resolve} from 'node:path';
 
 const files=['connection-health.js','reporting.js','locales/catalog.js','locales/management-clarity.js'];
-const cardDigest='5572f4ba3b21f961acd3e5dd58ba273e8f085eb08a6ad93c8033a87ed4411c4e';
+const cardDigest='e89b02d4cb6ff67ed0da85aa29d040e038b254bdac404514f5eb60b8e07b9c87';
 const digest=value=>createHash('sha256').update(value).digest('hex');
 
 export function buildVariant(file,source,rule){

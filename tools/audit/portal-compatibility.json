@@ -1,7 +1,7 @@
 {
   "connection-health.js": {
-    "source": "fb259f48b1dbff77d7d2ebb8c47dd22b27f9e0b70ffd35a3ea3265938c054b43",
-    "expected": "843a04d32337086b8b2efd4b302f32a1fb0c7e335fac073ace93df06cfbce346",
+    "source": "c0898b3b19862ccfc029a0a13b7157a66c29633fae9a3af82f8f2456646aa7c7",
+    "expected": "3434aeb1542770aacf892385fc22a5f0750afb965e3692a228866b68645f0d24",
     "changes": [
       {
         "line": 10,
@@ -11,29 +11,29 @@
         ]
       },
       {
-        "line": 431,
+        "line": 448,
         "remove": 8,
         "insert": []
       },
       {
-        "line": 451,
+        "line": 545,
         "remove": 1,
         "insert": [
           " const {admin=Boolean(report.commerce),shopify=false}=options;"
         ]
       },
       {
-        "line": 455,
-        "remove": 3,
+        "line": 552,
+        "remove": 2,
         "insert": [
           " return i18nHtml`<p class=\"report-note\">${esc(report.company.name)} · Son kontrol ${timestamp(report.checkedAt)}</p>",
-          "  ${items.length&&report.commerce&&!shopify?systemHealth(items,report.company,!/^v[iİı]zyona$/iu.test(report.company.name?.trim()??'')):''}",
-          "  ${items.length?healthChart(items,report.checkedAt,!/^v[iİı]zyona$/iu.test(report.company.name?.trim()??''),shopify?admin:Boolean(report.commerce)):web?'':i18nHtml('<p class=\"report-empty\">Bu sayfada eşleşen bağlantı bulunmuyor.</p>')}",
+          "  ${warehouse?warehousePanel(warehouse,items,report.fiestaWeb):items.length&&report.commerce&&!shopify?systemHealth(items,report.company,!/^v[iİı]zyona$/iu.test(report.company.name?.trim()??'')):''}",
+          "  ${items.length?healthChart(items,report.checkedAt,!/^v[iİı]zyona$/iu.test(report.company.name?.trim()??''),shopify?admin:Boolean(report.commerce),warehouse):web?'':i18nHtml('<p class=\"report-empty\">Bu sayfada eşleşen bağlantı bulunmuyor.</p>')}",
           "  <div class=\"health-grid health-marketplace-grid\">${items.map(i=>i18nHtml`<article class=\"health-card\"><div class=\"health-card-body\">"
         ]
       },
       {
-        "line": 470,
+        "line": 563,
         "remove": 10,
         "insert": [
           "  </article>`).join('')+web}</div><div class=\"health-grid\">${shopify?'':commerceHealthCard(report.commerce)}</div>",
@@ -43,33 +43,33 @@
     ]
   },
   "reporting.js": {
-    "source": "cb8b552988c283207e1ddf780fea704c7234514447360969f5d91f73b07dff38",
-    "expected": "76628c1901f14292297220bbb86e7420fe628a3e4bd34075f57d29218abe76e0",
+    "source": "c4a0e76b93296983e072ac5e5caa11b916c3f0767103a2a2c57e559772b96851",
+    "expected": "0803b2add1c08ff553fce0ea98855d8a83069965d51213ee7e77732df2754fb7",
     "changes": [
       {
-        "line": 31,
+        "line": 33,
         "remove": 1,
         "insert": [
           "import {healthShell,healthResult,selectHealthMatrixCell} from './connection-health.js';"
         ]
       },
       {
-        "line": 198,
+        "line": 228,
         "remove": 1,
         "insert": [
-          "   if(paintContent(target,healthResult(report,'',{shopify}))){"
+          "   if(paintContent(target,healthResult(report,'',{shopify,admin:state.user.role==='admin'}))){"
         ]
       },
       {
-        "line": 356,
+        "line": 407,
         "remove": 2,
         "insert": []
       }
     ]
   },
   "locales/catalog.js": {
-    "source": "c920d1f6c0ee1ee7f3c4db680a71e97ca44b40d3dd86c80abc438cbb8d70f29f",
-    "expected": "fea8393aa81008f86ef4f67be8ae6df1430e534a20ec5dfb68ae6ac3b4b2d270",
+    "source": "a215a29329ccb6aa02be99597e7d49b90bd3be42486af8c5f2e3bc51ce6220a9",
+    "expected": "47dad3061753260ae651c8634cb269fd4253e03ca70ef60a856e9a167cb4a2e6",
     "changes": [
       {
         "line": 347,
