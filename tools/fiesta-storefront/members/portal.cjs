@@ -36,6 +36,16 @@ function portal(text) {
   text=replaceOnce(text,"                $result=$this->serviceDraft(","                if($method==='PATCH'&&($_GET['desk']==='servicecardOffer')&&($user['websiteLevel']??'manager')!=='manager')Http::fail(403,'Yönetici yetkisi gerekli.');\n                $result=$this->serviceDraft(");
   text=replaceOnce(text,"if($method==='PATCH')$projects->audit($company,$user,'Web hizmet taslağı",
     "if($method==='PATCH'&&!isset($result['validation']))$projects->audit($company,$user,'Web hizmet taslağı");
+  text=replaceOnce(text, "string $tool,string $method,array $project):array","string $tool,string $method,array $project,bool $canClear=false):array");
+  text=replaceOnce(text, "substr($_GET['desk'],7),$method,$projectRow);","substr($_GET['desk'],7),$method,$projectRow,$user['role']==='admin'||($panel&&($user['websiteLevel']??'manager')==='manager'));");
+  text=replaceOnce(text, "        if($write){\n            $body=Http::body(24000);", `        $body=$write?Http::body(24000):[];
+        $clear=($body['clearDraft']??false)===true;
+        if($clear&&!$canClear)Http::fail(403,'Yönetici yetkisi gerekli.');
+        if($clear&&(!is_int($body['revision']??null)||array_diff_key($body,['revision'=>true,'clearDraft'=>true])))Http::fail(400,'Geçersiz taslak isteği.');
+        if($write&&!$clear){`);
+  text=replaceOnce(text,"                $state[$tool]=$record=['revision'=>$record['revision']+1,'values'=>$values,'updated'=>gmdate('c')];",`                if($clear&&($record['enabled']??false))Http::fail(409,'Önce etkin kampanyayı kapatın.');
+                $state[$tool]=$record=['revision'=>$record['revision']+1,'values'=>$clear?[]:$values,'updated'=>$clear?null:gmdate('c')];`);
+  text=replaceOnce(text,"'Web hizmet taslağı kaydedildi · '.$result['spec'][0]", "($result['draft']['updated']===null?'Web hizmet taslağı temizlendi · ':'Web hizmet taslağı kaydedildi · ').$result['spec'][0]");
   const publicRead="if(!is_string($key))Http::fail(404,'Site bulunamadı.');$data=(new WebsiteProjects($this->db))->publicData($key);";
   text=replaceOnce(text,publicRead,`if(!is_string($key))Http::fail(404,'Site bulunamadı.');
         if($path==='/api/website-public'&&$key===FiestaWebOrders::PROJECT&&($_GET['presentation']??null)==='1'){

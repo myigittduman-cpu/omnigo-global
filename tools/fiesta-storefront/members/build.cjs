@@ -126,6 +126,7 @@ function desk(s){
   s=once(s,"{revision:draft.revision,values:input}","{revision:draft.revision,values:input,...extra()}");
   s=once(s,"status.textContent='Taslak kaydedildi.';", "status.textContent=tool==='servicecardOffer'?(draft.enabled?'Kampanya etkin.':'Kampanya kapalı.'):'Taslak kaydedildi.';");
   s=s.replaceAll("tool==='smsDraft'","tool==='servicesmsDraft'").replaceAll("tool==='cardOffer'","tool==='servicecardOffer'").replaceAll("['openCampaign','iyzCampaign']","['serviceopenCampaign','serviceiyzCampaign']");
+  s=once(s,"const version=()=>{form.querySelector('.og-version')","const version=()=>{const clear=form.querySelector('[data-clear-draft]');if(clear)clear.hidden=!draft.values.length;form.querySelector('.og-version')");
   return once(s,'export async function mountDesk(ctx){',"export async function mountDesk(ctx){\n if(ctx.tool==='storeTheme')return (await import('./diagnostics.js')).themePage(ctx);\n if(ctx.tool==='connection')return (await import('./console.js')).connection(ctx);\n if(['localPrices','customs','geo','words'].includes(ctx.tool))return (await import('./settings.js')).rules(ctx);");
 }
 async function build(source,target) {
@@ -167,6 +168,9 @@ async function build(source,target) {
   change('website-directory.js',s=>contentDirectory(navigation(s)));
   change('website-management.js',s=>sectionNavigation(contentManagement(management(s))));
   change('website-desk.js',desk);
+  const catalog=require('./catalog-import.cjs');
+  change('website-batch.js',s=>catalog.batch(s,once));
+  change('website-builder.js',s=>catalog.builder(s,once));
   change('website-basket.js',s=>{
     s=once(s,"const url=new URL(data.publicUrl,location.origin);","const url=new URL('/',location.origin);");
     s=once(s,"  if(tool==='orderEntry'){",`  if(methods.includes('paytr')&&cart.size&&(methods.length===1||tool==='cartLinks')){
@@ -177,9 +181,9 @@ async function build(source,target) {
    };
    return;
   }
-  if(tool==='orderEntry'){
-   methods=methods.filter(m=>m!=='paytr');`);
-    return s;
+  if(tool==='orderEntry'){`);
+    return once(s,"renderOrder(link,cart,settings,methods,scope,session,guard,box);",
+      "renderOrder(link,cart,settings,methods.filter(m=>m!=='paytr'),scope,session,guard,box);");
   });
   change('website-customers.js',s=>once(s," const columns=info.head.slice(0,4);"," if(tool==='guests')return;\n const columns=info.head.slice(0,4);"));
   const provinces=(await read('WebsiteShoppers.php')).match(/const PROVINCES='([^']+)'/)[1].split(',');

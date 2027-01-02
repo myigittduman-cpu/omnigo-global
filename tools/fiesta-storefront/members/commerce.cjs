@@ -25,6 +25,11 @@ function orders(text,replace) {
 }
 
 function reports(text,replace) {
+  text=replace(text,"AND action IN ('Web sitesi taslağı kaydedildi'", "AND (action IN ('Web sitesi taslağı kaydedildi'");
+  text=replace(text,"'Panel siparişi oluşturuldu') AND after_value LIKE ?",`'Panel siparişi oluşturuldu',
+                'Web siparişi işlem adımı','Web siparişi belge kaydı','Ürün fotoğrafları güncellendi','Mağaza teması güncellendi',
+                'Görseller yenilendi','PayTR bağlantı kontrolü') OR action LIKE 'Site üyeliği · %'
+                OR action LIKE 'Bölge ve dil ayarları · %' OR action LIKE 'Web hizmet taslağı %') AND after_value LIKE ?`);
   text=replace(text,"?WebsiteCheckout::methods($live):[];","?FiestaPaytr::methods($project,$live):[];");
   const start=text.indexOf("        $items=$this->db->all('SELECT order_key,status,method"),end=text.indexOf('        $rows=[];',start);
   if(start<0||end<=start)throw Error('Desk source changed');

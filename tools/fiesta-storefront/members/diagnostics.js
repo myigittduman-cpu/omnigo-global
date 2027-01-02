@@ -62,6 +62,28 @@ export function setupService({form,session,endpoint,tool,draft,values,guard}) {
     }catch(error){status.textContent=error.message;}
     finally{form.removeAttribute('aria-busy');parts.forEach(c=>c.disabled=false);}
   };
+  const clear=document.createElement('button');
+  clear.type='button';
+  clear.textContent='Taslağı temizle';
+  clear.hidden=!draft.values.length;
+  controls.append(clear);
+  clear.dataset.clearDraft='';
+  clear.onclick=async()=>{
+    if(form.getAttribute('aria-busy')==='true')return;
+    if(draft.enabled){status.textContent='Önce etkin kampanyayı kapatıp kaydedin.';return;}
+    if(!confirm('Bu hizmetin kayıtlı taslağı ve kaydedilmemiş değişiklikler temizlensin mi? Sağlayıcı hesabı korunur.'))return;
+    form.setAttribute('aria-busy','true');form.inert=true;
+    try{
+      const result=await session.request(endpoint,'PATCH',{clearDraft:true,revision:draft.revision});
+      Object.assign(draft,result.draft);
+      guard(false);
+      clear.hidden=true;
+      controls.querySelector('[type=button]').click();
+      form.querySelector('.og-version').textContent='Henüz kaydedilmedi';
+      status.textContent='Taslak temizlendi.';
+    }catch(error){status.textContent=error.message;}
+    finally{form.inert=false;form.removeAttribute('aria-busy');}
+  };
   return extra;
 }
 
