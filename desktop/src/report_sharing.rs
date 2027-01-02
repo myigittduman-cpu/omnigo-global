@@ -9,6 +9,7 @@ pub async fn share_report(app: AppHandle, window: WebviewWindow, filename: Strin
     let (bytes, _) = crate::report_files::decode_report(&filename, &contents)?;
     #[cfg(windows)]
     {
+        let filename = payout_share_filename(filename);
         let name = filename.clone();
         let owner = window.hwnd().map_err(|_| "Pencere bulunamadı.")?.0 as usize;
         let prepared = tauri::async_runtime::spawn_blocking(move || {
@@ -30,6 +31,43 @@ pub async fn share_report(app: AppHandle, window: WebviewWindow, filename: Strin
 }
 
 #[cfg(windows)]
+fn payout_share_filename(filename: String) -> String {
+    // The Windows WhatsApp target may misread Unicode file names even when NTFS stores them correctly.
+    if !filename.ends_with(" Ödeme Tablosu.pdf") {
+        return filename;
+    }
+    filename
+        .chars()
+        .map(|character| match character {
+            'Ç' => 'C', 'ç' => 'c', 'Ğ' => 'G', 'ğ' => 'g',
+            'İ' => 'I', 'ı' => 'i', 'Ö' => 'O', 'ö' => 'o',
+            'Ş' => 'S', 'ş' => 's', 'Ü' => 'U', 'ü' => 'u',
+            character if character.is_ascii() => character,
+            _ => '-',
+        })
+        .collect()
+}
+
+#[cfg(all(windows, test))]
+mod tests {
+    use super::payout_share_filename;
+
+    #[test]
+    fn payout_attachment_keeps_the_company_date_and_document_type_readable() {
+        assert_eq!(
+            payout_share_filename("Vizyona – 02.01.2027 Ödeme Tablosu.pdf".into()),
+            "Vizyona - 02.01.2027 Odeme Tablosu.pdf"
+        );
+        assert_eq!(
+            payout_share_filename("Koçtaş – 02.01.2027 Ödeme Tablosu.pdf".into()),
+            "Koctas - 02.01.2027 Odeme Tablosu.pdf"
+        );
+        let delivery = "Vizyona – 02.01.2027 Teslimat Evrakları.pdf";
+        assert_eq!(payout_share_filename(delivery.into()), delivery);
+    }
+}
+
+#[cfg(windows)]
 mod native {
     use std::{cell::RefCell, sync::{Arc, atomic::{AtomicBool, Ordering}}};
     use windows::{core::{factory, AgileReference, HSTRING, Interface}, ApplicationModel::DataTransfer::{DataTransferManager, DataPackageOperation, DataRequestedEventArgs}, Foundation::TypedEventHandler, Storage::{StorageFile, IStorageItem}, Win32::{System::WinRT::{RoInitialize, RoUninitialize, RO_INIT_MULTITHREADED}, UI::Shell::IDataTransferManagerInterop}};
@@ -41,8 +79,16 @@ mod native {
         static ATTACHMENTS: Mutex<Vec<(Instant, tempfile::TempDir)>> = Mutex::new(Vec::new());
         extern "C" { fn omnigo_share_whatsapp(path: *const u16, owner: usize) -> i32; }
         if !name.ends_with(".pdf") { return Ok(Some(prepared)); }
-        let path: Vec<u16> = prepared.folder.path().join(name).as_os_str().encode_wide().chain(Some(0)).collect();
-        match unsafe { omnigo_share_whatsapp(path.as_ptr(), owner) } {
+        let path = prepared.folder.path().join(name);
+        #[cfg(target_arch = "x86_64")]
+        let redirected = share_on_arm64(&path)?;
+        #[cfg(not(target_arch = "x86_64"))]
+        let redirected: Option<i32> = None;
+        let result = redirected.unwrap_or_else(|| {
+            let path: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
+            unsafe { omnigo_share_whatsapp(path.as_ptr(), owner) }
+        });
+        match result {
             0 => Ok(Some(prepared)),
             1 => {
                 let mut files = ATTACHMENTS.lock().unwrap_or_else(|error| error.into_inner());
@@ -51,6 +97,45 @@ mod native {
                 Ok(None)
             }
             _ => Err("WhatsApp PDF ekini açamadı. Paylaşımı yeniden deneyin.".into()),
+        }
+    }
+
+    #[cfg(target_arch = "x86_64")]
+    fn share_on_arm64(document: &std::path::Path) -> Result<Option<i32>, String> {
+        use std::{os::windows::process::CommandExt, process::Command, thread, time::{Duration, Instant}};
+        use windows::Win32::System::{
+            SystemInformation::{IMAGE_FILE_MACHINE, IMAGE_FILE_MACHINE_ARM64},
+            Threading::{CREATE_NO_WINDOW, GetCurrentProcess, IsWow64Process2},
+        };
+        let mut process = IMAGE_FILE_MACHINE::default();
+        let mut host = IMAGE_FILE_MACHINE::default();
+        if unsafe { IsWow64Process2(GetCurrentProcess(), &mut process, Some(&mut host)) }.is_err()
+            || host != IMAGE_FILE_MACHINE_ARM64 {
+            return Ok(None);
+        }
+        let helper = include_bytes!(concat!(env!("OUT_DIR"), "/omnigo-whatsapp-arm64.exe"));
+        if helper.is_empty() { return Ok(None); }
+        let error = || "WhatsApp dosya aktarımı tamamlanamadı.".to_string();
+        let folder = tempfile::tempdir().map_err(|_| error())?;
+        let executable = folder.path().join("omnigo-whatsapp-arm64.exe");
+        std::fs::write(&executable, helper).map_err(|_| error())?;
+        let mut child = Command::new(executable).arg(document).creation_flags(CREATE_NO_WINDOW.0)
+            .spawn().map_err(|_| error())?;
+        let deadline = Instant::now() + Duration::from_secs(20);
+        loop {
+            match child.try_wait() {
+                Ok(Some(status)) => return match status.code() {
+                    Some(0) => Ok(Some(1)),
+                    Some(1) => Ok(Some(0)),
+                    _ => Err(error()),
+                },
+                Ok(None) if Instant::now() < deadline => thread::sleep(Duration::from_millis(75)),
+                _ => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Err(error());
+                }
+            }
         }
     }
     struct Session { manager: DataTransferManager, token: i64, completed: Arc<AtomicBool>, _folder: tempfile::TempDir }

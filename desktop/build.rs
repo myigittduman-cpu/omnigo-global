@@ -8,6 +8,9 @@ fn main() {
         println!("cargo:rustc-link-lib=windowsapp");
         println!("cargo:rerun-if-changed=src/tray_popup.cpp");
         println!("cargo:rerun-if-changed=src/whatsapp_target.cpp");
+        if std::env::var("CARGO_CFG_TARGET_ARCH").as_deref() == Ok("x86_64") {
+            build_arm64_share();
+        }
     }
     println!("cargo:rerun-if-changed=../public/assets/omnigo-logo.png");
     let logo=include_bytes!("../public/assets/omnigo-logo.png");
@@ -31,4 +34,22 @@ fn main() {
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(
         tauri_build::AppManifest::new().commands(&["save_report", "share_report", "desktop_action", "remembered_login", "persistent_session", "notify_order", "preview_order_sound", "background_action"]),
     )).expect("Masaüstü izinleri hazırlanamadı");
+}
+
+fn build_arm64_share() {
+    let out=std::path::PathBuf::from(std::env::var_os("OUT_DIR").expect("OUT_DIR"));
+    let executable=out.join("omnigo-whatsapp-arm64.exe");
+    // A build without the optional cross-toolchain keeps Windows' existing share picker.
+    let Ok(compiler)=cc::Build::new().cpp(true).target("aarch64-pc-windows-msvc")
+        .no_default_flags(true).try_get_compiler() else {
+        println!("cargo:warning=ARM64 MSVC toolchain unavailable; the ARM64 share helper was not bundled");
+        std::fs::write(executable, []).expect("ARM64 share placeholder");
+        return;
+    };
+    let source=std::env::current_dir().expect("Desktop project directory").join("src/whatsapp_target.cpp");
+    let built=compiler.to_command().current_dir(out).args([
+        "/nologo", "/MT", "/EHsc", "/std:c++17", "/DOMNIGO_ARM64_SHARE_HELPER", "/Fe:omnigo-whatsapp-arm64.exe",
+    ]).arg(source).args(["/link", "/MACHINE:ARM64", "windowsapp.lib", "user32.lib"])
+        .output().expect("ARM64 share helper compiler");
+    assert!(built.status.success(),"ARM64 share helper build failed: {}",String::from_utf8_lossy(&built.stdout));
 }
