@@ -22,7 +22,13 @@
 .fa-content-admin .shop-body .fa-actions :is(b,small) {display:block;overflow-wrap:anywhere;white-space:normal}
 .fa-content-admin .shop-body .fa-actions b {font-weight:650;font-size:15px;line-height:1.35;color:#112d52}
 .fa-content-admin .shop-body .fa-actions small {font-size:13px;line-height:1.46;font-weight:400;margin-top:5px;color:#506683}
-.fa-content-admin .shop-body .fa-actions em {display:inline-block;border-radius:5px;padding:2px 6px;background:#fdf3df;color:#734d14;font-style:normal;font-size:12px;margin-top:7px}
+body.og-console em.og-preparing:not([hidden]) {
+ display:inline-block;vertical-align:middle;white-space:nowrap;border:1px solid #ebd7a6;
+ padding:2px 8px;border-radius:999px;margin-inline-start:8px;
+ background:#fff6df;color:#725015;font:600 12px/1.4 'Segoe UI',Arial,sans-serif;
+}
+body.og-console .fa-actions em.og-preparing:not([hidden]) {margin:7px 0 0}
+body.og-console em.og-preparing[hidden] {display:none}
 .fa-content-admin .shop-body .fa-actions button[data-pin] {
  position:absolute; right:3px; top:6px; border:0; padding:0; border-radius:8px; background:transparent;
  font-size:21px; color:#667c9b; width:35px; min-height:36px;box-shadow:none;

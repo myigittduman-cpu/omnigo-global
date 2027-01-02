@@ -7,18 +7,28 @@ final class WebsiteCommonOrders
 {
     public const LABEL='Web sitesi';
 
-    private static function readable(int $company,string $project):bool
+    private static function readable(int $company,string $project,?string $workspace):bool
     {
         if($project===FiestaWebOrders::PROJECT)return FiestaWebOrders::matches($company,$project);
-        return WebsiteOrderStock::enabled($project);
+        return $project===$workspace||WebsiteOrderStock::enabled($project);
+    }
+
+    private static function workspace(Database $db,int $company):?string
+    {
+        if(!IntegrationImportSchema::tableAvailable($db,'company_profiles','payload'))return null;
+        $row=$db->one('SELECT payload FROM company_profiles WHERE company_id=?',[$company]);
+        $key=json_decode($row['payload']??'{}',true,32,JSON_THROW_ON_ERROR)['websiteWorkspaceKey']??null;
+        return is_string($key)&&preg_match('/^[a-f0-9]{32}$/D',$key)?$key:null;
     }
 
     public static function projects(Database $db,int $company):array
     {
         if(!WebsiteSchema::ordersReady($db))return [];
         $projects=$db->all('SELECT project_key FROM website_projects WHERE company_id=?',[$company]);
+        if(!$projects)return [];
+        $workspace=self::workspace($db,$company);
         return array_values(array_filter(array_column($projects,'project_key'),static fn($key)=>
-            preg_match('/^[a-f0-9]{32}$/D',$key)&&self::readable($company,$key)));
+            preg_match('/^[a-f0-9]{32}$/D',$key)&&self::readable($company,$key,$workspace)));
     }
 
     public static function source(Database $db,string $source,array $projects):string
@@ -41,7 +51,7 @@ final class WebsiteCommonOrders
     public function detail(int $company,string $id):array
     {
         [, $project,$key]=explode('-',$id);
-        if(!self::readable($company,$project)||!WebsiteSchema::ordersReady($this->db))Http::fail(404,'Sipariş bulunamadı.');
+        if(!in_array($project,self::projects($this->db,$company),true))Http::fail(404,'Sipariş bulunamadı.');
         $order=(new WebsiteOrders($this->db,$this->cipher))->detail($company,$project,$key);
         $buyer=$order['buyer'];
         $products=array_map(static fn($line)=>[...$line,'productCode'=>$line['sku'],

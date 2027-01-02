@@ -237,7 +237,10 @@ JSON,true,10,JSON_THROW_ON_ERROR);
         if(!in_array($path,['/api/websites','/api/websites/media','/api/websites/publish','/api/websites/unpublish','/api/websites/domain','/api/websites/domain-verify','/api/websites/export','/api/websites/orders'],true))return;
         $company=$this->security->company($user,$_GET['company']??null);
         $panel=($user['websitePanel']??false)===true&&$user['role']==='client'&&($user['websiteSessionCompany']??null)===$company;
-        if(!$panel)WebsitePortalAvailability::requireManagement($company,$user);
+        $workspacePath=in_array($path,['/api/websites','/api/websites/media','/api/websites/orders'],true);
+        if(!$panel&&(!$workspacePath||!WebsitePortalAvailability::adminWorkspace($this->db,$company,$user))){
+            WebsitePortalAvailability::requireManagement($company,$user);
+        }
         if(WebsiteSession::required($company)&&($user['websiteSessionCompany']??null)!==$company){
             $workspaceRead=$method==='GET'&&(($path==='/api/websites'&&!isset($_GET['site']))||($path==='/api/websites/orders'&&!isset($_GET['order'])));
             if(!$workspaceRead)Http::fail(401,'Siteye özel hesabınızla giriş yapın.');
@@ -356,7 +359,11 @@ JSON,true,10,JSON_THROW_ON_ERROR);
                 $result=$this->stockFlags($projects->read($company,$key));
                 if(FiestaWebOrders::matches($company,$key)){
                     $result+=FiestaParasutInventory::local()->management($company,$key,$user,$this->db);
+                }elseif(($panel&&!isset($user['websiteMemberId']))||$user['role']==='admin'){
+                    // Management-only projections stay outside the editable and published site payloads.
+                    $result['sharedCatalog']=WebsiteSharedCatalog::read($this->db,$company);
                 }
+                header('Cache-Control: private, no-store');
                 Http::json($result);
             }
             if($method==='PUT')Http::json($projects->save($company,$key,Http::body(4194304),$user));

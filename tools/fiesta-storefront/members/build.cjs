@@ -34,7 +34,7 @@ function contentDirectory(text){
     "   if(title==='Ürünler'&&routes.products)return {title,id,href:hub+'&section='+key+'&desk=productList'};\n   const desk=id?.startsWith('desk-');");
 }
 function sectionNavigation(text){
-  let s="import {sectionCards,pinKey} from './sections.js';\n"+text;
+  let s="import {sectionCards,pinKey,serviceBadge,syncCardStatus} from './sections.js';\n"+text;
   const start=s.indexOf('  const unavailable=title=>{');
   const end=s.indexOf('  main.innerHTML=',start);
   assert(start>=0&&end>start,'Section boundary missing');
@@ -42,21 +42,33 @@ function sectionNavigation(text){
     "  if(!section.key.startsWith('1-')){\n"+
     "   const back='<a class=\"fa-back\" href=\"'+esc(siteLink(hub))+'\">← Geri</a>';\n"+
     "   main.innerHTML='<p>'+back+esc(menu.find(g=>g.sections.includes(section)).label)+'</p><h1>'+esc(section.name)+'</h1>'+sectionCards(section,actionIcon);\n"+
+    "   void syncCardStatus(main,session,scope);\n"+
     "   return;\n  }\n"+
     "  const cards=section.items.map(item=>contentCard(item,actionIcon(item)));\n");
   s=once(s,"main.innerHTML='<p>'+link(hub,data.site.brand)+' / '+link(section.url,section.name)",
-    "main.innerHTML='<p><a class=\"fa-back\" href=\"'+esc(siteLink(section.url))+'\">← Geri</a>'+link(hub,data.site.brand)+' / '+link(section.url,section.name)");
+    "main.innerHTML='<p><a class=\"fa-back\" href=\"'+esc(siteLink(section.url))+'\">← Geri</a>'+link(hub,data.site.brand)+' / '+link(section.url,section.name)+serviceBadge(action.id)");
   s=once(s,"  document.body.classList.toggle('fa-content-admin',!!selected?.key.startsWith('1-'));",
     "  document.body.classList.toggle('fa-content-admin',!!selected);\n  draw();");
   s=once(s," let pins=[];",[
     " for(const group of menu)for(const section of group.sections){",
     "  if(section.key.startsWith('1-'))continue;",
-    "  for(const item of section.items)if(item.href)allowed.set(pinKey(section,item),{url:item.href,name:item.title});",
+    "  for(const item of section.items)if(item.href)allowed.set(pinKey(section,item),{url:item.href,name:item.title,id:item.id});",
     " }",
     " let pins=[];"
   ].join('\n'));
   s=once(s,"side.querySelectorAll('[data-pin]')","workspace.querySelectorAll('[data-pin]')");
+  s=once(s,'link(allowed.get(k).url,allowed.get(k).name)','link(allowed.get(k).url,allowed.get(k).name,allowed.get(k).id)');
+  s=once(s,"  for(const b of workspace.querySelectorAll('[data-pin]'))", "  void syncCardStatus(rail,session,scope);\n  for(const b of workspace.querySelectorAll('[data-pin]'))");
+  s=once(s,"link(row.href,row.title)","link(row.href,row.title,row.id)");
+  s=once(s,"  list.hidden=false;","  list.hidden=false;\n  void syncCardStatus(list,session,scope);");
   s=once(s,"const index=[...allowed.values()].flatMap","const index=menu.flatMap(group=>group.sections).flatMap");
+  const lookup=s.indexOf(" if(index.some(row=>row.id==='products'))");
+  const results=s.indexOf(" const list=box.querySelector('.og-results');",lookup);
+  assert(lookup>=0&&results>lookup,'Catalog search boundary missing');
+  s=once(s,s.slice(lookup,results),'');
+  s=once(s,"const entries=index.map(row=>({...row,term:normalize(row.title)}));",
+    "const entries=panelSearch(index,session,scope,data,menuSearch,list,normalize);");
+  s=once(s,'const hits=entries.filter','const hits=entries().filter');
   const star=s.indexOf('   star.onclick=()=>{'),tail=s.indexOf('   row.append(star);',star);
   assert(star>=0&&tail>star);
   s=once(s,s.slice(star,tail),'');
@@ -83,7 +95,45 @@ function sectionNavigation(text){
 
 function contentManagement(text){
   let s="import {contentCard,contentAudit} from './content.js';\nimport {mountProducts} from './products.js';\n"+text;
-  s=once(s,' const rows=catalogAudit(data.site,data.media||{});',' const rows=contentAudit(catalogAudit(data.site,data.media||{}),data.site);');
+  s="import {catalogFeed,watchDashboard} from './catalog-feed.js';\n"+s;
+  s=once(s,' const rows=catalogAudit(data.site,data.media||{});',[
+    ' const feed=catalogFeed(session,scope,data);',
+    ' const audit=project=>contentAudit(catalogAudit(project.site,project.media||{}),project.site);',
+    ' let rows=audit(data);'
+  ].join('\n'));
+  s=once(s,'<p>Taslak ${esc(data.version)}','<p data-version>Taslak ${esc(data.version)}');
+  s=once(s,'<h2 id="catalog-audit">','<p data-stock-link hidden></p><h2 id="catalog-audit">');
+  s=once(s,'  body.innerHTML=filtered.slice((page-1)*20,page*20)',"  page=Math.max(1,Math.min(page,Math.ceil(filtered.length/20)));\n  body.innerHTML=filtered.slice((page-1)*20,page*20)");
+  s=once(s,' return mountMainWarehouse(main,data);',[
+    " const warehouse=mountMainWarehouse(main,data);",
+    " const counts=main.querySelectorAll(':scope > .management-grid > li > strong');",
+    " const extra=main.querySelector('[data-stock-link]');",
+    " const products=menu.flatMap(g=>g.sections.flatMap(s=>s.items)).find(t=>t.id==='products'&&t.href);",
+    " let last;",
+    " const refresh=watchDashboard(main,feed,view=>{",
+    "  if(view===last)return;",
+    "  const project=view.project;",
+    "  rows=audit(project);",
+    "  const page=Number(pager.querySelector('[aria-current]')?.textContent)||1;",
+    "  main.querySelector('[data-version]').textContent='Taslak '+project.version+' · '+(project.publishedVersion?'Yayında · '+project.publishedVersion:'Henüz yayımlanmadı');",
+    "  [rows.length,project.site.shop.categories.length,rows.filter(row=>row.issues.length).length].forEach((value,i)=>counts[i].textContent=value);",
+    "  extra.hidden=!products||!view.extras.length;",
+    "  extra.innerHTML=extra.hidden?'':link(products.href,'Omnigo Stok Kartları · Web taslağında olmayan '+view.extras.length+' ürün');",
+    "  paint(page);last=view;",
+    " });",
+    " return ()=>{void refresh();return warehouse?.();};"
+  ].join('\n'));
+  s=once(s,' const valid=result=>result?.company===company', ' const feed=catalogFeed(session,scope,project);\n const valid=result=>result?.company===company');
+  s=once(s,'   const result=await session.request(\'/websites?\'+scope);',
+    '   const result=(await feed.read(fresh)).project;');
+  s=once(s,'  if(disposed||(!fresh&&reload.disabled))return;',
+    '  if(disposed||editor.open||(!fresh&&reload.disabled))return;');
+  s=once(s,'   if(!valid(result)){remove();return;}',
+    '   if(editor.open||!box.isConnected||result!==feed.current?.project)return;\n   if(!valid(result)){remove();return;}');
+  s=once(s,'   if([401,403,404].includes(error?.status)){remove();return;}',
+    '   if(editor.open||!box.isConnected)return;\n   if([401,403,404].includes(error?.status)){remove();return;}');
+  s=once(s,' function visibility(){if(visible())void refresh(true);}', ' function visibility(){if(visible()&&!editor.open)void refresh();}');
+  s=once(s,' return ()=>refresh(true);',' return ()=>{if(visible())void refresh();};');
   s=once(s,"  const action=section.items.find(item=>item.href&&item.id==='desk-'+tool);",
     "  if(tool==='productList'&&section.key==='1-0'&&section.items.some(t=>t.id==='products'&&t.href)){\n"+
     "   document.title='Ürünler · '+data.site.brand;\n"+
@@ -122,13 +172,13 @@ function desk(s){
   s=once(s,'Bağımsız yayın paketi için kalıcı 301 yönlendirmeleri. Yalnız aynı alan adındaki yolları girin. Apache mod_rewrite gerekir.','Yayımlanınca aynı alan adındaki yollar arasında 301 yönlendirmesi yapılır. Yönetim, ödeme, dosya ve API yolları ayrılmıştır.');
   s=once(s,'Bağımsız yayın paketindeki robots.txt içeriği. Ortak panel alan adını değiştirmez.','Yayın sonrası mağazanın /robots.txt adresinde gösterilir. Boş bırakırsanız standart içerik kullanılır.');
   s=once(s,'Bağımsız yayın paketinin kök dizinindeki llms.txt içeriğini Markdown olarak düzenleyin.','Yayın sonrası mağazanın /llms.txt adresinde gösterilecek metni Markdown biçiminde hazırlayın.');
-  s="import {setupService,mediaControl} from './diagnostics.js';\n"+s;
+  s="import {syncCardStatus} from './sections.js';\nimport {setupService,mediaControl} from './diagnostics.js';\n"+s;
   s=once(s,"  editor(ctx,info);","  editor(ctx,info);\n  if(tool==='cache')await mediaControl(ctx);");
   s=once(s," if(studio)mountFiestaStudio", " const extra=setupService({form,session,endpoint,tool,draft,values,guard});\n if(studio)mountFiestaStudio");
   s=once(s,"{revision:draft.revision,values:input}","{revision:draft.revision,values:input,...extra()}");
   s=once(s,"status.textContent='Taslak kaydedildi.';", "status.textContent=tool==='servicecardOffer'?(draft.enabled?'Kampanya etkin.':'Kampanya kapalı.'):'Taslak kaydedildi.';");
   s=s.replaceAll("tool==='smsDraft'","tool==='servicesmsDraft'").replaceAll("tool==='cardOffer'","tool==='servicecardOffer'").replaceAll("['openCampaign','iyzCampaign']","['serviceopenCampaign','serviceiyzCampaign']");
-  s=once(s,"const version=()=>{form.querySelector('.og-version')","const version=()=>{const clear=form.querySelector('[data-clear-draft]');if(clear)clear.hidden=!draft.values.length;form.querySelector('.og-version')");
+  s=once(s,"const version=()=>{form.querySelector('.og-version')","const version=()=>{if(tool==='servicecardOffer'&&box.isConnected)void syncCardStatus(document,session,scope,draft);const clear=form.querySelector('[data-clear-draft]');if(clear)clear.hidden=!draft.values.length;form.querySelector('.og-version')");
   return once(s,'export async function mountDesk(ctx){',"export async function mountDesk(ctx){\n if(ctx.tool==='storeTheme')return (await import('./diagnostics.js')).themePage(ctx);\n if(ctx.tool==='connection')return (await import('./console.js')).connection(ctx);\n if(['localPrices','customs','geo','words'].includes(ctx.tool))return (await import('./settings.js')).rules(ctx);");
 }
 async function build(source,target) {
@@ -218,7 +268,7 @@ async function build(source,target) {
   withPanel("website-orders.js","const data=await session.request('/websites'+scope);","mountPanel(session,data,company,site);");
   withPanel("website-builder.js","addWebLogout(session,async()=>!loading&&!uploads&&await guard.canLeave());",
     "refreshPanel=mountPanel(session,data,company,key,async()=>{if(uploads||loading||!await guard.canLeave()||uploads||loading)return false;guard.dispose();return true;});");
-  const scripts=['sections.js','content.js','products.js','diagnostics.js','terms.js','customers.js','console.js','settings.js','panel-shell.js','variant-media.js'];
+  const scripts=['sections.js','content.js','products.js','catalog-feed.js','diagnostics.js','terms.js','customers.js','console.js','settings.js','panel-shell.js','variant-media.js'];
   for(const file of scripts)files.set(file,Buffer.from(await read(file)));
   const css=(await Promise.all(['console.css','content-nav.css','products.css','sections.css'].map(read))).join('\n');
   change('website-management.css',s=>s+'\n'+css+'\n'+themes);

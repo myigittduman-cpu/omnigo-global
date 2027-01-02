@@ -41,6 +41,7 @@ final class CustomerManagement
             if(array_key_exists('shippingScope',$data))$value=CustomerShippingScope::apply($value,(array)$data['shippingScope']);
             if(isset($existing['workspacePolicy']))$value['workspacePolicy']=$existing['workspacePolicy'];
             if(isset($existing['websiteAccountId']))$value['websiteAccountId']=$existing['websiteAccountId'];
+            if(isset($existing['websiteWorkspaceKey']))$value['websiteWorkspaceKey']=$existing['websiteWorkspaceKey'];
             if(isset($existing[InventoryBarcodeIdentity::POLICY]))$value[InventoryBarcodeIdentity::POLICY]=$existing[InventoryBarcodeIdentity::POLICY];
             if(isset($existing[InventoryLiveSkuIdentity::POLICY]))$value[InventoryLiveSkuIdentity::POLICY]=$existing[InventoryLiveSkuIdentity::POLICY];
             $payload=json_encode($value,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR);

@@ -30,11 +30,13 @@ final class AccountDirectoryRoutes
             }
             if(isset($_GET['webAccess'])){
                 if(!class_exists(WebsiteOwnerAccess::class))Http::fail(404,'Web paneli kurulu değil.');
-                WebsiteOwnerAccess::requireOwner($this->db,$actor);
+                WebsiteOwnerAccess::requireAccountManager($this->db,$actor);
+                header('Cache-Control: private, no-store');
                 $company=filter_var($_GET['company']??null,FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);
                 if(!$company||$_GET['webAccess']!=='1')Http::fail(400,'Mağaza seçin.');
                 if(!PortalCompanies::find($this->db,$company))Http::fail(404,'Mağaza bulunamadı.');
                 if(isset($_GET['operation'])){
+                    WebsiteOwnerAccess::requireOwner($this->db,$actor);
                     if(!class_exists(WebsiteOwnerOperations::class))Http::fail(503,'Bakım araçları hazırlanıyor.');
                     (new WebsiteOwnerOperations($this->db,dirname(__DIR__).'/storage'))->handle($actor,$company,$method,$_GET['operation']);
                 }
@@ -50,7 +52,7 @@ final class AccountDirectoryRoutes
             }
             if($method==='GET'){
                 $result=$directory->listing($actor,$_GET);
-                if(class_exists(WebsiteOwnerAccess::class))$result['webAccess']=WebsiteOwnerAccess::allowed($this->db,$actor);
+                if(class_exists(WebsiteOwnerAccess::class))$result['webAccess']=WebsiteOwnerAccess::canManageAccounts($this->db,$actor);
                 Http::json($result);
             }
             if($method==='POST'){

@@ -16,29 +16,33 @@ function styles(){
 }
 
 function list(data){
+ const workspace=data.workspace;
+ const state=workspace?.published>0?'Yayında':workspace?.count>0?'Taslak hazır':workspace?'Henüz oluşturulmadı':'Kontrol edilemedi';
  const row=(account,main=false)=>`<tr data-id="${esc(account.id)}">
   <td><strong>${esc(account.username)}</strong><small>${text(main?'Ana hesap':'Ek kullanıcı')}</small></td>
   <td>${esc(data.levels[account.level||'manager'])}</td>
   <td><span class="wa-state" data-enabled="${account.active}">${text(account.active?'Aktif':'Pasif')}</span></td>
-  <td><div class="wa-actions">${button(main?'editPrimary':'edit','Düzenle')}${!main&&account.active?button('revoke','Oturumları kapat'):''}</div></td></tr>`;
+  <td>${main?esc(account.name||'—')+'<small>'+esc(account.email||'')+'</small>':`<div class="wa-actions">${button('edit','Düzenle')}${account.active?button('revoke','Oturumları kapat'):''}</div>`}</td></tr>`;
  const events=data.events.map(item=>`<li><time>${esc(new Date(item.created*1000).toLocaleString('tr-TR'))}</time><strong>${esc(item.subject)}</strong> ${esc(item.action)}</li>`).join('');
  return html`<section class="wa-box">
-   <div class="wa-bar"><div><small>MAĞAZA PANELİ</small><h4>${esc(data.name)}</h4></div>
+   <div class="wa-bar"><div><small>ANA WEB HESABI</small><h4>${esc(data.name)}</h4></div>
+    ${data.primary?button('editPrimary','Hesabı düzenle',true):data.canCreate?button('primary','Ana hesap oluştur',true):''}</div>
+   ${data.primary?`<div class="wa-scroll" tabindex="0" role="region" aria-label="${text('Web kullanıcıları')}"><table>
+    <thead><tr><th>${text('Kullanıcı adı')}</th><th>${text('Yetki')}</th><th>${text('Durum')}</th><th>${text(data.members.length?'İletişim / İşlemler':'Ad soyad / Kurtarma e-postası')}</th></tr></thead>
+    <tbody>${row(data.primary,true)}${data.members.map(user=>row(user)).join('')}</tbody></table></div>`:
+     `<p class="form-help">${text(data.canCreate?'Bu mağaza için tek bir ana web hesabı oluşturabilirsiniz.':'Mevcut web hesabının bağlantısını kontrol edin. İkinci hesap oluşturulamaz.')}</p>`}
+  </section>
+  <section class="wa-box">
+   <div class="wa-bar"><h4>Web alanı</h4><span data-workspace-state class="wa-state" data-enabled="${workspace?.count>0}">${text(state)}</span></div>
+   <div class="wa-bar"><h4>Panel erişimi</h4>
     <div class="wa-actions">${button('refresh','Yenile')}${data.loginUrl?`<a class="btn" href="${esc(data.loginUrl)}" target="_blank" rel="noopener noreferrer">${text('Giriş sayfasını aç')}</a>`:''}</div>
    </div>
    ${data.loginUrl?`<p class="wa-url"><span>${esc(data.loginUrl).replace('/admin/','<wbr>/admin/')}</span>${tableCopyButton({label:t('Giriş adresini kopyala'),data:{'web-action':'copy'}})}</p>`:''}
-   ${data.issues.length?`<ul class="wa-note">${data.issues.map(issue=>`<li>${esc(issue)}</li>`).join('')}</ul>`:`<p class="wa-note">${text('Ana hesap ve mağaza giriş adresi tanımlı.')}</p>`}
+   ${data.issues.length?`<ul class="wa-note">${data.issues.map(issue=>`<li>${esc(issue)}</li>`).join('')}</ul>`:''}
    ${data.primary?`<div class="wa-actions">${button('store',data.enabled?'Panel girişlerini durdur':'Panel girişlerini aç')}${button('signout','Tüm web oturumlarını kapat')}</div>`:''}
-   <p class="form-help">Panel erişimi değişse de müşterilerin gördüğü site yayında kalır. Kullanıcı yetkilerini yalnız siz yönetebilirsiniz.</p>
+   <p class="form-help">Panel girişlerini durdurduğunuzda mağazanın web sitesi yayında kalır.</p>
   </section>
-  <section class="wa-box">
-   <div class="wa-bar"><h4>Web kullanıcıları</h4>${data.primary?button('add','Web kullanıcısı ekle',true):data.canCreate?button('primary','Ana hesap oluştur',true):''}</div>
-   ${data.primary?`<div class="wa-scroll" tabindex="0" role="region" aria-label="${text('Web kullanıcıları')}"><table>
-    <thead><tr><th>${text('Kullanıcı adı')}</th><th>${text('Yetki')}</th><th>${text('Hesap')}</th><th>${text('İşlemler')}</th></tr></thead>
-    <tbody>${row(data.primary,true)}${data.members.map(user=>row(user)).join('')}</tbody></table></div>`:''}
-   <p class="form-help">Ana hesap mağazanın tüm web kullanıcılarını kapsar. Ana hesabı kapatırsanız ek kullanıcılar da giriş yapamaz.</p>
-  </section>
-  <details class="wa-box"><summary>Ek kullanıcı işlem geçmişi ve panel girişleri</summary>
+  <details class="wa-box"><summary>İşlem geçmişi ve panel girişleri</summary>
    ${events?`<ol>${events}</ol>`:`<p>${text('Henüz işlem kaydı yok.')}</p>`}
    <p class="form-help">Son 12 işlem gösterilir. Ana hesap değişiklikleri genel kullanıcı geçmişine kaydedilir.</p>
   </details>`;
@@ -46,12 +50,12 @@ function list(data){
 
 function editor(data,action,account){
  const main=['primary','editPrimary'].includes(action);
- const title={primary:'Ana hesap oluştur',add:'Web kullanıcısı ekle',edit:'Web kullanıcısını düzenle',editPrimary:'Ana hesabı düzenle'}[action];
+ const title={primary:'Ana hesap oluştur',edit:'Web kullanıcısını düzenle',editPrimary:'Ana hesabı düzenle'}[action];
  return html`<form class="wa-box form-grid" autocomplete="off">
-  <div class="wa-bar"><h4>${text(title)}</h4>${button('cancel','Vazgeç')}</div>
+  <div class="wa-bar"><h4>${text(title)} · ${esc(data.name)}</h4>${button('cancel','Vazgeç')}</div>
   <div class="wa-fields">
-   ${action==='primary'?html`<label>Ad soyad<input name="name" required maxlength="100"></label><label>E-posta<input name="email" type="email" required maxlength="200"></label>`:''}
-   <label>Kullanıcı adı<input name="username" required minlength="5" maxlength="100" value="${esc(account?.username)}" autocomplete="off"></label>
+   ${main&&(!account||typeof account.email==='string')?html`<label>Ad soyad<input name="name" required maxlength="100" value="${esc(account?.name??'')}"></label><label>Kurtarma e-postası<input name="email" type="email" required maxlength="200" value="${esc(account?.email??'')}"></label>`:''}
+   <label>Kullanıcı adı<input name="username" required minlength="5" maxlength="100" value="${esc(account?.username??'')}" autocomplete="off"></label>
    ${main?'':html`<label>İşlem yetkisi<select name="level">${Object.entries(data.levels).map(([id,label])=>`<option value="${esc(id)}"${id===account?.level?' selected':''}>${esc(label)}</option>`).join('')}</select></label>`}
    ${action==='primary'?'':html`<label>Hesap durumu<select name="active"><option value="1">Aktif</option><option value="0"${account?.active===false?' selected':''}>Pasif</option></select></label>`}
    <label>${text(account?'Yeni şifre (isteğe bağlı)':'Şifre')}<input name="password" type="password" minlength="12" maxlength="128" autocomplete="new-password" ${account?'':'required'}></label>
@@ -63,12 +67,63 @@ function editor(data,action,account){
  </form>`;
 }
 
-export async function mountWebsiteAccess({host,company,current,drafts,onUpdated}){
+export async function mountWebsiteAccess({host,company,companies,current,drafts,onUpdated}){
  styles();
+ const stores=new Map();
+ for(const item of companies??[company]){
+  const id=Number(item.id);
+  if(Number.isSafeInteger(id)&&id>0&&typeof item.name==='string')stores.set(id,{id,name:item.name});
+ }
+ let selected=Number(company.id),switching=false;
+ if(!stores.has(selected))throw new Error(t('Mağaza listesi değişti. Kullanıcı hesaplarını yeniden açın.'));
+ host.innerHTML=html`<section class="wa-panel" data-web-directory>
+  <div class="wa-box wa-selector">
+   <div class="wa-fields">
+    <label>Müşteri mağazası<select data-web-company></select></label>
+    <p class="form-help">İşlemler yalnızca burada seçtiğiniz mağazanın web hesabını etkiler.</p>
+   </div>
+   <div data-switch-notice role="alert"></div>
+  </div>
+  <div data-web-account></div>
+ </section>`;
+ const select=host.querySelector('[data-web-company]');
+ const notice=host.querySelector('[data-switch-notice]');
+ const region=host.querySelector('[data-web-account]');
+ const valid=()=>current()&&region.isConnected;
+ select.replaceChildren(...[...stores.values()].map(store=>new Option(store.name,String(store.id))));
+ function show(id){
+  const body=document.createElement('div');
+  selected=id;
+  select.value=String(id);
+  region.replaceChildren(body);
+  notice.replaceChildren();
+  return mountStoreAccess({host:body,company:stores.get(id),drafts,onUpdated,
+   current:()=>valid()&&selected===id&&body.isConnected});
+ }
+ select.onchange=async()=>{
+  const next=Number(select.value);
+  select.value=String(selected);
+  if(!valid()||switching||next===selected||!stores.has(next))return;
+  switching=true;
+  select.disabled=true;
+  try{
+   if(!await drafts.canLeave()||!valid())return;
+   await show(next);
+  }catch(error){
+   if(valid())notice.innerHTML=contentError(error.message);
+  }finally{
+   switching=false;
+   if(valid())select.disabled=false;
+  }
+ };
+ await show(selected);
+}
+
+async function mountStoreAccess({host,company,current,drafts,onUpdated}){
  const id=Number(company.id),url='/admin/users?webAccess=1&company='+id;
  host.innerHTML=html`<section class="wa-panel">
-  <nav class="wo-tabs" aria-label="Mağaza araçları">
-   <button type="button" class="btn" data-wo-tab="users" aria-pressed="true">Web kullanıcıları</button>
+  <nav class="wo-tabs" aria-label="Mağaza araçları" hidden style="display:none">
+   <button type="button" class="btn" data-wo-tab="users" aria-pressed="true">Web hesabı</button>
    <button type="button" class="btn" data-wo-tab="backups" aria-pressed="false">Sunucu yedekleri</button>
    <button type="button" class="btn" data-wo-tab="domain" aria-pressed="false">Alan adı kurulumu</button>
   </nav>
@@ -80,7 +135,7 @@ export async function mountWebsiteAccess({host,company,current,drafts,onUpdated}
  const tabs=[...host.querySelectorAll('[data-wo-tab]')];
  for(const tab of tabs)tab.onclick=async()=>{
   const section=tab.dataset.woTab;
-  if(switching||busy||!current()||section===active)return;
+  if(data?.ownerTools!==true||switching||busy||!current()||section===active)return;
   switching=true;
   try{
    if(!await drafts.canLeave()||!current())return;
@@ -107,6 +162,9 @@ export async function mountWebsiteAccess({host,company,current,drafts,onUpdated}
    if(!valid())return;
    if(value.company!==id)throw new Error(t('Mağaza eşleşmedi.'));
    data=value;
+   const nav=host.querySelector('.wo-tabs');
+   nav.hidden=data.ownerTools!==true;
+   nav.style.display=nav.hidden?'none':'';
    page.innerHTML=list(data);
    notice.textContent=message;
   }catch(error){
@@ -119,7 +177,6 @@ export async function mountWebsiteAccess({host,company,current,drafts,onUpdated}
   busy=true;
   const question={
    primary:'Bu mağaza için bir ana web hesabı oluşturulsun mu?',
-   add:'Bu kullanıcıya seçilen mağazanın web verilerine erişim verilsin mi?',
    edit:'Değişiklikler kaydedilip bu kullanıcının açık web oturumları kapatılsın mı?',
    editPrimary:'Ana hesap güncellenip bağlı web oturumları kapatılsın mı?',
    revoke:'Bu kullanıcının tüm web oturumları kapatılsın mı?',
@@ -155,7 +212,8 @@ export async function mountWebsiteAccess({host,company,current,drafts,onUpdated}
    if('active' in fields)fields.active=fields.active==='1';
    return submit(action,account,fields);
   }});
-  form.elements.username.focus();
+  form.elements.username.focus({preventScroll:true});
+  form.scrollIntoView({block:'nearest',behavior:'instant'});
  }
  page.onclick=async event=>{
   const control=event.target.closest('[data-web-action]');
@@ -177,7 +235,7 @@ export async function mountWebsiteAccess({host,company,current,drafts,onUpdated}
    input.dispatchEvent(new Event('input',{bubbles:true}));
    input.focus();return;
   }
-  if(['primary','editPrimary','edit','add'].includes(action)){edit(action,action==='editPrimary'?data.primary:member);return;}
+  if(['primary','editPrimary','edit'].includes(action)){edit(action,action==='editPrimary'?data.primary:member);return;}
   if(['revoke','signout','store'].includes(action))await drafts.runOperation(()=>submit(action,member));
  };
  await load();

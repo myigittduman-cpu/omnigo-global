@@ -36,6 +36,14 @@ final class WebsitePortalAvailability
         return self::operatorAllowed($user)||self::customerAllowed($company,$user);
     }
 
+    /** Open the internal web workspace without enrolling a public site or bypassing a separate login. */
+    public static function adminWorkspace(Database $db,int $company,array $user):bool
+    {
+        if(($user['role']??null)!=='admin'||!self::managementOpen()||WebsiteSession::required($company))return false;
+        if(!class_exists(WebsiteOwnerAccess::class)||!WebsiteOwnerAccess::canManageAccounts($db,$user))return false;
+        return PortalCompanies::find($db,$company)!==null&&WebsiteAccess::available($db,$company);
+    }
+
     public static function requireManagement(int $company,array $user): void
     {
         if(!self::companyAllowed($company))Http::fail(404,'Web sitesi yönetimi bu mağazada açık değil.');

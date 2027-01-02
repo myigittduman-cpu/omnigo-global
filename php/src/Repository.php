@@ -8,12 +8,19 @@ final class Repository
     public function __construct(private Database $db,private ?UndeliveredSalesReader $salesProjection=null,private ?DeliveryCipher $deliveryCipher=null,private ?string $closingDirectory=null) {}
     public function createCompany(string $name,?array $marketplaces=null): int
     {
+        // Onboarding and initial setup already own the surrounding transaction.
+        $create=fn():int=>$this->insertCompany($name,$marketplaces);
+        return $this->db->pdo->inTransaction()?$create():TransactionRetry::run($this->db,$create);
+    }
+    private function insertCompany(string $name,?array $marketplaces): int
+    {
         $this->db->run('INSERT INTO companies(name) VALUES(?)', [$name]);
         $id = $this->db->insertId();
         foreach ($marketplaces??self::CHANNELS as $channel) {
             $value = ['name'=>$channel,'status'=>'active','storeName'=>'','connection'=>'not_connected',...($marketplaces===null?[]:['selected'=>true])];
             $this->db->run('INSERT INTO records(company_id,kind,payload,updated) VALUES(?,?,?,?)', [$id,'channels',json_encode($value,JSON_UNESCAPED_UNICODE),gmdate('c')]);
         }
+        if(!PortalCompanies::isProbe($name))WebsiteWorkspaceProvisioning::ensure($this->db,$id);
         return $id;
     }
     public function records(int $company, string $kind, array $user): array
@@ -256,6 +263,7 @@ final class Repository
             if(WebsitePortalAvailability::operatorAllowed($user)&&StorefrontPilot::available($this->db,$company))$result['storefrontPilot']=true;
             if(WebsitePortalAvailability::managerAllowed($company,$user)&&WebsiteAccess::available($this->db,$company))$result['websiteBuilder']=true;
         }
+        if(empty($result['websiteBuilder'])&&WebsitePortalAvailability::adminWorkspace($this->db,$company,$user))$result['websiteBuilder']=true;
         return $result;
     }
 }

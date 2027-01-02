@@ -25,7 +25,7 @@ export function bindAccountDirectory(root,state,{current,openChild,drafts,compan
   if(entry)return;
   const button=document.createElement('button');
   button.type='button';button.className='btn';button.dataset.directoryWebAccess='';
-  button.textContent=t('Web erişimi');
+  button.textContent=t('Web hesapları');
   root.querySelector('.account-directory-heading > div')?.append(button);
  }
  async function refresh(){
@@ -96,10 +96,11 @@ export function bindAccountDirectory(root,state,{current,openChild,drafts,compan
  filters.onchange=()=>{page=1;void refresh();};
  root.onclick=event=>{const button=event.target.closest('button');if(!button||!valid())return;
   if(button.hasAttribute('data-directory-web-access')&&data?.webAccess===true&&company){
+   const companies=data.companies;
    void openChild(async options=>{
     const {mountWebsiteAccess}=await import('./website-owner-access.js');
-    if(options.current())await mountWebsiteAccess({...options,company,onUpdated:()=>{onUpdated();void refresh();}});
-   },button,t('Web erişimi')+' · '+company.name);
+    if(options.current()&&data?.webAccess===true)await mountWebsiteAccess({...options,company,companies,onUpdated:()=>{onUpdated();void refresh();}});
+   },button,t('Web hesapları'));
    return;
   }
   if(button.dataset.directoryTab){void selectRole(button.dataset.directoryTab);return;}

@@ -71,6 +71,11 @@ final class CustomerOnboarding
         return TransactionRetry::run($db,function()use($db,$user,$name,$since,$modules,$selected,$policy,$scope,$selection,$fields,$operations){
             $id=(new Repository($db))->createCompany($name,$selected);ShipmentOrderIngestor::activate($db,$id,$since);
             $profile=CustomerWorkspaceStandard::profile($fields+$operations+['modules'=>$modules,'workspacePolicy'=>$policy]);
+            // Only the initial private workspace participates in the common web order view.
+            if(WebsiteSchema::ready($db)){
+                $project=$db->one('SELECT project_key FROM website_projects WHERE company_id=? ORDER BY created,project_key LIMIT 1',[$id]);
+                if($project)$profile['websiteWorkspaceKey']=$project['project_key'];
+            }
             if($selection!==null){$profile['setupOptions']=$selection;$profile['cityProductsConfigured']=true;}
             if($scope)$profile=CustomerShippingScope::apply($profile+['deliveryCities'=>[],'activeDeliveryCities'=>[]],$scope);
             $db->run('INSERT INTO company_profiles(company_id,payload) VALUES(?,?)',[$id,json_encode($profile,JSON_THROW_ON_ERROR)]);

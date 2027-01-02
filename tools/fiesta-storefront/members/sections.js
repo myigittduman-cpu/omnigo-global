@@ -1,6 +1,52 @@
 import {escapeWebsite as esc} from './website-format.js';
 import {siteLink} from './panel-navigation.js';
 
+// Key on route IDs so catalog items and similarly named tools are never tagged.
+const preparing=new Set([
+ 'desk-servicesmsDraft','desk-serviceopenCampaign','desk-serviceiyzCampaign','desk-servicereviewsLink',
+ 'desk-servicegaLink','desk-serviceadsLink','desk-servicemetaLink','desk-servicetiktokLink',
+ 'desk-serviceopenLink','desk-serviceclarityLink','desk-servicesocialLink','desk-servicemailingDraft',
+ 'desk-servicetelegramLink','desk-serviceconsentLink'
+]);
+export function serviceBadge(id){
+ if(id==='desk-servicecardOffer')return '<em class="og-preparing" data-card-status hidden></em>';
+ return preparing.has(id)?'<em class="og-preparing">Hazırlanıyor</em>':'';
+}
+
+// Only the card campaign can be switched on here. Read it when visible,
+// coalesce lookups and let the saved server revision supersede stale reads.
+const offers=new WeakMap();
+export async function syncCardStatus(root,session,scope,draft){
+ const markers=root.querySelectorAll('[data-card-status]');
+ if(!draft&&!markers.length)return;
+ let state=offers.get(session);
+ if(state?.scope!==scope||(!draft&&state.expires<Date.now())){
+  state={scope,expires:Date.now()+30000,revision:-1};
+  offers.set(session,state);
+ }
+ if(!draft&&state.revision<0){
+  try{
+   state.pending??=session.request('/websites?'+scope+'&desk=servicecardOffer');
+   draft=(await state.pending).draft;
+  }catch{
+   if(offers.get(session)===state&&state.revision<0)offers.delete(session);
+   return;
+  }
+ }
+ if(offers.get(session)!==state)return;
+ if(draft&&Number.isInteger(draft.revision)&&draft.revision>=state.revision){
+  state.revision=draft.revision;
+  state.enabled=draft.enabled===true;
+  state.expires=Date.now()+30000;
+  state.pending=null;
+ }
+ if(state.revision<0)return;
+ for(const marker of markers){
+  marker.hidden=state.enabled;
+  marker.textContent=state.enabled?'':'Hazırlanıyor';
+ }
+}
+
 // Each row starts with a heading. Stable route ids keep a hidden tool from moving its neighbours.
 const panels={
  '0-0':[
@@ -84,7 +130,7 @@ export function sectionCards(section,icon){
  function render(item,copy){
   const text='<b>'+esc(item.title)+'</b><small>'+esc(copy)+'</small>';
   if(!item.href)return '<div aria-disabled="true">'+text+'<small>Bu hesapta kullanılamıyor</small></div>';
-  const badge=item.id.startsWith('desk-service')&&!['desk-servicestudioDraft','desk-serviceaiRules'].includes(item.id)?'<em>Kurulum</em>':'';
+  const badge=serviceBadge(item.id);
   return '<article><a aria-label="'+esc(item.title)+'" href="'+esc(siteLink(item.href))+'">'+icon(item)+'<span>'+text+badge+'</span></a>'+
    '<button type="button" data-pin="'+esc(pinKey(section,item))+'" aria-label="'+esc(item.title)+' · Hızlı erişim" aria-pressed="false" title="Hızlı erişim">☆</button></article>';
  }

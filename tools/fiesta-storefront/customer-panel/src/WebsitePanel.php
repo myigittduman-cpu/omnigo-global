@@ -139,13 +139,30 @@ final class WebsitePanel
                 $site=json_decode($project['payload'],true,32,JSON_THROW_ON_ERROR);
                 $username=$user['websiteMemberName']??LoginIdentity::read($this->db,(int)$user['id'])??'Ana hesap';
                 $rows=[['Kullanıcı adı',$username],['Web sitesi',$site['brand']],['Yetki',WebsiteOwnerAccess::LEVELS[$level]??'Tanımsız']];
-                if($_GET['desk']==='account')$rows[]=['Oturum bitişi',gmdate('Y-m-d H:i',$user['expires']).' UTC'];
-                else $rows[]=['Kullanıcı yönetimi','Yalnız Omnigo uygulama sahibi'];
+                if($_GET['desk']==='account'){
+                    if(!isset($user['websiteMemberId']))$rows=[...$rows,...$this->companyDetails($company)];
+                    $rows[]=['Oturum bitişi',gmdate('Y-m-d H:i',$user['expires']).' UTC'];
+                }else $rows[]=['Kullanıcı yönetimi','Omnigo Yöneticisi'];
+                header('Cache-Control: private, no-store');
                 Http::json(['head'=>['Hesap bilgisi','Değer'],'rows'=>$rows,'note'=>'Bu erişim yalnız seçili mağaza için geçerlidir.']);
             }
             $_GET['company']=(string)$company;
             (new WebsiteRoutes($this->db,$this->security))->handle('/api/websites'.substr($operation,6),$method,$user);
         }
         Http::fail(404,'Web işlemi bulunamadı.');
+    }
+
+    /** Read only the company fields intended for the store's primary web account. */
+    private function companyDetails(int $company):array
+    {
+        $record=$this->db->one('SELECT c.name,p.payload FROM companies c LEFT JOIN company_profiles p ON p.company_id=c.id WHERE c.id=?',[$company]);
+        if(!$record)return [];
+        $profile=json_decode($record['payload']??'{}',true,32,JSON_THROW_ON_ERROR);
+        $details=[['Mağaza',$record['name']]];
+        foreach(['phone'=>'Telefon','email'=>'İletişim e-postası','address'=>'Adres'] as $key=>$label){
+            $value=$profile[$key]??null;
+            if(is_string($value)&&trim($value)!=='')$details[]=[$label,trim($value)];
+        }
+        return $details;
     }
 }

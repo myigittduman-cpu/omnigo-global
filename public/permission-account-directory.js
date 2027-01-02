@@ -22,7 +22,7 @@ export function mountPermissionAccountDirectory(panel,state,{companyId,current,d
   try{
    if(!await drafts.canLeave()||!valid())return;
    const editId=button?.getAttribute('data-directory-edit');
-   const restoreFocus=()=>root.querySelector(editId?`[data-directory-edit="${CSS.escape(editId)}"]`:'[data-directory-create]');
+   const restoreFocus=()=>button?.isConnected?button:root.querySelector(editId?`[data-directory-edit="${CSS.escape(editId)}"]`:'[data-directory-create]');
    const scroller=['auto','scroll'].includes(getComputedStyle(panel).overflowY)?panel:panel.closest('.dialog-body');
    const top=scroller?.scrollTop||0;
    const headingOffset=scroller&&scroller!==panel?Math.max(0,top+panel.getBoundingClientRect().top-scroller.getBoundingClientRect().top):0;

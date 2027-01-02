@@ -12,12 +12,32 @@ final class WebsiteOwnerAccess
 
     public function __construct(private Database $db){}
 
-    public static function allowed(Database $db,array $actor):bool
+    /** Account management is shared by active Omnigo admins on the management origin. */
+    public static function canManageAccounts(Database $db,array $actor):bool
     {
-        if(($actor['role']??'')!=='admin'||empty($actor['id'])||!empty($actor['websitePanel']))return false;
+        if(($actor['role']??'')!=='admin'||empty($actor['id'])||!empty($actor['websitePanel'])||!empty($actor['websiteOnly']))return false;
         $config=PortalConfiguration::load(dirname(__DIR__).'/config.php');
         $origin=$config['portals']['admin']??'';
         if(!empty($config['store_review'])||!$origin||'https://'.($_SERVER['HTTP_HOST']??'')!==$origin)return false;
+        return (bool)$db->one("SELECT u.id FROM users u
+            LEFT JOIN account_controls c ON c.user_id=u.id LEFT JOIN account_profiles p ON p.user_id=u.id
+            WHERE u.id=? AND u.role='admin' AND u.company_id IS NULL AND COALESCE(c.active,1)=1 AND p.deleted_at IS NULL",[(int)$actor['id']]);
+    }
+
+    public static function requireAccountManager(Database $db,array $actor):void
+    {
+        if(!self::canManageAccounts($db,$actor))Http::fail(403,'Omnigo Yöneticisi hesabı gerekiyor.');
+    }
+
+    /** Domain, infrastructure and backup permissions remain exclusive to the pinned owner. */
+    public static function allowed(Database $db,array $actor):bool
+    {
+        if(!self::canManageAccounts($db,$actor))return false;
+        return self::isPinned($db,$actor);
+    }
+
+    private static function isPinned(Database $db,array $actor):bool
+    {
         $pin=WebsitePanelMember::registry($db)?->one('SELECT user_id FROM website_panel_owner WHERE singleton=1');
         return $pin&&(int)$pin['user_id']===(int)$actor['id'];
     }
@@ -49,13 +69,14 @@ final class WebsiteOwnerAccess
 
     public function overview(array $actor,int $company):array
     {
-        self::requireOwner($this->db,$actor);
+        self::requireAccountManager($this->db,$actor);
         $registry=WebsitePanelMember::registry($this->db)??Http::fail(503,'Web yetki kaydı açılamadı.');
         $shop=$this->shop($company);
         $primary=$shop['user'];
         $policy=WebsitePanelMember::control($registry,$company,'store');
+        $ownerTools=self::isPinned($this->db,$actor);
         $members=[];
-        if($primary){
+        if($primary&&$ownerTools){
             $rows=$registry->all('SELECT m.member_id,m.username,m.active,p.access_level,p.version FROM website_panel_members m
                 LEFT JOIN website_panel_control p ON p.company_id=m.company_id AND p.subject=m.member_id
                 WHERE m.company_id=? AND m.owner_id=? ORDER BY m.username',[$company,$primary['id']]);
@@ -65,6 +86,8 @@ final class WebsiteOwnerAccess
         $events=$registry->all('SELECT action,subject,created FROM website_panel_events WHERE company_id=? ORDER BY id DESC LIMIT 12',[$company]);
         $entry=WebsitePanel::entryFor($this->db,$company);
         $schema=WebsiteSchema::ready($this->db)&&WebsiteSchema::sessionsReady($this->db);
+        $workspace=$schema?$this->db->one('SELECT COUNT(*) AS total,COUNT(published_version) AS published
+            FROM website_projects WHERE company_id=?',[$company]):null;
         $url=$schema&&$entry?WebsiteDomainLogin::loginUrl($this->db,$company):null;
         $issues=[];
         if(!$schema||!WebsitePortalAvailability::managementOpen())$issues[]='Web paneli hizmeti kapalı.';
@@ -75,10 +98,13 @@ final class WebsiteOwnerAccess
         if(!(int)$policy['enabled'])$issues[]='Panel girişleri durduruldu.';
         return [
             'company'=>$company,'name'=>$shop['name'],'loginUrl'=>$url,'issues'=>$issues,
+            'ownerTools'=>$ownerTools,
             'enabled'=>(bool)$policy['enabled'],'revision'=>$policy['version'],
             'canCreate'=>!$shop['assigned']&&!WebsiteSession::customerAccount($company),
             'primary'=>$primary?['id'=>(int)$primary['id'],'username'=>$primary['username']?:$primary['email'],
+                'name'=>$primary['name'],'email'=>$primary['email'],
                 'active'=>(bool)$primary['active'],'revision'=>AccountDirectory::revision($primary)]:null,
+            'workspace'=>$workspace?['count'=>(int)$workspace['total'],'published'=>(int)$workspace['published']]:null,
             'levels'=>self::LEVELS,'members'=>$members,'events'=>$events
         ];
     }
@@ -113,7 +139,8 @@ final class WebsiteOwnerAccess
         $user=$shop['user'];
         self::checkVersion($input,AccountDirectory::revision($user));
         (new AccountDirectoryWriter($this->db))->save($actor,$shop['assigned'],[
-            'name'=>$user['name'],'email'=>$user['email'],'role'=>'client','companyId'=>$company,
+            'name'=>$input['name']??$user['name'],'email'=>$input['email']??$user['email'],
+            'role'=>'client','companyId'=>$company,
             'username'=>self::name($input['username']??null),'active'=>$input['active']??null,
             'password'=>$input['password']??'','revision'=>$input['revision']
         ]);
@@ -121,8 +148,9 @@ final class WebsiteOwnerAccess
 
     public function change(array $actor,int $company,array $input):void
     {
-        self::requireOwner($this->db,$actor);
+        self::requireAccountManager($this->db,$actor);
         $action=$input['action']??'';
+        if(!in_array($action,['primary','editPrimary','store','signout'],true))self::requireOwner($this->db,$actor);
         if(!in_array($action,['primary','editPrimary','add','edit','revoke','store','signout'],true))Http::fail(400,'Web işlemi geçersiz.');
         if($action==='editPrimary'){$this->editPrimary($actor,$company,$input);return;}
         if($action==='primary'){$this->primary($actor,$company,$input);return;}

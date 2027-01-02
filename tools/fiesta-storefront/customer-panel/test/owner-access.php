@@ -47,10 +47,29 @@ try{
     $access=new WebsiteOwnerAccess($db);
     $read=fn(int $store=4)=>$access->overview($admin,$store);
     $change=fn(array $body,int $store=4)=>$access->change($admin,$store,$body);
+    $newCompany=(new Repository($db))->createCompany('Test müşteri',[]);
+    check($newCompany>6&&WebsitePortalAvailability::adminWorkspace($db,$newCompany,$other),'new admin workspace');
+    check($access->overview($other,$newCompany)['workspace']===['count'=>1,'published'=>0],'new private workspace');
+    check(!WebsitePortalAvailability::adminWorkspace($db,$newCompany,['id'=>2,'role'=>'client']),'customer denied admin workspace');
+    putenv('OMNIGO_WEBSITE_SEPARATE_LOGIN_COMPANIES='.$newCompany);
+    check(!WebsitePortalAvailability::adminWorkspace($db,$newCompany,$other),'separate login preserved');
+    putenv('OMNIGO_WEBSITE_SEPARATE_LOGIN_COMPANIES=');
+    putenv('OMNIGO_WEBSITE_MANAGEMENT=0');
+    check(!WebsitePortalAvailability::adminWorkspace($db,$newCompany,$other),'disabled management preserved');
+    putenv('OMNIGO_WEBSITE_MANAGEMENT=1');
     $routes=new AccountDirectoryRoutes($db);
     $_GET=['webAccess'=>'1','company'=>'4'];
+    check(WebsiteOwnerAccess::canManageAccounts($db,$other),'Omnigo admin can manage accounts');
+    check(!$access->overview($other,4)['ownerTools']&&$read()['ownerTools'],'maintenance tools are separate');
+    $_GET['operation']='backups';
     denied(fn()=>$routes->handle('/api/admin/users','GET',$other));
-    denied(fn()=>$routes->handle('/api/admin/users','POST',$other));
+    unset($_GET['operation']);
+    denied(fn()=>$access->overview(['id'=>999,'role'=>'admin'],4));
+    denied(fn()=>$access->overview([...$other,'websiteOnly'=>true],4));
+    denied(fn()=>$access->overview(['id'=>2,'role'=>'client'],4));
+    $db->run("UPDATE users SET role='client' WHERE id=2");
+    denied(fn()=>$access->overview($other,4));
+    $db->run("UPDATE users SET role='admin' WHERE id=2");
     denied(fn()=>$routes->handle('/api/admin/users','POST',['id'=>1,'role'=>'client']));
     denied(fn()=>WebsiteOwnerAccess::protectAccount($db,$other,1));
     denied(fn()=>$access->overview([...$admin,'websitePanel'=>true],4));
@@ -61,13 +80,15 @@ try{
     $secret=fn()=>bin2hex(random_bytes(18)).'!';
     $pw=$secret();$old=$secret();
     $first=['action'=>'primary','name'=>'Test Primary','email'=>'first@example.test','username'=>'store.owner','password'=>$old];
-    denied(fn()=>CustomerUserProvisioning::create($db,$other,4,[...$first,'websiteOnly'=>true]));
-    $change($first);$change([...$first,'email'=>'other@example.test','username'=>'second.owner'],5);
+    $access->change($other,4,$first);
+    $change([...$first,'email'=>'other@example.test','username'=>'second.owner'],5);
+    check($access->overview($other,5)['primary']['username']==='second.owner','admin reads other customer');
     denied(fn()=>$change($first),409);
     $owner=$read()['primary']['id'];
     denied(fn()=>WebsiteOwnerAccess::protectAccount($db,$other,$owner));
     $base=['owner'=>$owner,'storeVersion'=>'initial'];
     $create=$base+['action'=>'add','username'=>'store.reader','active'=>true,'level'=>'viewer','password'=>$pw];
+    denied(fn()=>$access->change($other,4,$create));
     denied(fn()=>$change([...$create,'password'=>'xyz']),400);
     denied(fn()=>$change([...$create,'username'=>'store.owner']),409);
     denied(fn()=>$change([...$create,'level'=>'admin']),400);
@@ -80,6 +101,15 @@ try{
     $edit=$base+['action'=>'edit','username'=>$row['username'],'id'=>$row['id'],'revision'=>$row['revision'],'level'=>'orders','active'=>true];
     denied(fn()=>$change([...$edit,'owner'=>$read(5)['primary']['id']],5),404);
     $panel=new WebsitePanel($db,$security,$config);
+    $companyDetails=new \ReflectionMethod($panel,'companyDetails');
+    $db->run('INSERT INTO company_profiles(company_id,payload) VALUES(?,?)',[$newCompany,json_encode([
+        'email'=>'store@example.test','phone'=>'555','notes'=>'internal','workspacePolicy'=>['private'=>true]
+    ],JSON_THROW_ON_ERROR)]);
+    $details=$companyDetails->invoke($panel,$newCompany);
+    check($details===[['Mağaza','Test müşteri'],['Telefon','555'],['İletişim e-postası','store@example.test']],'only store contact fields');
+    $db->run('UPDATE company_profiles SET payload=? WHERE company_id=?',['{"phone":"666"}',$newCompany]);
+    check($companyDetails->invoke($panel,$newCompany)[1][1]==='666','profile updated on next read');
+    check($companyDetails->invoke($panel,5)===[['Mağaza','Example shop']],'profile isolated by company');
     $auth=function(string $name,string $password,string $store='fiesta')use($panel){
         $_GET=['store'=>$store];
         return (new \ReflectionMethod($panel,'authenticate'))->invoke($panel,['identifier'=>$name,'password'=>$password]);
@@ -106,8 +136,21 @@ try{
     $before=$key();$change(['storeVersion'=>$read()['revision'],'owner'=>$owner,'action'=>'signout']);
     check($key()!==$before,'global logout');
     $primary=$read()['primary'];$reset=$secret();
+    $second=$read(5)['primary'];
+    $record=['action'=>'editPrimary','owner'=>$owner,'username'=>$primary['username'],'active'=>true,
+        'name'=>'Deneme Hesabı','email'=>'account-check@example.test','revision'=>$primary['revision']];
+    denied(fn()=>$change($record,5),409);
+    denied(fn()=>$change([...$record,'email'=>'wrong']),400);
+    denied(fn()=>$change([...$record,'email'=>$second['email']]),409);
+    $access->change($other,4,$record);
+    denied(fn()=>$change($record),409);
+    $primary=$read()['primary'];
+    check($primary['name']===$record['name']&&$primary['email']===$record['email'],'contact fields updated');
+    check($read(5)['primary']===$second,'other store profile not changed');
+    check($auth('store.owner',$old)['company']===4,'password retained on contact edit');
     $change(['action'=>'editPrimary','owner'=>$owner,'username'=>'store.renewed','password'=>$reset,'active'=>true,'revision'=>$primary['revision']]);
     check($auth('store.renewed',$reset)['company']===4,'primary password changed');
+    check($read()['primary']['email']===$record['email'],'legacy form retains recovery address');
     check($auth('store.next',$next)['company']===4,'independent member');
     check($auth('second.owner',$old,'sample')['company']===5,'second store unchanged');
     foreach([$pw,$next,$reset,'password_hash','identity_hash'] as $value)check(!str_contains(json_encode($read(),JSON_THROW_ON_ERROR),$value),'secret exposed');

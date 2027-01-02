@@ -110,18 +110,23 @@ export function attachTools({bar,nav,side,session,scope,data,menu,box,menuSearch
     if(!more.contains(event.target)||event.target.closest('a'))close();
   });
   document.addEventListener('keydown',e=>{if(e.key==='Escape')close();});
-  let timer,lookup;
+  let timer,lookup,expires=0,revision=0;
+  window.addEventListener('web-signed-out',()=>{revision++;clearTimeout(timer);lookup=null;list.replaceChildren();},{once:true});
   menuSearch.addEventListener('input',()=>{
+    const cycle=++revision;
     clearTimeout(timer);
     const term=normalize(menuSearch.value.trim());
     if(term.length<2)return;
     timer=setTimeout(async()=>{
       try{
         const order=/^(og-)?[a-f0-9]{2,24}$/.test(term);
-        if(!lookup)lookup=loadCustomers(session,scope).catch(()=>[]);
+        if(find('customers')&&(!lookup||Date.now()>=expires)){
+          expires=Date.now()+55000;
+          lookup=loadCustomers(session,scope).catch(()=>[]);
+        }
         const [people,results]=await Promise.all([lookup,order?session.request('/websites/orders?'+scope+'&ref='+encodeURIComponent(term)).catch(()=>null):null]);
-        if(list.hidden||term!==normalize(menuSearch.value.trim()))return;
-        const hits=people.filter(r=>normalize([r.name,r.email,r.phone,r.code].join(' ')).includes(term)).slice(0,4);
+        if(cycle!==revision||!list.isConnected||list.hidden||term!==normalize(menuSearch.value.trim()))return;
+        const hits=(people||[]).filter(r=>normalize([r.name,r.email,r.phone,r.code].join(' ')).includes(term)).slice(0,4);
         if(hits.length||results?.items?.length)list.querySelector('p')?.remove();
         for(const r of hits){
           const a=document.createElement('a');a.href=siteLink(find('customers'));a.textContent='Üye · '+r.name+' · #'+r.id;
@@ -172,7 +177,7 @@ export async function connection({box,data,scope,session,hub}) {
     if(index===0){
       const [details,photos]=body.querySelectorAll('article');
       const status=document.createElement('p');
-      const sync=data.mainWarehouse;
+      const sync=data.mainWarehouse||data.sharedCatalog;
       status.textContent=sync?.checkedAt?'Stok kontrolü · '+time(sync.checkedAt)+(sync.current?'':' · Güncelleme bekliyor'):'Stok kontrol bilgisi yok';
       details.append(status);
       const holder=document.createElement('div');
