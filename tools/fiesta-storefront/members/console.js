@@ -14,6 +14,17 @@ const paths={
 const action=(id,title,svg='',label='')=>'<button type="button" data-pop="'+id+'" aria-label="'+esc(title)+'" title="'+esc(title)+'">'+(svg?icon(paths[svg]):'')+(label?'<span>'+label+'</span>':'')+'</button>';
 const link=(href,title)=>'<a href="'+esc(siteLink(href))+'">'+esc(title)+'</a>';
 export function attachTools({bar,nav,side,session,scope,data,menu,box,menuSearch,normalize,list,hub,orders}){
+  // The header wraps on narrow screens. Use its rendered border box for the sidebar and anchor offsets.
+  const syncHeight=()=>{
+    const height=bar.getBoundingClientRect().height;
+    if(height>0)document.documentElement.style.setProperty('--og-head-height',height+'px');
+  };
+  const observer=new ResizeObserver(syncHeight);
+  observer.observe(bar,{box:'border-box'});
+  window.addEventListener('web-signed-out',()=>{
+    observer.disconnect();
+    document.documentElement.style.removeProperty('--og-head-height');
+  },{once:true});
   const pages=menu.flatMap(g=>g.sections.flatMap(s=>s.items)).filter(i=>i.href);
   const find=id=>pages.find(i=>i.id===id)?.href;
   const jump=(id,label)=>find(id)?link(find(id),label):'';
@@ -68,6 +79,7 @@ export function attachTools({bar,nav,side,session,scope,data,menu,box,menuSearch
   void refresh();
   const tick=setInterval(()=>{if(!document.hidden)void refresh();},60000);
   window.addEventListener('web-signed-out',()=>clearInterval(tick),{once:true});
+  syncHeight();
   const utilities=nav.innerHTML;
   async function open(id) {
     if(id==='hide')return close();

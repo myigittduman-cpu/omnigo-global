@@ -124,6 +124,32 @@ async function run(){
       assert.equal(entered,false);
     }
     if(![1440,390,844,1024,1920].includes(width)&&height!==700){console.log(width,height,'PASS storefront');continue;}
+    await page.goto(base+'/admin/urunler/katalog-kontrolu');
+    await page.locator('#catalog-audit').waitFor();
+    await page.locator('[aria-label="Taslak ürünler"] tbody tr').first().waitFor();
+    for(const position of [0.5,1]){
+      const rects=await page.evaluate(async fraction=>{
+        const root=document.scrollingElement;
+        window.scrollTo({top:(root.scrollHeight-innerHeight)*fraction,behavior:'instant'});
+        await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+        const head=document.querySelector('header.og-head').getBoundingClientRect();
+        const side=document.querySelector('.shop-workspace aside').getBoundingClientRect();
+        return [scrollY,head.top,head.bottom,side.top,side.bottom,innerHeight];
+      },position);
+      const [scrolled,top,bottom,sideTop,sideBottom,vh]=rects;
+      assert(scrolled>0&&Math.abs(top)<1&&bottom>0,'Header '+JSON.stringify(rects));
+      if(width>880)assert(Math.abs(bottom-sideTop)<=1&&Math.abs(sideBottom-vh)<=1,'Side menu '+JSON.stringify(rects));
+    }
+    if(width<=880){
+      await page.getByRole('button',{name:'Panel menüsü'}).click();
+      const top=await page.locator('.shop-workspace aside').evaluate(el=>el.getBoundingClientRect().top-document.querySelector('header.og-head').getBoundingClientRect().bottom);
+      assert(Math.abs(top)<=1,'Mobile menu gap '+top);
+      await page.getByRole('button',{name:'Panel menüsü'}).click();
+    }
+    await page.locator('.og-utilities [data-pop=bell]').click();
+    await page.locator('.og-fly [data-pop=read]').waitFor();
+    await page.locator('.og-fly [data-pop=hide]').click();
+    await check('pinned');
     const users='/admin/satislar/musteri-ve-bayiler/musteriler';
     await page.goto(base+users);
     await page.locator('.og-customers tbody [data-do=edit]').waitFor();
