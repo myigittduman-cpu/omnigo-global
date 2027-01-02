@@ -211,21 +211,26 @@ async function build(source,target) {
   change('fiesta-store-view.js',storeView);
   const themes=await read('themes.css');
   if(files.has('fa261230-store.css'))change('fa261230-store.css',s=>s+'\n'+themes);
-  function quick(file,marker){
-    change(file,s=>"import {addQuickTools} from './quick-tools.js';\n"+once(s,marker,marker+'\n addQuickTools(session,data);'));
+  function withPanel(file,marker,call){
+    change(file,s=>"import {mountPanel} from './panel-shell.js';\n"+once(s,marker,marker+"\n "+call));
   }
-  quick('website-orders.js',"const data=await session.request('/websites'+scope);");
-  quick('website-builder.js','addWebLogout(session,async()=>!loading&&!uploads&&await guard.canLeave());');
-  const scripts=['sections.js','content.js','products.js','diagnostics.js','terms.js','customers.js','console.js','settings.js','quick-tools.css','quick-tools.js','variant-media.js'];
+  withPanel("website-orders.js","const data=await session.request('/websites'+scope);","mountPanel(session,data,company,site);");
+  withPanel("website-builder.js","addWebLogout(session,async()=>!loading&&!uploads&&await guard.canLeave());",
+    "refreshPanel=mountPanel(session,data,company,key,async()=>{if(uploads||loading||!await guard.canLeave()||uploads||loading)return false;guard.dispose();return true;});");
+  const scripts=['sections.js','content.js','products.js','diagnostics.js','terms.js','customers.js','console.js','settings.js','panel-shell.js','variant-media.js'];
   for(const file of scripts)files.set(file,Buffer.from(await read(file)));
   const css=(await Promise.all(['console.css','content-nav.css','products.css','sections.css'].map(read))).join('\n');
   change('website-management.css',s=>s+'\n'+css+'\n'+themes);
   for(const extend of [require('./desks.cjs'),require('./reports.cjs'),require('./sales.cjs'),campaigns.panel,require('./sales-extra.cjs'),require('./design-extra.cjs')])extend({change,once,files});
+  const layout=require('./panel-layout.cjs');
+  layout.installPanel({files,change,once});
+  const panelCss=await read('panel-layout.css');
+  change('website-management.css',s=>s+'\n'+panelCss);
   const app='admin/ui/panel-'+digest(Buffer.concat([...files.values()])).slice(0,10)+'/';
   const put=(name,content)=>zip.file(name,content,{date:new Date('2026-01-01T00:00:00Z'),createFolders:false});
   zip.remove(oldApp);
   for(const [file,bytes] of files)put(app+file,file.endsWith('.js')?bytes.toString('utf8').replaceAll(oldApp,app):bytes);
-  worker=addPaths(worker.replaceAll(oldApp,app));
+  worker=layout.panelDocuments(addPaths(worker.replaceAll(oldApp,app)),app,once);
   worker=once(worker,'adminFiles=new Set([','adminFiles=new Set(['+[...scripts,'provinces.js'].map(v=>JSON.stringify(v)).join(',')+',');
   worker=once(worker,"  if(pathname==='/api/website-public'&&['GET','HEAD'].includes(request.method))",
     "  if(pathname==='/api/shop-account')return shopperAccount(request);\n  if(pathname==='/api/website-public'&&['GET','HEAD'].includes(request.method))");

@@ -1,0 +1,125 @@
+/* Keep the signed-in frame stable across full navigations and partial renders. */
+html:has(body.og-console) {
+  scrollbar-gutter: stable;
+  background: #f5f8fc;
+  color-scheme: light;
+  font: 15px/1.5 'Segoe UI', Arial, sans-serif;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+body.fa-content-admin.og-console {
+  --panel-text: 14px;
+  --panel-title: clamp(22px, 1.7vw, 28px);
+  --panel-control: 38px;
+  --panel-radius: 8px;
+  font: inherit;
+  color: #173252;
+  margin: 0;
+  height: auto;
+  min-height: 100dvh;
+  overflow: visible;
+}
+body.fa-content-admin.og-console > header.og-head {
+  background: #0c1e3b;
+  border-bottom-color: #bc9a60;
+}
+body.fa-content-admin.og-console .shop-workspace > aside {
+  background: var(--og-ribbon, none) bottom right/175% 135px no-repeat, linear-gradient(172deg,#0b1c33,#102c4d 70%,#09192e);
+  color-scheme: dark;
+}
+body.og-console .shop-workspace > aside :is(summary,a,button),
+body.og-console .og-head :is(a,button,input),
+body.og-console .og-pins :is(a,button) {
+  font-family: inherit;
+  letter-spacing: normal;
+  text-transform: none;
+}
+body.fa-content-admin.og-console .shop-workspace > .shop-body {
+  padding-block: clamp(16px, 1.6vw, 24px);
+  align-self: start;
+}
+body.fa-content-admin.og-console .shop-body > h1:first-child:has(+p+[data-sales-overview]) {padding:0;margin-bottom:4px}
+body.fa-content-admin.og-console .shop-body > h1:first-child+p:has(+[data-sales-overview]) {color:#536983;margin:0 0 20px;font-size:14px}
+body.fa-content-admin.og-console .shop-body :is(h1,.web-builder-bar>div>strong,.fp-head h1,.sale-heading h1) {
+  color: #142f51;
+  font: 700 var(--panel-title)/1.3 'Segoe UI', Arial, sans-serif;
+  letter-spacing: -.025em;
+}
+body.fa-content-admin.og-console :is(.shop-body,dialog,.og-fly) :is(button,.btn,input,select,textarea) {
+  font-family: 'Segoe UI', Arial, sans-serif;
+}
+body.fa-content-admin.og-console :is(.shop-body,dialog) :is(button,.btn,a[role=button],.sale-heading nav a):not(:where(.web-rich-toolbar *,[data-pin],.fp-back,.fp-edit,.og-panel-home,[role=switch],.web-rich-text *)) {
+  font-size: var(--panel-text);
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: normal;
+  text-transform: none;
+  border-radius: var(--panel-radius);
+  min-height: var(--panel-control);
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+body.fa-content-admin.og-console :is(.shop-body,dialog) :is(input,select,textarea):not(:where([type=radio],[type=checkbox],[type=range],[type=color],.web-rich-toolbar *)) {
+  font-size: var(--panel-text);
+  min-height: var(--panel-control);
+  border-radius: var(--panel-radius);
+  max-width: 100%;
+}
+body.fa-content-admin.og-console .shop-body :is(td,th) {font-family:inherit;font-size:14px}
+body.fa-content-admin.og-console .shop-body th {font-size:13px}
+/* The dashboard owns the only global toolbar. Keep the editor's save actions local. */
+.og-console.fa-content-admin .shop-workspace {animation:none}
+body.fa-operation-page:not(:has(.og-utilities)) .shop-workspace > aside input,
+body.fa-operation-page:not(:has(.og-utilities)) .fa-operation:has([data-builder-status]:empty):not(:has([role=alert])) {visibility:hidden}
+body.fa-operation-page:not(:has(.og-utilities)) .shop-body {grid-row:2}
+body.fa-operation-page:not(:has(.og-utilities)) .shop-workspace::before {content:"";grid-column:2;grid-row:1;height:48px;background:white}
+body:has(.og-wait)>header,body.fa-operation-page:not(:has(.og-utilities))>header.og-head {min-height:71px;background:#0c1e3b}
+html:has(.og-wait) {scrollbar-gutter:stable}
+body .og-wait {--rail:clamp(222px,17vw,264px);min-height:calc(100dvh - 71px);background:#f5f8fc}
+body .og-wait > div {background-size:100% 48px}
+@media(max-width:880px){body .og-wait {--rail:0px}}
+@media(max-width:880px){body:has(.og-wait)>header,body.fa-operation-page:not(:has(.og-utilities))>header.og-head {min-height:107px}}
+.fa-operation {min-width:0;max-width:100%;container:operation / inline-size}
+.fa-operation .web-builder-bar .og-panel-home {display:none}
+body.og-console .fa-operation .web-builder-bar:has([data-orders-home]) {display:none}
+body.og-console .fa-operation > [data-web-orders-back] {display:inline-flex;align-items:center;min-height:38px;margin-bottom:14px;padding:8px 12px;background:white;border:1px solid #cddaea;color:#183659;text-decoration:none}
+body.og-console .fa-operation .web-orders {width:100%;margin:0;max-width:none;min-width:0;overflow:visible}
+body.og-console .fa-operation .web-builder-bar {
+  position:static;display:flex;flex-flow:row wrap;justify-content:space-between;align-items:center;gap:12px;
+  padding:0 0 16px;background:none;border:0;height:auto;min-height:0;box-shadow:none;color:#183659
+}
+body.og-console .fa-operation .web-builder-bar>div:has(.og-panel-home) {
+  padding:0;display:grid;grid-template-columns:minmax(0,1fr);justify-content:start;justify-items:start;text-align:left;gap:4px;
+  min-height:0;max-height:none;overflow:visible;width:100%;flex:1 1 240px;min-width:0
+}
+body.og-console .fa-operation .web-builder-bar>div:has(.og-panel-home)>:not(.og-panel-home) {display:block;white-space:normal;justify-self:start;text-align:left;margin-inline:0}
+body.og-console .fa-operation .web-builder-bar [data-builder-status] {font-size:13px;color:#516785}
+body.og-console .fa-operation .web-builder-bar nav {display:flex;gap:6px;flex-wrap:wrap;min-width:0;max-width:100%}
+.fa-operation .web-builder-bar nav .btn {background:white;color:#183659;border-color:#cddaea;padding:8px 12px;text-decoration:none}
+.fa-operation .web-builder-bar nav [data-builder-save] {background:#102945;color:white}
+.fa-operation .web-builder-bar nav [data-builder-publish] {background:#ecd49a;color:#102945}
+.fa-operation .web-builder-bar nav .btn:hover {border-color:#b38a44;box-shadow:0 2px 6px #10294515}
+.fa-operation .og-edit-nav {border-radius:10px 10px 0 0;max-width:100%;overflow:visible}
+.fa-operation .og-edit-nav a {font:600 14px/1.3 'Segoe UI',Arial,sans-serif}
+body.og-console .fa-operation .web-builder {
+  width:100%;height:clamp(490px,calc(100dvh - var(--og-head-height,71px) - 216px),1100px);
+  grid-template-columns:minmax(320px,32%) minmax(0,1fr);grid-template-rows:minmax(0,1fr);
+  border-radius:0 0 12px 12px;overflow:hidden
+}
+.fa-operation .web-builder [data-builder-fields] {min-width:0;overscroll-behavior:contain}
+.fa-operation .web-builder-preview {color:white}
+.fa-operation .web-builder-preview nav {flex-wrap:wrap}
+@container operation (max-width: 1300px) {
+  .fa-operation .og-edit-nav>div {display:none}
+  .fa-operation .og-edit-nav select {display:block;width:100%;min-width:0;color:#173252;background:white;border:1px solid #cddaea;padding:5px 9px}
+}
+@container operation (max-width: 760px) {
+  body.og-console .fa-operation .web-builder {height:max(820px,105dvh);grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) minmax(0,1fr)}
+  .fa-operation .web-builder-preview {grid-template-rows:auto minmax(0,1fr);padding:0 8px 8px}
+  .fa-operation .web-builder-preview nav {height:auto;gap:6px;padding-block:8px}
+  .fa-operation .web-builder-bar nav .btn {flex:1 1 115px;white-space:normal}
+}
+@media(max-width:880px) {
+  body.fa-content-admin.og-console {--panel-control:42px}
+  body.fa-content-admin.og-console :is(.shop-body,dialog) :is(input,select,textarea):not(:where([type=radio],[type=checkbox],[type=range],[type=color],.web-rich-toolbar *)) {font-size:16px}
+}

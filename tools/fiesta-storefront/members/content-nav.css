@@ -1,4 +1,4 @@
-/* The management router applies this class only on content pages. */
+/* The signed-in dashboard, editor and sales views share this shell. */
 body.fa-content-admin {
   --fa-nav-ink: #243b59;
   --fa-nav-blue: #1057bd;
@@ -63,11 +63,14 @@ body.fa-content-admin .og-pins a:hover {background: var(--fa-nav-hover)}
 
 /* Keep the drawer and search visibility under the existing navigation controller. */
 body.fa-content-admin.og-console .shop-workspace > aside {
-  background: #edf3fa;
+  --fa-nav-ink: #e6edf6;
+  --fa-nav-hover: #ffffff10;
+  --fa-nav-line: #889db545;
+  --fa-nav-blue: #ffe1a7;
   color: var(--fa-nav-ink);
-  border-right: 1px solid var(--fa-nav-line);
+  border: none;
   padding: 14px 10px 24px;
-  scrollbar-color: #adbed4 transparent;
+  scrollbar-color: #58708e #0c2038;
   overscroll-behavior: contain;
   min-width: 0;
 }
@@ -82,7 +85,7 @@ body.fa-content-admin .shop-workspace > aside :is(summary,.og-home) {
   line-height: 1.35;
 }
 body.fa-content-admin .shop-workspace > aside :is(summary,.og-home) svg {
-  color: #48678e;
+  color: #e4c080;
   flex-shrink: 0;
 }
 body.fa-content-admin .shop-workspace > aside :is(summary,.og-home):hover,
@@ -92,7 +95,7 @@ body.fa-content-admin .shop-workspace > aside details[open] > summary {
 }
 body.fa-content-admin .shop-workspace > aside details:has(a[aria-current="page"]) > summary {
   color: var(--fa-nav-blue);
-  background: #dceaff;
+  background: #ffffff10;
 }
 body.fa-content-admin .shop-workspace > aside :is(summary,.og-home):hover svg,
 body.fa-content-admin .shop-workspace > aside details[open] > summary svg,
@@ -106,33 +109,33 @@ body.fa-content-admin .shop-workspace > aside .og-row {
 body.fa-content-admin .shop-workspace > aside .og-row a {
   flex: 1 1 auto;
   width: auto;
-  color: #364e6b;
+  color: #c9d7e9;
   font-size: 13px;
   font-weight: 500;
   padding: 10px 2px 10px 22px;
   line-height: 1.45;
   overflow-wrap: anywhere;
 }
-body.fa-content-admin .shop-workspace > aside .og-row a::before {color: #627e9c; left: 9px}
+body.fa-content-admin .shop-workspace > aside .og-row a::before {color: #c9ad77; left: 9px}
 body.fa-content-admin .shop-workspace > aside .og-row:is(:hover,:focus-within) {background: var(--fa-nav-hover)}
 body.fa-content-admin .shop-workspace > aside .og-row:has(> a[aria-current="page"]) {
-  background: white;
-  box-shadow: inset 3px 0 var(--fa-nav-blue), 0 1px 4px #25446510;
+  background: #eac8831c;
+  box-shadow: inset 3px 0 #e8bf77;
 }
 body.fa-content-admin .shop-workspace > aside .og-row a:is(:hover,:focus-visible,[aria-current="page"]) {
   background: transparent;
   color: var(--fa-nav-blue);
   box-shadow: none;
 }
-body.fa-content-admin .shop-workspace > aside .og-row a[aria-current="page"] {font-weight: 650}
+body.fa-content-admin .shop-workspace > aside .og-row a[aria-current="page"] {font-weight: 500}
 body.fa-content-admin .shop-workspace > aside .og-row a[aria-current="page"]::before {color: currentColor}
 body.fa-content-admin .shop-workspace > aside .og-row button {
   width: 32px;
   height: 32px;
-  color: #567091;
+  color: #a6b9cf;
   border-radius: 7px;
 }
-body.fa-content-admin .shop-workspace > aside .og-row button:is(:hover,[aria-pressed="true"]) {color: #965b0c; background: #fff5d9}
+body.fa-content-admin .shop-workspace > aside .og-row button:is(:hover,[aria-pressed="true"]) {color: #ffd47f; background: #ffffff12}
 body.fa-content-admin.og-console .shop-workspace > aside .og-shortcuts :is(a,button) {
   color: var(--fa-nav-ink);
   background: transparent;

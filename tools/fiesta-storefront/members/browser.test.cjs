@@ -188,6 +188,29 @@ async function run(){
     await page.locator('.og-fly [data-pop=read]').waitFor();
     await page.locator('.og-fly [data-pop=hide]').click();
     await check('pinned');
+    const frame=()=>page.evaluate(()=>{
+      const style=(selector,...fields)=>{
+        const el=document.querySelector(selector);
+        if(!el)throw Error('Missing panel element '+selector);
+        const css=getComputedStyle(el);
+        return fields.map(key=>css[key]);
+      };
+      const font=['fontFamily','fontSize','lineHeight','fontWeight'];
+      return {
+        header:style('.og-head','backgroundColor','height','position'),
+        search:style('.og-search input',...font),
+        tools:style('.og-utilities button',...font),
+        rail:style('.og-pins','height','backgroundColor'),
+        sidebar:style('.shop-workspace > aside','width','top','backgroundImage'),
+        menu:style('aside summary',...font),
+        item:style('aside .og-row a',...font),
+        main:style('.shop-body','padding','fontFamily','backgroundColor')
+      };
+    });
+    const expectedFrame=await frame();
+    assert.match(expectedFrame.sidebar[2],/rgb\(11, 28, 51\)/);
+    assert.equal(expectedFrame.header[2],'sticky');
+    assert.equal(await page.locator('aside [aria-current=page]').count(),1);
     const users='/admin/satislar/musteri-ve-bayiler/musteriler';
     await page.goto(base+users);
     await page.locator('.og-customers tbody [data-do=edit]').waitFor();
@@ -300,13 +323,18 @@ async function run(){
     }
     for(const path of ['/admin/siparisler','/admin/urunler/duzenle']){
       await page.goto(base+path);
-      await page.locator('[data-palette]').click({timeout:30000});
-      await page.locator('.og-quick a').first().waitFor();
+      await page.locator('.og-head .og-utilities').waitFor({timeout:30000});
+      assert.deepEqual(await frame(),expectedFrame,path+' panel frame');
+      assert.equal(await page.locator('aside [aria-current=page]').count(),1);
+      await page.locator('.og-head .og-search input').focus();
       await check(path.endsWith('duzenle')?'builder':'quick');
       await page.keyboard.press('Escape');
       await page.keyboard.press('Control+k');
-      await page.locator('.og-quick input').fill('Örnek Müşteri');
-      await page.locator('.og-quick a[href$="#customer-1"]').waitFor();
+      assert(await page.locator('.og-head .og-search input').evaluate(el=>el===document.activeElement));
+      await page.locator('.og-head .og-search input').fill('Örnek Müşteri');
+      const memberResult=page.locator('.og-results a').filter({hasText:'Üye · Örnek Müşteri'});
+      await memberResult.waitFor();
+      assert.equal(await memberResult.getAttribute('href'),users);
     }
     const groups=['urun-yonetimi','kategori-ve-katalog','toplu-islemler','sayfalar-ve-blog'];
     const counts=[10,5,7,5];
