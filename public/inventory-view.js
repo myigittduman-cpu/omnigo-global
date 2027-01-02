@@ -8,7 +8,8 @@ import {marketplaceStockQuantity} from './inventory-stock-details.js';
 import {inventoryProgressView} from './inventory-progress-view.js';
 import {loadingState} from './content-state.js';
 import {inventoryModel} from './inventory-model.js';
-import {inventoryPriceCell} from './inventory-price-view.js';
+import {inventoryPriceCell,inventoryPriceLabel} from './inventory-price-view.js';
+import {marketplaceLogo} from './marketplace-branding.js';
 import {marketplaceStockRows,productMarketplaces} from './product-marketplaces.js';
 
 const count=value=>Number(value||0).toLocaleString('tr-TR');
@@ -88,7 +89,86 @@ function categoryFilter(model){
  return '<label class="inventory-filter inventory-category-filter">Ürün filtreleme<select name="category" '+(model.busy?'disabled':'')+'><option value="">Tüm Ürünler</option>'+options+'</select></label>';
 }
 
+const depotLabels={quantity:'Ana Depo miktarı',purchase:'Alış fiyatı',sale:'Genel satış fiyatı',web:'Fiesta Web fiyatı',channel:'Pazaryeri fiyatı'};
+export function depotEditLabel(model,item,field,channel){
+ if(!model.fiestaEditor||!item?.key||item.archived||model.data?.parasut?.aged!==false||!Object.hasOwn(depotLabels,field))return null;
+ if(field==='channel'){
+  if(channel?.editable!==true||!channel.provider||!channel.revision||!channel.label||!item.channelPrices?.includes(channel))return null;
+  return channel.label+' fiyatı';
+ }
+ if(field==='web')return Number.isSafeInteger(item.webPrice?.version)&&Number.isSafeInteger(item.webPrice.priceCents)?depotLabels.web:null;
+ if(!item.mainEdit?.revision||item.mainEdit[field==='quantity'?'stock':field]!==true)return null;
+ if(field==='quantity'&&!Number.isSafeInteger(item.quantity))return null;
+ if(field==='purchase'&&model.data.capabilities?.viewPurchasePrice!==true)return null;
+ return depotLabels[field];
+}
+
+function depotInventory(model){
+ const {data}=model,{parasut,items,sync}=data,{stats,aged}=parasut;
+ const updated=new Date(sync.lastSuccess).toLocaleString('tr-TR',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Istanbul'});
+ const canSeeCost=data.capabilities?.viewPurchasePrice===true;
+ const showWeb=model.fiestaEditor||items.some(item=>item.webPrice!=null);
+ const showChannels=items.some(item=>item.channelPrices?.length);
+ const headers=['Ürün / stok kodu','Depo','Stok',...(canSeeCost?['Alış fiyatı']:[]),'Genel satış fiyatı',...(showWeb?['Fiesta Web fiyatı']:[]),...(showChannels?['Pazaryeri fiyatları']:[])];
+ const show=v=>v==null||v===''?'—':esc(String(v));
+ const amount=(v,unit)=>{
+  if(v==null||v==='')return '—';
+  if(['TRY','TRL'].includes(unit)&&/^\d+(?:\.\d{1,2}0*)?$/.test(v))return esc(inventoryPriceLabel(Math.round(Number(v)*100)));
+  return show(String(v).replace('.',','))+(unit?' '+show(unit):'');
+ };
+ const rows=items.map(item=>{
+  const control=(field,value,channel)=>{
+   const label=depotEditLabel(model,item,field,channel);
+   if(!label)return value;
+   if(value==='—')value='Fiyat gir';
+   const provider=channel?` data-depot-provider="${esc(channel.provider)}"`:'';
+   return `<button type="button" class="btn secondary inventory-price-button" data-depot-edit="${field}" data-depot-key="${esc(item.key)}"${provider} aria-haspopup="dialog" aria-label="${esc(item.sku||item.title)} · ${esc(label)} · ${value} · Düzenle" ${model.busy?'disabled':''}>${value}</button>`;
+  };
+  const web=aged?null:item.webPrice;
+  const channels=item.channelPrices?.length?`<details class="inventory-source-details" data-channel-prices><summary>Fiyatlar (${count(item.channelPrices.length)})</summary>
+   <div class="inventory-source-stocks">${item.channelPrices.map(channel=>{
+    const price=channel.priceCents==null?'—':esc(inventoryPriceLabel(channel.priceCents));
+    return `<div><span class="warehouse-channel">${marketplaceLogo(channel.label,'')}${esc(channel.label)}</span>
+     ${control('channel',price,channel)}
+     <small>${channel.override?'Özel fiyat':'Genel fiyat'}${channel.status?' · '+esc(channel.status):''}</small></div>`;
+   }).join('')}</div></details>`:'—';
+  const details=`<details class="inventory-source-details" data-product-info><summary>Ürün bilgileri</summary>
+   <div>Barkod · ${show(item.barcode)}</div><div>Grup · ${show(item.group)}</div><div>KDV · ${item.vat==null?'—':'%'+show(item.vat)}</div>
+   ${item.depots?.length?`<details data-other-depots><summary>Diğer depolar (${count(item.depots.length)})</summary>
+    <div class="inventory-source-stocks">${item.depots.map(d=>`<div><span>${show(d.name)}</span><strong>${quantity(aged?null:d.quantity)}</strong></div>`).join('')}</div></details>`:''}</details>`;
+  const cells=[`<strong>${show(item.title)}</strong>${inventorySku(item.sku)}${details}`,'ANA DEPO',
+   `${control('quantity',quantity(aged?null:item.quantity))}<small class="muted">${show(item.unit)}</small>`];
+  if(canSeeCost)cells.push(control('purchase',amount(item.purchase,item.purchaseUnit)));
+  cells.push(control('sale',amount(item.sale,item.saleUnit)));
+  if(showWeb)cells.push(web?`${control('web',esc(inventoryPriceLabel(web.priceCents)))}<small class="inventory-history-note">${web.override?'Özel fiyat':'Genel fiyat'}</small>`:'—');
+  if(showChannels)cells.push(channels);
+  return `<tr role="row">${cells.map((cell,index)=>`<td role="cell"><span class="depot-caption" aria-hidden="true">${headers[index]}</span>${cell}</td>`).join('')}</tr>`;
+ }).join('');
+ const filters=[['all','Tüm ürünler'],['warehouse','Ana Depo kaydı olanlar'],['positive','Pozitif stok'],['depleted','Sıfır stok'],['negative','Negatif stok'],['missing','Miktarı bilinmeyen'],['review','Kontrol gerekenler']];
+ const sorts=[['name_asc','Ürün adı A–Z'],['name_desc','Ürün adı Z–A'],['sku','Stok kodu']];
+ const options=(pairs,current)=>pairs.map(([key,label])=>'<option value="'+key+'"'+(current===key?' selected':'')+'>'+esc(label)+'</option>').join('');
+ return `<section aria-label="Paraşüt ürün ve depo bilgileri" data-parasut-stock data-depot-stock>
+  <div class="inventory-footer"><strong>Paraşüt · Ana Depo</strong><span class="muted">${count(stats.total)} kart · Son okuma ${esc(updated)} (TSİ)</span></div>
+  <p class="muted">Stok ve filtreler yalnızca Ana Depo’yu esas alır. Diğer depoları Ürün bilgileri altında inceleyebilirsiniz.</p>
+  ${aged?'<p role="alert" class="inventory-warning">Güncelleme gecikti. Miktarlar doğrulanana kadar gizlenir.</p>':''}
+  ${model.error?`<p role="alert" class="inventory-warning">${esc(model.error)}</p>`:''}
+  <div class="inventory-toolbar"><form data-inventory-search>
+   <label>Ürün ara<input name="query" value="${esc(model.query||'')}" placeholder="Ürün, kod, barkod, grup veya depo" autocomplete="off"></label>
+   <input type="hidden" name="category" value=""><input type="hidden" name="provider" value="">
+   <label class="inventory-filter">Stok durumu<select name="filter">${options(filters,data.filter==='stocked'?'positive':data.filter)}</select></label>
+   <label class="inventory-filter">Sıralama<select name="sort">${options(sorts,model.sort)}</select></label>
+   <button type="submit" class="btn secondary" ${model.busy?'disabled':''}>Ara</button></form>
+   <div class="inventory-total"><span class="inventory-total-count"><strong>${count(data.total)}</strong> ürün</span><small>${count(stats.issues)} kart kontrol bekliyor</small></div>
+  </div>
+
+  <div class="inventory-table-wrap" tabindex="0" aria-label="Paraşüt stok kartları" aria-busy="${Boolean(model.loading)}">
+  <table class="inventory-table" role="table" data-export-locale="tr-TR"><thead role="rowgroup"><tr role="row">${headers.map(label=>'<th role="columnheader" scope="col">'+esc(label)+'</th>').join('')}</tr></thead>
+  <tbody role="rowgroup">${rows||'<tr class="inventory-empty-row"><td colspan="'+headers.length+'">Aramanıza uygun ürün bulunamadı.</td></tr>'}</tbody></table></div>
+  <div class="inventory-footer"><span class="muted">Satılabilir stok, rezervasyonlara ve satış kurallarına bağlıdır.</span>${inventoryPagination(model)}</div></section>`;
+}
+
 function parasutInventory(model) {
+ if(model.data?.parasut?.stats?.depotCount)return depotInventory(model);
  const {data}=model,{parasut,items,sync}=data,{stats,aged}=parasut;
  const options=(pairs,current)=>pairs.map(([key,label])=>`<option value="${key}"${current===key?' selected':''}>${esc(label)}</option>`).join('');
  const filters=[['all','Tüm ürünler'],['warehouse','Ana depo kayıtları'],['archived','Paraşüt’te arşivli'],['missing','Miktarı bilinmeyen'],['positive','Pozitif stok'],['depleted','Sıfır stok'],['review','Kontrol gerekenler']];

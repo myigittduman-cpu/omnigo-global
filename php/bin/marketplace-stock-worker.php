@@ -27,6 +27,10 @@ try{
             try{$shared=$commonStock->tick();}
             catch(Throwable $error){error_log('Omnigo ortak stok kuyruğu: '.get_class($error));}
         }
+        if(!$transfer&&!$stock&&!$price&&!$shared&&time()+7<$deadline){
+            try{if(Omnigo\FiestaChannels::tick($db,min($deadline,time()+15)))continue;}
+            catch(Throwable $error){error_log('Fiesta channel unavailable: '.get_class($error));}
+        }
         if(!$transfer&&!$stock&&!$price&&!$shared){
             $wait=$worker->pazaramaWait($deadline);
             if($wait===null){

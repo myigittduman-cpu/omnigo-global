@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 namespace Omnigo;
+require_once __DIR__.'/FiestaDepotCatalog.php';
 
 /** This read model is isolated from historical marketplace cards and orders. */
 final class FiestaParasutInventory
@@ -53,7 +54,7 @@ final class FiestaParasutInventory
     }
 
     /** Only an authenticated management read for the enrolled project may receive this projection. */
-    public function management(int $company,string $project,array $user):array
+    public function management(int $company,string $project,array $user,?Database $db=null):array
     {
         if(!FiestaWebOrders::matches($company,$project))return [];
         if(($user['role']??null)!=='admin'&&!(($user['role']??null)==='client'
@@ -62,6 +63,7 @@ final class FiestaParasutInventory
         try{
             if(!$this->enabled($company))return ['mainWarehouse'=>$view];
             $snapshot=$this->snapshot();
+            if(!empty($snapshot['multi']))return ['mainWarehouse'=>FiestaDepotCatalog::view($snapshot,$user,$db?FiestaWebPrice::listing($db,$snapshot):[])];
             $current=self::current($snapshot,time());
             $rows=[];
             foreach($snapshot['rows'] as $row){
@@ -240,13 +242,16 @@ final class FiestaParasutInventory
             $prior=$this->enabled(4)?$this->snapshot():null;
             // A newer full scan supersedes any pending change signal.
             if($changedSnapshot!==null&&(!$prior||$changedSnapshot!==$prior['time']))throw new CommerceFailure('Depo kaydı değişti.');
-            if($changedSnapshot===null&&$prior&&isset($prior['stats']['archived'],$prior['prices'])&&$prior['time']>time()-self::INTERVAL+300)return $prior['stats'];
+            if($changedSnapshot===null&&$prior&&isset($prior['stats']['archived'],$prior['prices'])&&$prior['time']>time()-self::INTERVAL+(!empty($prior['multi'])?1500:300))return $prior['stats'];
             $status=$client->status();
             if(!$status['offline'])throw new CommerceFailure('Çevrimdışı erişimi kontrol edin.');
             $depots=self::pages($client,'warehouses');
-            $products=self::pages($client,'products');
-            $levels=self::pages($client,'mainLevels');
-            $snapshot=self::build($products,$levels,$depots,time());
+            if(!empty($prior['multi']))$snapshot=FiestaDepotCatalog::fetch($client,$depots,$prior);
+            else{
+                $products=self::pages($client,'products');
+                $levels=self::pages($client,'mainLevels');
+                $snapshot=self::build($products,$levels,$depots,time());
+            }
             if($prior&&($snapshot['warehouse']!==$prior['warehouse']||count($snapshot['rows'])<count($prior['rows'])*0.8))
                 throw new CommerceFailure('Kaynak depo veya ürün sayısı kontrol gerektiriyor.');
             $value=$this->cipher->seal(4,self::SCOPE,$snapshot);
@@ -264,22 +269,46 @@ final class FiestaParasutInventory
         }
     }
 
-    public function listing(int $company,array $input):array
+    /** The editor owns the exclusive snapshot lock. Partial edits never extend the full scan lifetime. */
+    public function storeVerified(array $snapshot,mixed $lock):void
+    {
+        $path=$this->storage.'/'.self::FILE;
+        if(!is_resource($lock)||stream_get_meta_data($lock)['uri']!==$path.'.lock'||!flock($lock,LOCK_EX|LOCK_NB)
+            ||!self::current($snapshot,time()))throw new CommerceFailure('Depo güncellemesi kilitlenemedi.');
+        $tmp=tempnam($this->storage,'fa-update-');
+        if(!$tmp)throw new CommerceFailure('Geçici kayıt oluşturulamadı.');
+        try{
+            $sealed=$this->cipher->seal(4,self::SCOPE,$snapshot);
+            if(!chmod($tmp,0600)||file_put_contents($tmp,$sealed,LOCK_EX)!==strlen($sealed)
+                ||$this->cipher->open(4,self::SCOPE,(string)file_get_contents($tmp))!==$snapshot||!rename($tmp,$path))
+                throw new CommerceFailure('Ana depo güncellemesi doğrulanamadı.');
+        }finally{if(is_file($tmp))unlink($tmp);}
+    }
+
+    public function listing(int $company,array $input,bool $viewPurchase=false):array
     {
         if(!$this->enabled($company))throw new \DomainException('Mağazaya erişilemiyor.');
         $snapshot=$this->snapshot();
         $aged=!self::current($snapshot,time());
-        $filter=in_array($input['filter']??null,['depleted','all','review','archived','warehouse','missing'],true)?$input['filter']:'stocked';
+        $filter=in_array($input['filter']??null,['depleted','all','review','archived','warehouse','missing','negative'],true)?$input['filter']:'stocked';
         $term=mb_strtoupper(trim((string)($input['query']??'')));
         $sort=InventorySort::name((string)($input['sort']??'stable'));
         $size=TablePageSize::resolve((int)($input['pageSize']??10),10);
         $rows=[];
         foreach($snapshot['rows'] as $entry){
+            if(!empty($snapshot['multi'])){
+                $entry['depots']=[];
+                foreach($entry['levels'] as $id=>$qty)if((string)$id!==$snapshot['warehouse'])$entry['depots'][]=['name'=>$snapshot['warehouses'][$id],'quantity'=>$aged?null:$qty];
+                if($viewPurchase){$entry['purchase']=$entry['master']['purchase'];$entry['purchaseUnit']=$entry['master']['purchaseUnit'];}
+                $entry['group']=$entry['master']['group'];$entry['sale']=$entry['master']['sale'];$entry['saleUnit']=$entry['master']['saleUnit'];
+                unset($entry['master'],$entry['webKey'],$entry['levels'],$entry['depotTotal']);
+            }
             if($aged){$entry['quantity']=null;$entry['available']=0;$entry['reasons'][]='Ana depo güncellenemedi';}
             $quantity=$entry['quantity'];
             if(($filter==='archived'&&empty($entry['archived']))||($filter==='warehouse'&&empty($entry['inWarehouse']))||($filter==='missing'&&$quantity!==null))continue;
+            if($filter==='negative'&&($quantity??0)>=0)continue;
             if($filter==='review'&&!$entry['reasons']||$filter==='stocked'&&($quantity??0)<=0||$filter==='depleted'&&$quantity!==0)continue;
-            if($term!==''&&!str_contains(mb_strtoupper(implode(' ',[$entry['sku'],$entry['barcode'],$entry['title'],$entry['parasutId']])),$term))continue;
+            if($term!==''&&!str_contains(mb_strtoupper(implode(' ',[$entry['sku'],$entry['barcode'],$entry['title'],$entry['parasutId'],$entry['group']??'',implode(' ',array_column($entry['depots']??[],'name'))])),$term))continue;
             $rows[]=$entry;
         }
         $by=in_array($sort,['name_asc','name_desc'],true)?'title':'sku';

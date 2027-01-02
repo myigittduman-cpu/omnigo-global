@@ -124,4 +124,29 @@ final class FiestaParasutBridge
             throw new CommerceFailure('Fiesta faturası doğrulanamadı.');
         return ['document'=>'invoice','reference'=>$r['number'],'issued'=>$r['date'],'amountCents'=>$amount,'parasutId'=>$id];
     }
+
+    public function depotPage(string $action,int $page,?string $id=null,bool $nonzero=false):array
+    {
+        if(!in_array($action,['catalogProducts','depotLevels'],true)||$page<1||$page>100||
+            ($action==='depotLevels'?!preg_match('/^[1-9]\d{0,23}$/D',(string)$id):$id!==null))
+            throw new CommerceFailure('Depo isteği geçersiz.');
+        $input=['action'=>$action,'page'=>$page];
+        if($id!==null)$input['id']=$id;
+        if($nonzero)$input['nonzero']=true;
+        $r=$this->read($input);
+        if($nonzero&&($r['compact']??null)!==true)throw new CommerceFailure('Depo filtresi eksik.');
+        if(($r['page']??null)!==$page||!is_int($r['pages']??null)||$r['pages']<0||$r['pages']>100||!is_int($r['total']??null)||
+          !is_array($r['rows']??null)||!array_is_list($r['rows'])||count($r['rows'])>25||(!$r['pages']&&$r['rows']))
+            throw new CommerceFailure('Depo verileri eksik geldi.');
+        return $r;
+    }
+
+    public function editCatalogField(array $fields):array
+    {
+        if(!isset($fields['id'],$fields['changed'],$fields['field'],$fields['value'])||!array_key_exists('before',$fields))
+            throw new CommerceFailure('Kart değişikliği eksik.');
+        return $this->read(['action'=>'catalogEdit','intent'=>'explicit-catalog-edit']+array_intersect_key($fields,
+            array_flip(['field','id','before','value','changed','depot'])));
+    }
+
 }

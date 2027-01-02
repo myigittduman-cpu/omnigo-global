@@ -1,9 +1,9 @@
+import {marketplaceBrand,marketplaceLogo} from './marketplace-branding.js';
 import {contentError,loadingState} from './content-state.js';
 import {inventoryModelDefinition} from './inventory-model-definitions.js';
 import {inventoryModel} from './inventory-model.js';
 import {inventoryView} from './inventory-view.js';
 import {inventoryModelCapabilities,inventoryProductWorkflow} from './inventory-capabilities.js';
-import {marketplaceBrand,marketplaceLogo} from './marketplace-branding.js';
 import {esc,icon} from './ui.js';
 
 export const stockSectionTitles={cards:'Stok Kartları',categories:'Kategori Yönetimi',settings:'Stok Ayarları'};
@@ -38,7 +38,8 @@ function stockMenu(model){
    entry('data-listing-sale','Pazaryerinde Ürün Aç/Kapat','İlanların satış durumunu yönetin.',ready):'');
  const catalogue=entry('data-stock-cards-section="categories"','Kategori Yönetimi',model.admin?'Kategorileri oluşturun, düzenleyin ve kanal şablonlarını yönetin.':'Mağaza ve ürün gruplarını inceleyin.');
  const operations=entry('data-stock-cards-section="settings"','Stok Ayarları','Stok modelini ve aktarımı inceleyin.')+
-  (grants.viewMovements?entry('data-stock-history-all','Stok hareketleri','Satışları ve stok değişikliklerini izleyin.'):'');
+  (grants.viewMovements?entry('data-stock-history-all','Stok hareketleri','Satışları ve stok değişikliklerini izleyin.'):'')+
+  (model.admin&&model.data?.countListEnabled?entry('data-count-list','Sayım Listesi','Ürünlerin sayım adetlerini inceleyin.'):'');
  return `<nav class="stock-cards-tabbar stock-menu" aria-label="Stok kartları bölümleri">${group('inventory','Ürün yönetimi',products)}${group('store','Pazaryerleri',markets)}${group('overview','Kategoriler',catalogue)}${group('analytics','Stok ve aktarım',operations,model.admin&&!model.storeOperator)}</nav>`;
 }
 
@@ -92,7 +93,7 @@ function categories(options){
 }
 
 function settings(data,workspace){
- const model=data.parasut?{label:'Paraşüt · ANA DEPO',description:'Fiesta ürünleri ve miktarları iki saatte bir alınır. Bu bağlantı satış kanallarına stok göndermez.'}:data.settings?.marketplaceStockReadOnly
+ const model=data.parasut?{label:'Paraşüt · '+(data.parasut.warehouse||'ANA DEPO'),description:'Stok miktarı Paraşüt Ana Depo’dan alınır. Rezerve edilen adetler satışa açık stoktan ayrılır.'}:data.settings?.marketplaceStockReadOnly
   ?{label:'Pazaryeri kaynaklı ortak stok',description:inventoryModel(data.settings.mode,data.settings).explanation}
   :inventoryModelDefinition(data.settings?.mode);
  const state=enabled=>`<span class="stock-setting-state${enabled?' is-enabled':''}">${enabled?'Etkin':'Kapalı'}</span>`;

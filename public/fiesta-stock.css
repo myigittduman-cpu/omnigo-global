@@ -1,0 +1,105 @@
+/* One physical stock row per product. Adapt to the available workspace, including sidebars. */
+#app [data-depot-stock] {
+ container:fiesta-stock / inline-size;
+ min-inline-size:0;
+ overflow-wrap:anywhere;
+}
+#app [data-depot-stock] .inventory-table-wrap {
+ max-inline-size:100%;
+ min-inline-size:0;
+ scrollbar-gutter:auto;
+}
+#app [data-depot-stock] .inventory-table {
+ inline-size:100%;
+ min-width:0!important;
+ table-layout:fixed;
+}
+#app [data-depot-stock] .inventory-table :is(th,td) {
+ padding:10px 8px;
+ text-align:center;
+ white-space:normal;
+ overflow-wrap:anywhere;
+ font-variant-numeric:tabular-nums;
+}
+#app [data-depot-stock] .inventory-table :is(th,td):first-child {text-align:left}
+#app [data-depot-stock] th:first-child {width:29%}
+#app [data-depot-stock] th:nth-child(2) {width:11%}
+#app [data-depot-stock] th:nth-child(3) {width:9%}
+#app [data-depot-stock] td>small {display:block;margin-block-start:4px}
+#app [data-depot-stock] .depot-caption {display:none}
+#app [data-depot-stock] .inventory-sku {margin-top:3px}
+#app [data-depot-stock] .inventory-sku span {min-width:0;white-space:normal;overflow-wrap:anywhere}
+#app [data-depot-stock] .inventory-price-button {
+ height:auto;
+ white-space:normal;
+ overflow-wrap:anywhere;
+ font-size:inherit;
+}
+#app [data-depot-stock] .inventory-source-details {font-size:var(--table-note,12px);margin:4px 0 0}
+#app [data-depot-stock] summary {line-height:1.6;padding-block:3px}
+#app [data-depot-stock] .inventory-source-stocks {min-width:0}
+#app [data-depot-stock] [data-channel-prices] .inventory-source-stocks>div {
+ grid-template-columns:minmax(0,1fr);
+ align-items:center;
+}
+#app [data-depot-stock] .warehouse-channel {justify-content:center;gap:4px;flex-wrap:wrap}
+#app [data-depot-stock] .inventory-footer,
+#app [data-depot-stock] .inventory-page-controls,
+#app [data-depot-stock] .pagination-numbers {flex-wrap:wrap;min-width:0}
+#app [data-depot-stock] .inventory-pagination {min-width:0;max-width:100%;flex-basis:auto}
+#app [data-depot-stock] .inventory-toolbar form[data-inventory-search] {
+ grid-template-columns:minmax(0,1.5fr) repeat(2,minmax(0,1fr)) auto;
+}
+#app [data-depot-stock] .inventory-toolbar :is(input,select) {min-width:0;max-width:100%}
+#dialog [data-depot-form] {grid-template-columns:minmax(0,1fr);overflow-wrap:anywhere}
+#dialog [data-depot-form] :is(input,label,button) {min-width:0;max-width:100%;white-space:normal}
+@container fiesta-stock (min-width:881px) {
+ #app [data-depot-stock] td:has(>.inventory-price-button):not(:has(>small))::after {
+  content:"";
+  display:block;
+  height:calc(var(--table-note,11px) * 1.4 + 4px);
+ }
+}
+
+/* Keep the same row and column semantics. Repeat captions where the row wraps. */
+@container fiesta-stock (max-width:880px) {
+ #app [data-depot-stock] .inventory-table thead {
+  position:absolute!important;
+  width:1px!important;
+  height:1px!important;
+  clip-path:inset(50%)!important;
+  overflow:hidden!important;
+ }
+ #app [data-depot-stock] .inventory-table tbody {display:block!important}
+ #app [data-depot-stock] .inventory-table tbody tr {
+  display:grid!important;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+ }
+ #app [data-depot-stock] .inventory-table tbody td {
+  display:block!important;
+  min-inline-size:0;
+ }
+ #app [data-depot-stock] .inventory-table tbody td:first-child {
+  grid-column:1/-1;
+  border-top:2px solid var(--gold,#d7b873);
+ }
+ #app [data-depot-stock] .inventory-table td:not(:first-child) .depot-caption {
+  display:block;
+  margin-block-end:6px;
+  color:var(--gold,#d7b873);
+  font-size:var(--table-heading,13px);
+  font-weight:600;
+ }
+ #app [data-depot-stock] .inventory-toolbar form[data-inventory-search] {grid-template-columns:repeat(2,minmax(0,1fr))}
+ #app [data-depot-stock] .inventory-toolbar form[data-inventory-search]>.btn {grid-column:auto}
+}
+@container fiesta-stock (max-width:520px) {
+ #app [data-depot-stock] .inventory-table tbody tr {grid-template-columns:repeat(2,minmax(0,1fr))}
+ #app [data-depot-stock] .inventory-table tbody td:last-child:nth-child(even) {grid-column:1/-1}
+ #app [data-depot-stock] .inventory-pagination {display:grid;grid-template-columns:minmax(0,1fr)}
+ #app [data-depot-stock] .inventory-page-controls {justify-content:center}
+ #app [data-depot-stock] .inventory-total {white-space:normal}
+}
+@container fiesta-stock (max-width:340px) {
+ #app [data-depot-stock] .inventory-toolbar form[data-inventory-search] {grid-template-columns:minmax(0,1fr)}
+}

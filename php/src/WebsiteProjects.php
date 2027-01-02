@@ -31,16 +31,30 @@ final class WebsiteProjects
     }
     public function save(int $company,string $key,array $input,array $actor):array
     {
-        $site=WebsiteModel::validate($input['site']??null);
+        $fiesta=$company===4&&$key===FiestaWebOrders::PROJECT;
+        $site=WebsiteModel::validate($input['site']??null,$fiesta);
         return $this->db->transaction(function()use($company,$key,$input,$site,$actor){
             $this->db->one('SELECT id FROM companies WHERE id=?'.$this->db->lock(),[$company]);$r=$this->row($company,$key);
             if(!is_int($input['version']??null)||$input['version']!==(int)$r['version'])Http::fail(409,'Site başka bir oturumda değişti. Yeniden açıp değişikliklerinizi karşılaştırın.');
-            if(($actor['websiteSessionCompany']??null)===$company&&$actor['role']==='client'){
+            if(!isset($site['modules'])){
+                $stored=json_decode($r['payload'],true,32,JSON_THROW_ON_ERROR);
+                if(isset($stored['modules']))$site['modules']=WebsiteModules::validate($stored['modules'],$site);
+            }
+            if(empty($actor['websitePanel'])&&($actor['websiteSessionCompany']??null)===$company&&$actor['role']==='client'){
                 $old=json_decode($r['payload'],true,32,JSON_THROW_ON_ERROR);
+                if(isset($old['modules']))$site['modules']=WebsiteModules::validate($old['modules'],$site);
+                else unset($site['modules']);
                 if(array_key_exists('checkout',$old))$site['checkout']=$old['checkout'];
                 else unset($site['checkout']);
                 if(array_key_exists('paymentMethods',$old['shop']))$site['shop']['paymentMethods']=$old['shop']['paymentMethods'];
                 else unset($site['shop']['paymentMethods']);
+            }
+            if(FiestaWebOrders::matches($company,$key)&&FiestaParasutInventory::local()->enabled($company)){
+                $snap=FiestaParasutInventory::local()->snapshot();
+                if(!empty($snap['multi'])){
+                    $mirror=FiestaDepotCatalog::web($site,$snap,FiestaWebPrice::overrides($this->db,true));
+                    if($site['catalog']!=$mirror['catalog'])Http::fail(409,'Ürün adı, kod ve fiyat güncellemelerini Ürünler ve depolar bölümünde yapın.');
+                }
             }
             (new WebsiteMedia($this->db))->urls($key,$site,false,true);
             $this->db->run('UPDATE website_projects SET payload=?,version=version+1,updated=? WHERE company_id=? AND project_key=?',[json_encode($site,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE),gmdate('c'),$company,$key]);
@@ -52,7 +66,7 @@ final class WebsiteProjects
         return $this->db->transaction(function()use($company,$key,$input,$actor,$publish){
             $this->db->one('SELECT id FROM companies WHERE id=?'.$this->db->lock(),[$company]);$r=$this->row($company,$key);
             if(($input['version']??null)!==(int)$r['version'])Http::fail(409,'Yayımlamadan önce güncel taslağı kaydedin.');
-            $site=json_decode($r['payload'],true,32,JSON_THROW_ON_ERROR);if($publish){WebsiteModel::publishable($site);(new WebsiteMedia($this->db))->urls($key,$site,false,true);if(WebsiteCheckout::methods($site)&&!WebsiteSchema::ordersReady($this->db))Http::fail(503,'Site siparişleri henüz hazır değil.');}
+            $site=json_decode($r['payload'],true,32,JSON_THROW_ON_ERROR);if($publish){WebsiteModel::publishable($site,$key);(new WebsiteMedia($this->db))->urls($key,$site,false,true);if((WebsiteCheckout::methods($site)||!empty($site['shop']['paymentMethods']['paytr']))&&!WebsiteSchema::ordersReady($this->db))Http::fail(503,'Site siparişleri henüz hazır değil.');}
             $this->db->run('UPDATE website_projects SET published_payload=?,published_version=?,updated=? WHERE company_id=? AND project_key=?',[$publish?$r['payload']:null,$publish?$r['version']:null,gmdate('c'),$company,$key]);
             $this->audit($company,$actor,$publish?'Web sitesi yayımlandı':'Web sitesi yayından kaldırıldı',$key);return $this->read($company,$key);
         });
@@ -60,14 +74,32 @@ final class WebsiteProjects
     public function publicData(string $key):array
     {
         if(!preg_match('/^[a-f0-9]{32}$/D',$key))Http::fail(404,'Yayımlanmış site bulunamadı.');
-        $r=$this->db->one('SELECT published_payload,published_version FROM website_projects WHERE project_key=?',[$key]);if(!$r||$r['published_payload']===null)Http::fail(404,'Yayımlanmış site bulunamadı.');
+        $r=$this->db->one('SELECT company_id,published_payload,published_version FROM website_projects WHERE project_key=?',[$key]);if(!$r||$r['published_payload']===null)Http::fail(404,'Yayımlanmış site bulunamadı.');
         $site=json_decode($r['published_payload'],true,32,JSON_THROW_ON_ERROR);
-        $methods=WebsiteSchema::ordersReady($this->db)?WebsiteCheckout::methods($site):[];
+        $methods=[];
+        if(WebsiteSchema::ordersReady($this->db)){
+            require_once __DIR__.'/WebsiteOrders.php';
+            $methods=FiestaPaytr::methods($key,$site);
+        }
+        if(!empty($site['modules']['reviews'])&&empty($site['modules']['maintenance'])){
+            try{$site['approvedReviews']=(new WebsiteAudience((int)$r['company_id'],$key))->approved();}
+            catch(HttpError $e){error_log('Website reviews unavailable');}
+        }
+        if(!empty($site['modules']['coupons']))$site['hasCoupons']=true;
+        unset($site['modules']['dealerPrices'],$site['modules']['coupons'],$site['modules']['returnReasons'],$site['modules']['dealerGroups'],$site['modules']['priceTypes'],$site['modules']['dealerHome'],$site['modules']['dealerMenu']);
+        if(!empty($site['modules']['maintenance'])){
+            $notice=$site['modules']['maintenance'];
+            $brand=$site['brand'];
+            $site=WebsiteModel::blank();
+            $site['brand']=$brand;
+            $site['modules']=['maintenance'=>$notice];
+            $methods=[];
+        }
         if(!$methods)unset($site['checkout']);
         else unset($site['checkout']['accountName'],$site['checkout']['iban']);
         return ['key'=>$key,'site'=>$site,'checkoutMethods'=>$methods,'version'=>(int)$r['published_version'],'media'=>(new WebsiteMedia($this->db))->urls($key,$site,true)];
     }
-    private function audit(int $company,array $actor,string $action,string $key):void
+    public function audit(int $company,array $actor,string $action,string $key):void
     {
         $this->db->run('INSERT INTO audit(user_id,company_id,action,after_value,created) VALUES(?,?,?,?,?)',[$actor['id'],$company,$action,json_encode(['site'=>$key]),gmdate('c')]);
     }

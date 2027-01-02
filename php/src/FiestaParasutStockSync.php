@@ -13,6 +13,18 @@ final class FiestaParasutStockSync
         $start=getenv('FIESTA_PARASUT_STOCK_FROM');
         if(!is_string($start)||!preg_match('/^[1-9]\d{9}$/D',$start)||$attempt<(int)$start||$attempt>time())
             return new self($db);
+        return self::authorized($db);
+    }
+
+    /** Only post-activation changes. Does not opt historical invoices into stock writes. */
+    public static function forChange(Database $db,int $created):self
+    {
+        if(PHP_SAPI!=='cli'||!FiestaChannels::started($db,$created))return new self($db);
+        return self::authorized($db);
+    }
+
+    private static function authorized(Database $db):self
+    {
         $pilot=MarketplaceStockPilot::load();
         $vault=new IntegrationVault($db,dirname(__DIR__).'/storage/backup.key');
         return new self($db,static function(string $provider)use($db,$vault,$pilot):array{
@@ -115,6 +127,18 @@ final class FiestaParasutStockSync
             if($target['provider']==='idefix')$config['_requireOpenListing']=$target['state']==='ready';
             $listing=MarketplaceStockJob::read($gateway,$config,$target['sku'],$target['remote'],$deadline);
             if(($listing['merchantSku']??null)!==$target['sku']||!in_array($target['remote'],$listing['remoteIds']??[],true))throw new \DomainException();
+            if(isset($target['binding'])){
+                if($target['provider']==='hepsiburada'&&!HepsiburadaStockIdentity::matchesRead([
+                    'listing_key'=>$target['listing'],'remote_id'=>$target['remote']],$listing))throw new \DomainException();
+                if(in_array($target['provider'],['idefix','pazarama','trendyol'],true)&&!empty($target['barcode'])
+                    &&$target['remote']!==$target['barcode'])throw new \DomainException();
+                if($target['provider']==='amazontr'&&$target['state']==='ready'
+                    &&($listing['configuredQuantity']??null)!==($listing['quantity']??null))throw new \DomainException();
+                foreach(['barcode','sourceBarcode','ean','gtin'] as $field){
+                    if(!empty($target['barcode'])&&!empty($listing[$field])&&trim((string)$listing[$field])!==trim($target['barcode']))
+                        throw new \DomainException();
+                }
+            }
             if(($listing['quantity']??null)===$target['quantity']&&($target['provider']!=='amazontr'||($listing['configuredQuantity']??null)===$target['quantity'])){
                 $target['state']='verified';
                 return $target;

@@ -39,7 +39,14 @@ final class FiestaWebStock
         if(!FiestaParasutInventory::current($snapshot,time()))
             throw new \RuntimeException('Warehouse unavailable.');
         $this->warehouseRows=$snapshot['rows'];
-        foreach($this->warehouseRows as $card)$this->cards[trim($card['sku'])][]=$card;
+        $overrides=!empty($snapshot['multi'])?FiestaWebPrice::overrides($db):[];
+        foreach($this->warehouseRows as $card){
+            if(isset($overrides[$card['webKey']??''])){
+                $card['master']['sale']=$overrides[$card['webKey']]/100;
+                $card['master']['saleUnit']='TRL';
+            }
+            $this->cards[trim($card['sku'])][]=$card;
+        }
         $this->registry=new FiestaWebReservations($db,$cipher,$write);
         $pending=$this->registry->pending($ledger);
         $stmt=$ledger->query("SELECT job_key,version,state,payload FROM fiesta_parasut_orders
@@ -90,6 +97,7 @@ final class FiestaWebStock
             $list=$this->cards[$part]??[];
             if(count($list)!==1||isset($this->blocks['sku:'.$part]))return [];
             $c=$list[0];$id=$c['parasutId'];
+            if(isset($c['master'])&&(!in_array($c['master']['saleUnit'],['TRL','TRY'],true)||round((float)$c['master']['sale']*100)<1))return [];
             if(!$id||isset($set[$id])||$c['key']!==hash('sha256','fiesta:parasut:'.$id)||isset($this->blocks['card:'.$c['key']])||
                 FiestaParasutInventory::freeUnits($c,0)===null||!is_int($c['vat'])||$c['vat']<0||$c['vat']>100)return [];
             $set[$id]=$c;

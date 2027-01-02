@@ -8,7 +8,7 @@ final class InventoryRoutes
     public function handle(string $path,string $method,array $user):void
     {
         if($path==='/api/smart-prices')SmartPriceSimulation::create($this->db)->handle($this->security,$user,$method);
-        if(!preg_match('#^/api/inventory(?:/(commands|history|product|products|matching|start|visibility|image|purchase-price|purchase-price-import|price-preview|local-price|product-stock|marketplace-products|marketplace-status|marketplace-changes|categories|category-assignment|'.implode('|',InventoryContentRoutes::ROUTES).'))?$#D',$path,$match))return;
+        if(!preg_match('#^/api/inventory(?:/(website-price|commands|history|product|products|matching|start|visibility|image|purchase-price|purchase-price-import|price-preview|local-price|product-stock|marketplace-products|marketplace-status|marketplace-changes|categories|category-assignment|'.implode('|',InventoryContentRoutes::ROUTES).'))?$#D',$path,$match))return;
         $maintenance=dirname(__DIR__).'/storage/inventory-engine-maintenance.flag';
         if($method!=='GET'&&is_file($maintenance)&&filemtime($maintenance)>time()-300)Http::fail(503,'Stok altyapısı kısa süreli bakımda. Girdiğiniz bilgileri koruyup birazdan yeniden deneyin.');
         $company=$this->security->company($user,$_GET['company']??null);
@@ -18,6 +18,19 @@ final class InventoryRoutes
             &&FiestaParasutCards::protectedStock($this->db,$company))Http::fail(409,'Fiesta stok kartları Paraşüt ana deposundan yönetiliyor.');
         $operator=($user['role']??'')==='admin'||CustomerPermissions::storeOperator($this->db,$user,$company);
         try{
+            if(($match[1]??'')==='website-price'){
+                if($method!=='POST')Http::fail(405,'Geçersiz işlem.');
+                Security::admin($user);
+                if($company!==4||!FiestaParasutCards::trial(4)||!FiestaPaytrPayouts::matches($this->db,4)
+                    ||!empty($user['websitePanel'])||isset($user['websiteSessionCompany']))Http::fail(403,'Fiesta yönetici yetkisi gerekiyor.');
+                try{
+                    $input=Http::body();
+                    if(isset($input['provider']))Http::json(FiestaChannels::request($this->db,$user,$input));
+                    if(isset($input['field']))Http::json(FiestaDepotCatalog::write($this->db,$user,$input,true));
+                    Http::json(FiestaWebPrice::save($this->db,$user,['company'=>4,'productKey'=>$input['key']??null]+$input));
+                }catch(CommerceFailure $e){Http::fail(409,$e->getMessage());}
+                catch(\Throwable){Http::fail(503,'İşlem doğrulanamadı. Yeniden göndermeden önce kartı kontrol edin.');}
+            }
             if(($match[1]??'')==='marketplace-products'){
                 $catalogOnly=$policy->protectsLifecycle($user);
                 if(!$catalogOnly)$policy->require($user,'inventory','viewMarketplaceStocks');
@@ -118,16 +131,20 @@ final class InventoryRoutes
                     $source=FiestaParasutInventory::local();
                     $request=$_GET;
                     // The common controller starts with "stocked". Open the entire ERP catalog first.
-                    $request['filter']=match($filter){'positive'=>'stocked','review','depleted','warehouse','archived','missing'=>$filter,default=>'all'};
+                    $request['filter']=match($filter){'positive'=>'stocked','review','depleted','warehouse','archived','missing','negative'=>$filter,default=>'all'};
                     if(!$source->enabled($company))Http::fail(503,'Paraşüt ana depo okuması henüz hazır değil.');
-                    try{$data=$source->listing($company,$request);}
-                    catch(CommerceFailure $e){Http::fail(503,$e->getMessage());}
                     $caps=InventoryPermissionPolicy::capabilities($policy,$user);
+                    try{$data=$source->listing($company,$request,!empty($caps['viewPurchasePrice']));}
+                    catch(CommerceFailure $e){Http::fail(503,$e->getMessage());}
                     foreach(['editPurchasePrice','recordStoreSale','editStock'] as $action)$caps[$action]=false;
                     $data=CustomerSensitiveVisibility::redact(InventoryPermissionPolicy::listing($data,$caps),$flags);
                     $data['sensitiveVisibility']=$flags;
                     $data['newProductWorkflow']=$data['marketplaceManagement']=$data['channelPricePreview']=false;
                     $data['connectionImports']=[];
+                    if(($user['role']??'')==='admin'&&empty($user['websitePanel'])&&!isset($user['websiteSessionCompany'])){
+                        try{FiestaCardEditor::attach($this->db,$source->snapshot(),$data);}
+                        catch(\Throwable){error_log('Fiesta edit options unavailable.');}
+                    }
                     Http::json($data);
                 }
 
@@ -195,4 +212,3 @@ final class InventoryRoutes
         catch(\DomainException $e){Http::fail(409,$e->getMessage());}
     }
 }
-

@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 namespace Omnigo;
+require_once __DIR__.'/FiestaDepotCatalog.php';
 
 /** Native stock cards keyed by Paraşüt product ID, independent of any historical SKU aliases. */
 final class FiestaParasutCards
@@ -104,9 +105,14 @@ final class FiestaParasutCards
                 $lock=$this->db->lock();
                 $this->db->one('SELECT company_id FROM inventory_jobs WHERE company_id=4'.$lock);
                 if(!$this->db->one('SELECT id FROM companies WHERE id=4'.$lock))throw new CommerceFailure('Fiesta mağazası bulunamadı.');
+                if(!empty($snapshot['multi'])){
+                    $latest=FiestaParasutInventory::local()->snapshot();
+                    if($latest['time']!==$stamp||($latest['editId']??null)!==($snapshot['editId']??null))
+                        throw new CommerceFailure('Ana depo okuması yenilendi. Güncel eşitlemeyi bekleyin.');
+                }
                 $registry=$this->record(self::REGISTRY,true);
                 if(!$registry&&!$initialize)throw new CommerceFailure('İlk aktarım tamamlanmamış.');
-                if($registry&&($registry['warehouse']!==$warehouse||$registry['time']>$stamp||count($snapshot['rows'])<count($registry['active'])*0.8))
+                if($registry&&($registry['warehouse']!==$warehouse||$registry['time']>$stamp||(count($snapshot['rows'])<count($registry['active'])*0.8&&!FiestaDepotCatalog::cutover($snapshot,$registry['active']))))
                     throw new CommerceFailure('Ana depo veya kart sayısında beklenmedik değişiklik var.');
                 if($this->db->one("SELECT 1 FROM inventory_commands WHERE company_id=4 AND state='pending' LIMIT 1".$lock)
                    ||$this->db->one("SELECT 1 FROM inventory_links WHERE company_id=4 AND state='pending' LIMIT 1".$lock))
@@ -159,6 +165,10 @@ final class FiestaParasutCards
                 }
                 $state=['company'=>4,'warehouse'=>$warehouse,'time'=>$stamp,'queueCount'=>$queueCount,'owned'=>$owned,'active'=>$active];
                 if($state!==$registry)$this->save(self::REGISTRY,$state,$registry!==null);
+                if(!empty($snapshot['multi'])){
+                    FiestaDepotCatalog::mirror($this->db,$snapshot);
+                    FiestaChannels::observe($this->db,$snapshot);
+                }
                 return ['active'=>count($current),'new'=>count($new),'updated'=>$changed,'archived'=>count($archive),'archivedQueue'=>$queueCount,'movements'=>count($journal)];
             });
         }catch(CommerceFailure $e){throw $e;}
