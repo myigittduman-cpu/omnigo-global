@@ -9,6 +9,7 @@ final class UpcomingPayoutSource
         'pttavm' => ['channel'=>'PTT AVM','shop'=>'Vizyona'],
         'idefix' => ['channel'=>'idefix','shop'=>'Vizyona'],
         'koctas' => ['channel'=>'Koçtaş','shop'=>'Vizyona'],
+        'n11' => ['channel'=>'n11','shop'=>'vizyonbeyazesya'],
     ];
 
     public function __construct(
@@ -47,6 +48,11 @@ final class UpcomingPayoutSource
         ];
     }
 
+    public static function stateKey(string $provider): string
+    {
+        return $provider === 'n11' ? 'upcoming_n11_panel' : UpcomingPayoutAdapter::stateKey($provider);
+    }
+
     public function receive(int $company,string $provider,string $identity,string $connection,array $rows,int $observedAt): array
     {
         if (!isset(self::PANEL_CHANNELS[$provider]) || count($rows)>120 || !array_is_list($rows)) {
@@ -79,7 +85,7 @@ final class UpcomingPayoutSource
             if ($expected === null || !hash_equals($expected['identity'],$identity)) Http::fail(403,'Satıcı hesabı doğrulanamadı.');
             if ($expected['connection'] !== $connection) Http::fail(409,'Pazaryeri bağlantısı değişti.');
             $finance = new FinanceStore($this->db);
-            $key = UpcomingPayoutAdapter::stateKey($provider);
+            $key = self::stateKey($provider);
             $before = $finance->state($company,$key);
             $previous = json_decode($before['payload'] ?? '{}',true,32,JSON_THROW_ON_ERROR)['published'] ?? null;
             if (($previous['connection'] ?? null) === $connection && ($previous['checkedAt'] ?? 0) >= $observedAt) {

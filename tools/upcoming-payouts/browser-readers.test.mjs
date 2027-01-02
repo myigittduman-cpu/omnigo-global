@@ -11,6 +11,7 @@ const urls={
   pttavmIdentity:'https://merchant.pttavm.com/',
   idefix:'https://satici.idefix.com/finance/future-estimated-payments',
   koctas:'https://satisortagim.koctas.com.tr/pazaryerisatici/odeme-ve-finans/odemeler/gelecek-odemelerim',
+  n11:'https://so.n11.com/settlement/futureSettlement',
 };
 const start=Date.now();
 class Clock extends Date {
@@ -66,6 +67,31 @@ test('Koçtaş devreden bakiye dahil nihai tahmini okur ve sıfırı ayrı tutar
     {date:'2026-11-16',amountCents:6199469},{date:'2026-11-30',amountCents:0},
   ]);
   assert.equal((await context.omnigoReadPayouts('koctas','Başka mağaza')).ok,false);
+});
+
+test('n11 only reads dated net estimates after checking the seller and full page',async()=>{
+  const cards=[node('',{
+    '.settlement-row__date-text strong':[node('7 Ocak 2027')],
+    '.settlement-row__amount':[node('₺154.631,14')],
+  })];
+  const panel=node('',{
+    'button.settlement-row__header':cards,
+    '.estimated-settlements__pagination .button-group button':[node('1')],
+    '.simpleSelect-btn':[node('10 Ödeme')],
+  });
+  const heading={...node('Tahmini Hak Edişler'),closest:()=>panel};
+  const page=reader('n11',{h2:[heading],'.accountDropdown_list_username':[node('vizyonbeyazesya')]});
+  assert.deepEqual(plain((await page.omnigoReadPayouts('n11','vizyonbeyazesya')).rows),[
+    {date:'2027-01-07',amountCents:15463114},
+  ]);
+  assert.equal((await page.omnigoReadPayouts('n11','another-shop')).ok,false);
+  const partial=node('',{
+    'button.settlement-row__header':cards,
+    '.estimated-settlements__pagination .button-group button':[node('1'),node('2')],
+    '.simpleSelect-btn':[node('10 Ödeme')],
+  });
+  heading.closest=()=>partial;
+  assert.equal((await page.omnigoReadPayouts('n11','vizyonbeyazesya')).ok,false);
 });
 
 test('idefix ödeme tarihlerini tek tek okur ve panel toplamıyla doğrular',async()=>{

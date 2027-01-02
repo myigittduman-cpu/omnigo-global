@@ -5,14 +5,17 @@ const locations = {
   pttavm:'https://merchant.pttavm.com/accounting/payoff/future-payments',
   idefix:'https://satici.idefix.com/finance/future-estimated-payments',
   koctas:'https://satisortagim.koctas.com.tr/pazaryerisatici/odeme-ve-finans/odemeler/gelecek-odemelerim',
+  n11:'https://so.n11.com/settlement/futureSettlement',
 };
 
 const siteOrigin = url => new URL(url).origin;
 const sitePage = url => siteOrigin(url)+new URL(url).pathname;
+const exactPaymentTab = id => id==='koctas' || id==='n11';
+export const originAccess = id => ({origins:[siteOrigin(locations[id])+'/*']});
 const wait = duration => new Promise(resolve=>setTimeout(resolve,duration));
 const needsLogin = (id,url) => {
   if (!url || siteOrigin(url)!==siteOrigin(locations[id])) return true;
-  return /(?:login|magaza-giris|oturum|sign-in|signin)(?:\/|$)/i.test(new URL(url).pathname);
+  return /(?:login|giris|magaza-giris|oturum|sign-in|signin)(?:\/|$)/i.test(new URL(url).pathname);
 };
 
 async function find(id) {
@@ -20,17 +23,19 @@ async function find(id) {
   if (!Number.isInteger(storage[id])) return null;
   const tab=await chrome.tabs.get(storage[id]).catch(()=>null);
   if (!tab || !tab.url || siteOrigin(tab.url)!==siteOrigin(locations[id])) return null;
+  if (exactPaymentTab(id) && !tab.pendingUrl && !needsLogin(id,tab.url) && sitePage(tab.url)!==locations[id]) return null;
   return tab;
 }
 
 async function getTab(id) {
   const saved=await find(id);
   if (saved) return saved;
-  if (id==='admin') {
-    const matches=await chrome.tabs.query({url:admin+'/*'});
-    if (matches.length) {
-      await chrome.storage.session.set({admin:matches[0].id});
-      return matches[0];
+  if (id==='admin' || exactPaymentTab(id)) {
+    const matches=await chrome.tabs.query({url:id==='admin'?admin+'/*':locations[id]+'*'});
+    const existing=matches.find(tab=>tab.url&&!tab.pendingUrl&&(id==='admin'||sitePage(tab.url)===locations[id]));
+    if (existing) {
+      await chrome.storage.session.set({[id]:existing.id});
+      return existing;
     }
   }
   const created=await chrome.tabs.create({active:false,url:locations[id]});
@@ -55,9 +60,7 @@ export async function openSite(id) {
 }
 
 export async function readSeller(id, identity) {
-  const selected=id==='koctas' ? await find(id) : await getTab(id);
-  if (id==='koctas' && (!selected || sitePage(selected.url)!==locations.koctas))
-    throw new Error('Hakedişleri okumak için Koçtaş satırındaki Aç düğmesine tıklayın.');
+  const selected=await getTab(id);
   let tab=await ready(selected.id);
   if (needsLogin(id,tab.url)) throw new Error('Satıcı panelinde oturum açın.');
   if (sitePage(tab.url)!==locations[id]) await chrome.tabs.update(tab.id,{url:locations[id]});

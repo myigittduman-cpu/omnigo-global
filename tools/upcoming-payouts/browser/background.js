@@ -1,8 +1,7 @@
-import {openSite,readSeller,requestPortal} from './browser-tabs.js';
+import {openSite,originAccess,readSeller,requestPortal} from './browser-tabs.js';
 
 const alarm='omnigo-upcoming-payments';
-const access={origins:chrome.runtime.getManifest().optional_host_permissions};
-const providers=['pttavm','idefix','koctas'];
+const providers=['pttavm','idefix','koctas','n11'];
 let running=null;
 
 async function record(key,values) {
@@ -14,7 +13,7 @@ async function record(key,values) {
 async function schedule() {
   const {enabled}=await chrome.storage.local.get('enabled');
   if (!enabled) return;
-  if (!await chrome.permissions.contains(access)) {
+  if (!await chrome.permissions.contains(originAccess('admin'))) {
     await record('admin',{message:'Aktarım için tarayıcıda izin verin.'});
     return;
   }
@@ -24,7 +23,7 @@ async function schedule() {
 async function cycle() {
   const {enabled}=await chrome.storage.local.get('enabled');
   if (!enabled) return;
-  if (!await chrome.permissions.contains(access)) {
+  if (!await chrome.permissions.contains(originAccess('admin'))) {
     await record('admin',{message:'Aktarım için tarayıcıda izin verin.'});
     return;
   }
@@ -44,6 +43,10 @@ async function cycle() {
     const sources=[...alternatives,...(source?[source]:[])];
     if (!sources.length) {
       await record(provider,{message:'Bu pazaryeri için aktif mağaza bağlantısı yok.'});
+      continue;
+    }
+    if (!await chrome.permissions.contains(originAccess(provider))) {
+      await record(provider,{message:'Bu satıcı panelini okumak için izin gerekiyor.'});
       continue;
     }
     let message;
@@ -72,7 +75,7 @@ function sync() {
 }
 
 chrome.runtime.onStartup.addListener(()=>{void schedule().then(sync);});
-chrome.runtime.onInstalled.addListener(()=>{void schedule();});
+chrome.runtime.onInstalled.addListener(()=>{void schedule().then(sync);});
 chrome.alarms.onAlarm.addListener(event=>{if (event.name===alarm) void sync();});
 chrome.runtime.onMessage.addListener((message,sender,respond) => {
   if (sender.id!==chrome.runtime.id || sender.url!==chrome.runtime.getURL('popup.html')) return false;

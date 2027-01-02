@@ -80,6 +80,17 @@ final class UpcomingPayoutStore
                         ...(!$pilot ? ['sourceConnection'=>$connection] : [])];
                 }
             }
+            if ($provider === 'n11' && isset($panels[$provider])) {
+                $panel = $finance->state($company,UpcomingPayoutSource::stateKey($provider));
+                $publishedPanel = (json_decode($panel['payload'] ?? '{}',true) ?: [])['published'] ?? [];
+                $panelUpdated = (int)($publishedPanel['checkedAt'] ?? 0);
+                if (($publishedPanel['connection'] ?? null) !== $connection || !$this->fresh($panelUpdated,$now)) continue;
+                foreach (array_diff_key($publishedPanel['days'] ?? [],$days) as $day => $amount) {
+                    if (!is_int($amount) || $amount < 0 || $day < $today) continue;
+                    $rows[] = ['id'=>$provider.':'.$day, 'channel'=>$channel, 'date'=>$day, 'amountCents'=>$amount,
+                        'verification'=>'estimated', 'source'=>'marketplace', 'observedAt'=>$panelUpdated];
+                }
+            }
         }
         // Both Koçtaş sources use the same provider:day identity. Keep the panel only for uncovered dates.
         $byId=array_column($rows,null,'id');

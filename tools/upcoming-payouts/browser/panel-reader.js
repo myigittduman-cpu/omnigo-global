@@ -19,6 +19,7 @@
     pttavmIdentity:'https://merchant.pttavm.com/',
     idefix:'https://satici.idefix.com/finance/future-estimated-payments',
     koctas:'https://satisortagim.koctas.com.tr/pazaryerisatici/odeme-ve-finans/odemeler/gelecek-odemelerim',
+    n11:'https://so.n11.com/settlement/futureSettlement',
   };
   const exactPage = (provider) => {
     if (location.origin+location.pathname!==hosts[provider]) abort('Satıcı panelinde oturum açın.');
@@ -92,6 +93,42 @@
     }));
   }
 
+  async function n11(expected) {
+    const title = await wait(()=>hasLabel('h2','Tahmini Hak Edişler'),'n11 tahmini hakediş ekranı açılmadı.');
+    const account = '.accountDropdown_list_username';
+    const opener = visible('.accountDropdown_button')[0];
+    const opened = !visible(account).length && opener;
+    if (opened) opener.click();
+    try {
+      const identity = await wait(()=>visible(account)[0],'n11 mağaza adı okunamadı.');
+      if (text(identity).toLocaleLowerCase('tr-TR')!==expected.toLocaleLowerCase('tr-TR')) abort('n11 mağazasını doğrulayın.');
+    } finally {
+      if (opened && visible(account).length) opener.click();
+    }
+    const panel = title.closest('.estimated-settlements');
+    if (!panel) abort('n11 ödeme listesi bulunamadı.');
+    const cards = () => visible('button.settlement-row__header',panel);
+    const pageButtons = () => visible('.estimated-settlements__pagination .button-group button',panel)
+      .filter(button=>/^\d+$/u.test(text(button)));
+    const pageSize = () => Number(/^(\d+) Ödeme$/u.exec(text(visible('.simpleSelect-btn',panel)[0]))?.[1]);
+    await wait(()=>cards().length&&pageButtons().length&&pageSize(),'n11 ödeme listesi yüklenmedi.');
+    if (cards().length>=pageSize() || pageButtons().length!==1 || text(pageButtons()[0])!=='1') {
+      visible('.estimated-settlements__per-page button.dropdown-btn',panel)[0]?.click();
+      const sizeOption = hasLabel('.estimated-settlements__per-page .simpleSelect-content button','50 Ödeme',panel);
+      if (!sizeOption) abort('n11 tam ödeme listesi açılamadı.');
+      sizeOption.click();
+      await wait(()=>pageSize()===50&&cards().length&&pageButtons().length===1&&text(pageButtons()[0])==='1',
+        'n11 ödeme listesinin tamamı doğrulanamadı.');
+    }
+    if (cards().length>=pageSize()) abort('n11 ödeme listesi tamamlanmadı.');
+    return cards().map(card=>{
+      const date = text(visible('.settlement-row__date-text strong',card)[0]);
+      const amount = cents(text(visible('.settlement-row__amount',card)[0]));
+      if (amount<0) abort('n11 tahmini ödeme tutarı negatif.');
+      return {date:day(date),amountCents:amount};
+    });
+  }
+
   function chooseOption(input) {
     if (input.getAttribute('aria-expanded')==='true') return;
     input.focus({preventScroll:true});
@@ -143,7 +180,7 @@
     return rows.map(row=>({...row,amountCents:Math.max(0,row.amountCents)}));
   }
 
-  const readers = {pttavm,pttavmIdentity,idefix,koctas};
+  const readers = {pttavm,pttavmIdentity,idefix,koctas,n11};
   globalThis.omnigoReadPayouts=async (provider,expected)=> {
     try {
       exactPage(provider);

@@ -330,6 +330,20 @@ try {
 
     $vault->save($pilot,['enabled'=>true,'shopId'=>123],'koctas');
     $panelSource = new UpcomingPayoutSource($db,$vault);
+    $n11Panel = $panelSource->configured($pilot)['n11'];
+    $n11Capture = [(object)['date'=>$day,'amountCents'=>15463114]];
+    $panelSource->receive($pilot,'n11',$n11Panel['identity'],$n11Panel['connection'],$n11Capture,time());
+    $n11Rows = $upcoming->rows($pilot,['n11'],$scanDay);
+    check(count($n11Rows)===1&&$n11Rows[0]['amountCents']===15463114&&$n11Rows[0]['verification']==='estimated',
+        'n11 panel tahmini beklenen güne eklenir.');
+    $finance = new FinanceStore($db);
+    $apiKey = UpcomingPayoutAdapter::stateKey('n11');
+    $finance->writeState($pilot,$apiKey,['published'=>['connection'=>$n11Panel['connection'],
+        'checkedAt'=>time(),'days'=>[$day=>15463000]]],$finance->state($pilot,$apiKey));
+    $n11Rows = $upcoming->rows($pilot,['n11'],$scanDay);
+    check(count($n11Rows)===1&&$n11Rows[0]['amountCents']===15463000&&$n11Rows[0]['verification']==='confirmed',
+        'Aynı gün için API ve n11 panel tahmini iki kere sayılmaz.');
+    check(!$upcoming->rows($company,['n11'],$scanDay),'n11 panel tahmini yalnız doğru mağazada görünür.');
     $koctas = $panelSource->configured($pilot)['koctas'];
     check($koctas['identity']==='Vizyona' && !$panelSource->configured($company),'Satıcı paneli bağlantısı VİZYONA’ya bağlıdır.');
     $seenAt=time()-3;

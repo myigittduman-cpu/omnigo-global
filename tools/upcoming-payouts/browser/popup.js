@@ -1,8 +1,11 @@
+import {originAccess} from './browser-tabs.js';
+
 const sources = {
   admin:'Yönetici Portalı',
   pttavm:'PTT AVM',
   idefix:'idefix',
   koctas:'Koçtaş',
+  n11:'n11',
 };
 const enabled = document.querySelector('#enabled');
 const sync = document.querySelector('#sync');
@@ -32,7 +35,13 @@ for (const [source,label] of Object.entries(sources)) {
   open.textContent='Aç';
   open.type='button';
   open.setAttribute('aria-label',label+' ekranını aç');
-  open.onclick=()=>void action({action:'open',site:source});
+  open.onclick=async()=>{
+    if (!await chrome.permissions.request(originAccess(source))) {
+      notice.textContent='Satıcı panelini açmak için tarayıcı izni gerekiyor.';
+      return;
+    }
+    await action({action:'open',site:source});
+  };
   const status=document.createElement('span');
   status.className='status';
   row.append(title,open,status);

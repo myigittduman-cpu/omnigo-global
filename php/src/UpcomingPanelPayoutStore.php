@@ -27,10 +27,25 @@ final class UpcomingPanelPayoutStore
 
         $rows = [];
         $coverage = [];
+        $forecastProviders = ['n11'=>'n11','Koçtaş'=>'koctas'];
+        $finance = new FinanceStore($this->db);
+        $connections = new UpcomingPayoutStore($this->db);
         foreach ($capture['channels'] as $channel => $source) {
             $observed = $source['observedDate'] ?? null;
             if (!in_array($channel, $channels, true) || !self::validDate($observed) || $observed > $today
                 || !is_array($source['payments'] ?? null)) continue;
+            if (isset($forecastProviders[$channel])) {
+                $provider = $forecastProviders[$channel];
+                $state = $finance->state($company,UpcomingPayoutSource::stateKey($provider));
+                $published = (json_decode($state['payload'] ?? '{}',true) ?: [])['published'] ?? [];
+                $checkedAt = $published['checkedAt'] ?? null;
+                $connection = $connections->connection($company,$provider);
+                if ($connection !== null && ($published['connection'] ?? null) === $connection
+                    && is_int($checkedAt) && $checkedAt <= time()
+                    && (new \DateTimeImmutable('@'.$checkedAt))->setTimezone(new \DateTimeZone('Europe/Istanbul'))->format('Y-m-d') >= $observed) {
+                    continue;
+                }
+            }
             $payments = [];
             foreach ($source['payments'] as $day => $amount) {
                 if (!self::validDate($day) || $day < $today || $day < $observed || !is_int($amount) || $amount <= 0) continue;

@@ -75,11 +75,11 @@ final class MarketplaceServiceHealth
 
     private function panelPayout(int $company,string $provider,bool $configured,bool $active): ?array
     {
-        if(!$configured||!$active||!in_array($provider,['idefix','pttavm'],true))return null;
+        if(!$configured||!$active||!in_array($provider,['idefix','pttavm','n11','koctas'],true))return null;
         $store=new UpcomingPayoutStore($this->db);
         $panel=UpcomingPayoutSource::panels($this->db,$company)[$provider]??null;
         if(!$panel)return null;
-        $published=$this->financeState($company,UpcomingPayoutAdapter::stateKey($provider))['published']??[];
+        $published=$this->financeState($company,UpcomingPayoutSource::stateKey($provider))['published']??[];
         $connection=$store->connection($company,$provider);
         $checked=$published['checkedAt']??null;
         $now=$this->clock ? ($this->clock)() : time();
@@ -89,7 +89,8 @@ final class MarketplaceServiceHealth
         $hasPayouts=is_array($days)&&array_filter($days,static fn($amount):bool=>is_int($amount)&&$amount>0)!==[];
         $carry=$provider==='pttavm'&&is_array($published['carryForward']??null)
             &&array_filter($published['carryForward'],static fn($amount):bool=>is_int($amount)&&$amount<0)!==[];
-        $hasReceipt=$valid&&is_array($days)&&($hasPayouts||$carry);
+        $emptyPanel=$valid&&in_array($provider,['n11','koctas'],true)&&is_array($days)&&!$hasPayouts;
+        $hasReceipt=$valid&&is_array($days)&&($hasPayouts||$carry||$emptyPanel);
         if($provider==='pttavm'){
             $slug=FiestaPttWorker::scheduledStore($company,$connection,$this->pttPolicy);
             $offset=match([$slug,$panel['shop']]){
@@ -114,7 +115,7 @@ final class MarketplaceServiceHealth
         $message=$fresh?'Satıcı panelindeki tahmini hakediş tarihleri ve tutarları okundu. Banka tahsilatı ayrıca doğrulanır.'
             :'Satıcı panelindeki tahmini hakedişler güncel olarak doğrulanamadı.';
         if($carry)$message.=' Devreden bakiye beklenen ödemeye eklenmez.';
-        return ['status'=>$fresh?'probe':'stale','readVerified'=>$fresh,'lastSuccessAt'=>$hasReceipt?gmdate(DATE_ATOM,$checked):null,'nextRunAt'=>null,
+        return ['status'=>$fresh?($emptyPanel?'no_records':'probe'):'stale','readVerified'=>$fresh,'lastSuccessAt'=>$hasReceipt?gmdate(DATE_ATOM,$checked):null,'nextRunAt'=>null,
             'attempts'=>0,'count'=>$hasReceipt?count($days):null,'message'=>$message,
             ...($fresh&&$hasPayouts?['coverage'=>'estimated_payouts']:[])];
     }
