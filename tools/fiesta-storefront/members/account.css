@@ -1,33 +1,90 @@
 .web-header .fa-member{display:flex;gap:inherit;align-items:center}
 .web-header .fa-member button{color:inherit;cursor:pointer;padding:0;font-family:inherit}
-body:has(#fa-account[open]){overflow:hidden}
-#fa-account{box-sizing:border-box;width:min(430px,calc(100vw - 28px));max-height:calc(100dvh - 30px);padding:clamp(20px,4vw,32px);border:1px solid #dac9a7;border-radius:18px;background:#fff;color:#10223d;box-shadow:0 24px 90px #0611263d;font:14px/1.42 Inter,system-ui,sans-serif;margin:auto}
+#fa-account{--pad:clamp(16px,4vw,24px);--row:46px;--space:16px;--rim:#dabb7652;--paper:#18263c;overflow-x:hidden;overscroll-behavior:contain;font-size:14px;line-height:1.4;padding-bottom:env(safe-area-inset-bottom)}
 #fa-account[open]{animation:fa-appear .14s ease-out}
-#fa-account::backdrop{background:#08193191}
-#fa-account :is(.fa-account-top,.fa-account-links,.fa-code){display:flex;align-items:center;justify-content:space-between;gap:12px}
-#fa-account .fa-account-top{color:#8a6424;font-weight:700;letter-spacing:.06em}
-#fa-account h2{font:650 26px/1.2 Inter,system-ui,sans-serif;letter-spacing:-.03em;margin:6px 0 22px}
-#fa-account form{display:grid;gap:14px}
-#fa-account label{display:grid;gap:5px;font-size:13px;font-weight:600}
-#fa-account input{display:block;box-sizing:border-box;min-width:0;width:100%;height:44px;background:#fbfcfe;border:1px solid #c9d3df;border-radius:8px;padding:0 12px;color:inherit;font:400 16px Inter,system-ui,sans-serif}
-#fa-account button{font:600 13px Inter,system-ui,sans-serif;border:none;background:none;color:#76521c;padding:8px 0;cursor:pointer}
-#fa-account button:disabled{opacity:.6}
-#fa-account [data-account=close]{font-size:24px;line-height:1;background:#f2f5f9;border-radius:50%;width:34px;height:34px;padding:0;color:#192e49}
+#fa-account .drawer-title{padding-inline:var(--pad)}
+#fa-account h2{outline:none}
+#fa-account [data-account=close]{display:grid;place-items:center;width:38px;height:38px;color:var(--gold);border:1px solid var(--rim);border-radius:8px}
+#fa-account .fa-account-body{padding:var(--pad)}
+#fa-account form,#fa-account label:not(.fa-agree),#fa-account .fa-secret{display:grid;gap:5px;min-width:0;grid-template-columns:minmax(0,1fr)}
+#fa-account form{gap:var(--space)}
+#fa-account label{font-weight:550;font-size:13px}
+#fa-account label[for]{display:block}
+#fa-account small{font-size:12px;font-weight:400;color:#c0cbda}
+#fa-account input:not([type=checkbox]){display:block;width:100%;height:var(--row);background:var(--paper);border:1px solid #53637b;border-radius:7px;padding:0 12px;color:#fff;font-size:16px;font-weight:400;caret-color:var(--bright)}
+#fa-account input:not([type=checkbox]):focus{border-color:var(--gold);outline:1px solid var(--gold);outline-offset:0}
+#fa-account input:read-only:not([type=checkbox]){color:#c0cbda}
+#fa-account input:autofill{-webkit-text-fill-color:white;box-shadow:0 0 0 60px var(--paper) inset}
+#fa-account button:not(.gold){color:var(--bright);font-size:13px;font-weight:600;min-height:34px}
+#fa-account button:not(.gold):hover{color:#fff}
+#fa-account button:disabled{opacity:.65;cursor:wait}
 #fa-account .fa-password{position:relative}
-#fa-account .fa-password input{padding-right:75px}
-#fa-account [data-account=reveal]{position:absolute;right:12px;top:6px}
-#fa-account .fa-code{align-items:flex-end}
-#fa-account .fa-code label{min-width:0;flex:1}
-#fa-account [data-account=code]{border:1px solid #ceab68;padding:0 12px;height:44px;border-radius:8px}
-#fa-account .fa-agree{grid-template-columns:18px 1fr;font-weight:400;gap:9px}
-#fa-account .fa-agree input{width:17px;height:17px;accent-color:#172e4e;margin:0}
-#fa-account .fa-message{font-size:13px;color:#734b19}
-#fa-account .fa-message:empty{display:none}
-#fa-account button.fa-submit{min-height:46px;background:#122744;color:white;border-radius:9px;font-size:15px}
-#fa-account button.fa-submit:hover{background:#20436d}
-#fa-account .fa-account-links{margin-top:12px}
+#fa-account .fa-password input{padding-right:82px}
+#fa-account [data-account=reveal]{position:absolute;inset:0 0 0 auto;padding-inline:14px}
+#fa-account :is(.fa-options,.fa-account-links,.fa-code,.fa-agree){display:flex;gap:10px;align-items:center}
+#fa-account .fa-code{align-items:end}
+#fa-account .fa-code label{flex:1}
+#fa-account [data-account=code]{border:1px solid var(--rim);padding:0 10px;height:var(--row);border-radius:7px}
+#fa-account .fa-agree{font-weight:450;cursor:pointer}
+#fa-account .fa-agree input{width:18px;height:18px;flex:none;accent-color:var(--gold);margin:0;cursor:pointer}
+#fa-account .fa-options{justify-content:space-between}
+#fa-account .fa-account-links{margin-top:var(--space);padding-top:var(--space);border-top:1px solid var(--rim);justify-content:center;color:#d4deee;font-size:13px}
+#fa-account:not([data-mode=login]) .fa-account-links{justify-content:space-between}
+#fa-account .fa-member-notice{color:var(--bright);font-size:13px;overflow-wrap:anywhere}
+#fa-account .fa-member-notice:empty{display:none}
+#fa-account .fa-submit{width:100%;min-height:var(--row)}
 @keyframes fa-appear{from{opacity:0}to{opacity:1}}
 @media(prefers-reduced-motion:reduce){#fa-account[open]{animation:none}}
 @media(max-width:1100px){.web-header .fa-member .fa-join{display:none}}
 @media(max-width:570px){.web-header .tools .contact{display:none}}
 @media(max-width:355px){.web-header .tools .compare{display:none}}
+@media(max-height:790px){
+ #fa-account{--space:11px;--row:42px;--pad:16px}
+ #fa-account .drawer-title{padding-block:13px}
+ #fa-account .fa-account-links{padding-top:7px}
+}
+@media(max-height:670px){
+ #fa-account{--space:7px;--row:38px;--pad:13px}
+ #fa-account .drawer-title{padding-block:7px}
+ #fa-account .fa-account-body{padding-block:9px}
+ #fa-account form label:not(.fa-agree),#fa-account .fa-secret{gap:2px}
+ #fa-account .fa-account-links{padding-top:3px}
+}
+@media(max-height:540px) and (min-width:540px){
+ #fa-account{width:min(660px,96vw);--row:36px;--space:7px}
+ #fa-account form{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:14px;align-items:end}
+ #fa-account .fa-code{gap:6px}
+ #fa-account [data-account=code]{padding-inline:7px;font-size:12px}
+ #fa-account .fa-agree{align-self:center;font-size:12px}
+ #fa-account .fa-member-notice{grid-column:1/-1;font-size:12px;grid-row:1}
+ #fa-account[data-mode=register] .fa-submit{grid-column:1/-1}
+ #fa-account .fa-account-links{margin-top:5px}
+}
+@media(max-height:365px){
+ #fa-account{--space:4px;--row:34px}
+ #fa-account .drawer-title{padding-block:3px}
+ #fa-account .fa-account-body{padding-block:4px}
+ #fa-account h2{font-size:19px}
+ #fa-account .fa-account-links{margin-top:4px;padding-top:1px}
+}
+
+/* Compact storefront navigation, retaining larger touch targets on mobile. */
+@media(min-width:791px){
+ .web-header .top{min-height:clamp(68px,5vw,78px);gap:clamp(12px,2.6vw,52px)}
+ .web-header .top .logo{width:clamp(136px,14.5vw,210px);flex:none}
+ .web-header .search{height:clamp(42px,3.1vw,48px);flex:1;max-width:900px}
+ .web-header .search input{font-size:14px;padding-left:18px}
+ .web-header .search button{padding-inline:16px}
+ .web-header .search button svg{width:20px;height:20px}
+ .web-header .tools{gap:clamp(5px,.44vw,8px)}
+ .web-header .tool{width:clamp(66px,4.95vw,76px);min-height:clamp(46px,3.4vw,52px);border-radius:9px;gap:3px;font-size:clamp(10.5px,.77vw,12px);white-space:nowrap}
+ .web-header .tool svg{width:clamp(18px,1.4vw,21px);height:auto}
+}
+@media(min-width:1001px){
+ .web-header .nav nav{min-height:clamp(44px,3.25vw,50px)}
+ .web-header .nav a{padding:11px 0;font-size:clamp(11px,.96vw,15px)}
+}
+@media(max-width:790px){
+ .web-header .top{padding-block:10px;row-gap:8px}
+ .web-header .search{height:41px}
+}

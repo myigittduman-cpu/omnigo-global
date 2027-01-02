@@ -13,8 +13,8 @@ const worker=vm.runInNewContext(fs.readFileSync(__dirname+'/edge.js','utf8')+'\n
       mockCalls.push(options);
       return Response.json({token:secret,customer:{email:'user@example.invalid',name:'Test',phone:'',note:'Hidden',password:secret}});
     }});
-function request(origin=root,action='login'){
-  const body=JSON.stringify({action,channel:'ignored'});
+function request(origin=root,action='login',remember){
+  const body=JSON.stringify({action,remember,channel:'ignored'});
   return new Request(root+'/api/shop-account',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json','Content-Length':String(body.length),Cookie:'admin=ignored'},body});
 }
 test('Reject cross origin',async()=>{
@@ -33,4 +33,15 @@ test('Only shopper cookie forwarded, only public customer fields returned',async
 });
 test('Logout clears shopper cookie',async()=>{
  assert.match((await worker(request(root,'logout'))).headers.get('Set-Cookie'),/Max-Age=0$/);
+});
+
+test('Only explicit remembered login persists for the server lifetime',async()=>{
+ for(const [action,remember] of [['login',undefined],['login',false],['login','true'],['register',true],['reset',true],['login',true]]){
+   const response=await worker(request(root,action,remember));
+   const cookie=response.headers.get('Set-Cookie');
+   assert.equal(cookie.includes('Max-Age=604800'),action==='login'&&remember===true);
+   if(remember!==true||action!=='login')assert.doesNotMatch(cookie,/max-age|expires/i);
+   assert.equal(Object.hasOwn(JSON.parse(mockCalls.at(-1).body),'remember'),false);
+   assert.doesNotMatch(await response.text(),/token|password/);
+ }
 });

@@ -15,10 +15,10 @@ async function run(){
  const member={name:'Örnek Müşteri',email:'test@example.invalid',status:'active',id:1,revision:1,created:1760000000};
  const browser=await chromium.launch({channel:'msedge',headless:true,args:['--disable-background-networking','--disable-component-update','--disable-sync','--host-resolver-rules=MAP * ~NOTFOUND','--no-first-run']});
  try{
-  for(const [width,height] of [[1440,960],[390,844],[844,390],[320,700],[1024,768],[1920,1080]]){
+  for(const [width,height] of [[1440,960],[390,844],[844,390],[320,700],[320,568],[568,320],[360,640],[667,375],[1024,768],[1920,1080],[1101,760],[1001,760],[791,768],[375,667],[541,720],[1280,800],[1536,864],[360,671],[1024,740],[1366,768],[412,791],[375,600]]){
    const context=await browser.newContext({viewport:{width,height},serviceWorkers:'block'});
    const page=await context.newPage(), errors=[];
-   let entered=false;
+   let entered=false,remembered;
    page.setDefaultTimeout(9500);
    page.on('pageerror',err=>{errors.push(err.message);console.log('JS error',err.message.slice(0,110),err.stack?.split('\n')[1]?.slice(0,100));});
    await page.route('**/*',async route=>{
@@ -31,6 +31,7 @@ async function run(){
        const {action}=req.postDataJSON();
        if(action==='options')return json({words:[]});
        if(action==='code')return json({sent:true});
+       if(action==='login')remembered=req.postDataJSON().remember;
        if(action==='login'||action==='register')entered=true;
        if(action==='logout')entered=false;
        return json({customer:entered?member:null});
@@ -60,15 +61,37 @@ async function run(){
      assert.equal(errors.length,0,errors.join('\n'));
      if(process.env.OG_FIXTURE_VISUALS&&[390,1440].includes(width))await page.screenshot({path:label+width+'.png',animations:'disabled'});
    }
+   async function drawer(mode){
+     const dialog=page.locator('#fa-account[open][data-mode='+mode+']');
+     await dialog.waitFor();
+     const dims=await dialog.evaluate(el=>{
+       const r=el.getBoundingClientRect();
+       return [el.scrollHeight-el.clientHeight,el.scrollWidth-el.clientWidth,Math.abs(r.right-document.querySelector('.web-header').getBoundingClientRect().right),Math.abs(r.top),Math.abs(r.height-innerHeight)];
+     });
+     assert(dims.every(v=>v<=1),mode+' geometry '+dims);
+     assert.equal(await dialog.locator('input:not([autocomplete=off])').count(),0);
+   }
    try{
     await page.goto(base+'/');
+    await page.locator('.fa-member [data-account=login]').waitFor();
+    const geometry=await page.locator('.web-header').evaluate(el=>{
+      const tools=[...el.querySelectorAll('.tool')].filter(x=>x.clientWidth);
+      return [el.offsetHeight,el.querySelector('.search').clientWidth,
+        tools.every(x=>x.scrollWidth<=x.clientWidth+1 && x.getBoundingClientRect().right<=innerWidth && x.clientHeight>=34),
+        new Set([...el.querySelectorAll('.nav a')].map(x=>x.offsetTop)).size];
+    });
+    assert(geometry[0]<=134 && geometry[1]>=130 && geometry[2] && geometry[3]<=1,'Header '+width+' '+geometry);
+    await check('header');
     await page.locator('.fa-member [data-account=login]').click();
     await page.locator('dialog [data-account=register]').click();
     await check('store');
     const form=page.locator('#fa-account');
+    await drawer('register');
     await form.locator('[name=name]').fill(member.name);
     await form.locator('[name=email]').fill(member.email);
     await form.locator('[data-account=code]').click();
+    await form.locator('.fa-member-notice').filter({hasText:'10 dakika'}).waitFor();
+    await drawer('register');
     await form.locator('[name=code]').fill('123456');
     await form.locator('[name=password]').fill('test-only-1234');
     await form.locator('[name=accepted]').check();
@@ -76,6 +99,29 @@ async function run(){
     await page.locator('.fa-member [data-account=profile]').click();
     await form.locator('[data-account=logout]').click();
     await page.locator('.fa-member [data-account=login]').waitFor();
+    for(const persist of [true,false]){
+      await page.locator('.fa-member [data-account=login]').click();
+      await drawer('login');
+      assert.equal(await form.locator('[name=email]').inputValue(),'');
+      assert.equal(await form.locator('[name=password]').inputValue(),'');
+      assert.equal(await form.locator('[name=remember]').isChecked(),false);
+      await form.locator('[data-account=reset]').click();await drawer('reset');
+      await form.locator('[data-account=login]').click();
+      await form.locator('[name=email]').fill(member.email);
+      await page.keyboard.press('Escape');
+      await page.locator('.fa-member [data-account=login]').click();
+      assert.equal(await form.locator('[name=email]').inputValue(),'');
+      await form.locator('[name=email]').fill(member.email);
+      await form.locator('[name=password]').fill('fixture-only-1234');
+      await form.locator('[name=remember]').setChecked(persist);
+      await form.locator('[type=submit]').click();
+      await page.locator('.fa-member [data-account=profile]').click();
+      assert.equal(remembered,persist);await drawer('profile');
+      await form.locator('[data-account=logout]').click();
+      await page.locator('.fa-member [data-account=login]').waitFor();
+      assert.equal(entered,false);
+    }
+    if(![1440,390,844,1024,1920].includes(width)&&height!==700){console.log(width,height,'PASS storefront');continue;}
     const users='/admin/satislar/musteri-ve-bayiler/musteriler';
     await page.goto(base+users);
     await page.locator('.og-customers tbody [data-do=edit]').waitFor();

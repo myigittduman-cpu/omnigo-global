@@ -15,11 +15,17 @@ async function shopperAccount(request) {
  if(body.action==='current'&&!valid)return send({customer:null});
  const outgoing={'Content-Type':'application/json','Cache-Control':'no-store'};
  if(valid)outgoing['X-Shop-Session']=session;
- const cookie=value=>headers.append('Set-Cookie',name+'='+value+'; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age='+(value?604800:0));
+ // Persist only an explicit login choice, never the password or form values.
+ const cookie=value=>{
+   const lifetime=!value?'; Max-Age=0':body.action==='login'&&body.remember===true?'; Max-Age=604800':'';
+   headers.append('Set-Cookie',name+'='+value+'; Secure; HttpOnly; SameSite=Lax; Path=/'+lifetime);
+ };
+ const {remember,...fields}=body;
  try {
    const result=await fetch(festApi,{method:'POST',redirect:'error',headers:outgoing,signal:AbortSignal.timeout(22000),
-      body:JSON.stringify({...body,channel:'shop-account'})});
+      body:JSON.stringify({...fields,channel:'shop-account'})});
    const payload=await result.json();
+   if(!result.ok&&body.action==='logout')cookie('');
    if(!result.ok)return send({error:result.status<500&&typeof payload.error==='string'?payload.error:'Üyelik servisine ulaşılamadı. Lütfen tekrar deneyin.'},result.status);
    if(body.action==='options')return send({landing:payload.geo?.find(rule=>rule.country===request.cf?.country)?.target,words:payload.words||[]});
    if(['login','register','reset'].includes(body.action)) {

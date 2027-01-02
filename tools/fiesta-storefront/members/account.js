@@ -49,31 +49,42 @@
     mode=target;
     const profile=mode==='profile',register=mode==='register',challenge=register||mode==='reset';
     if(profile&&!customer)return show('login');
-    dialog.innerHTML='<div class="fa-account-top"><span>Fiesta Ankastre</span>'+action('close','<span aria-hidden="true">×</span>')+'</div>'+
-      '<h2 id="fa-account-title">'+titles[mode]+'</h2><form method="dialog">'+
-      (profile||register?'<label>Ad soyad<input name="name" autocomplete="name" minlength="2" maxlength="120" required></label><label>Telefon (isteğe bağlı)<input name="phone" type="tel" autocomplete="tel" maxlength="24"></label>':'')+
-      '<label>E-posta<input name="email" type="email" autocomplete="username" maxlength="160" required '+(profile?'readonly':'')+'></label>'+
-      (challenge?'<div class="fa-code"><label>Doğrulama kodu<input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required></label>'+action('code','Kod gönder')+'</div>':'')+
-      (profile?'':'<label>'+(mode==='reset'?'Yeni şifre':'Şifre')+'<span class="fa-password"><input name="password" type="password" autocomplete="'+(challenge?'new-password':'current-password')+'" minlength="10" maxlength="72" required>'+action('reveal','Göster')+'</span></label>'+(challenge?'<small>En az 10 karakter kullanın.</small>':''))+
+    dialog.dataset.mode=mode;
+    const caption=profile?'Bilgilerimi kaydet':titles[mode];
+    const passwordLabel=mode==='reset'?'Yeni şifre':'Şifre';
+    dialog.innerHTML='<div class="drawer-title"><h2 id="fa-account-title" tabindex="-1">'+titles[mode]+'</h2>'+
+      '<button type="button" data-account="close" aria-label="Kapat"><svg width="21" height="21" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M5 5l14 14M5 19 19 5"/></svg></button></div>'+
+      '<div class="fa-account-body"><form method="dialog" autocomplete="off">'+
+      (profile||register?'<label>Ad soyad<input name="name" minlength="2" maxlength="120" required></label><label>Telefon (isteğe bağlı)<input name="phone" type="tel" maxlength="24"></label>':'')+
+      '<label class="fa-member-email">E-posta<input name="email" type="email" maxlength="160" required '+(profile?'readonly':'')+'></label>'+
+      (challenge?'<div class="fa-code"><label>Doğrulama kodu<input name="code" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" required></label>'+action('code','Kod gönder')+'</div>':'')+
+      (profile?'':'<div class="fa-secret"><label for="fa-password">'+passwordLabel+(challenge?' <small>(en az 10 karakter)</small>':'')+'</label><div class="fa-password"><input id="fa-password" name="password" type="password" minlength="10" maxlength="72" required>'+action('reveal','Göster')+'</div></div>')+
       (register?'<label class="fa-agree"><input type="checkbox" name="accepted" required>Fiesta Ankastre’de bu bilgilerle müşteri hesabı açmak istiyorum.</label>':'')+
-      '<div class="fa-message" role="status"></div><button class="fa-submit" type="submit">'+(profile?'Bilgilerimi kaydet':titles[mode])+'</button></form>'+
-      '<div class="fa-account-links">'+(profile?action('reset','Şifremi yenile')+action('logout','Çıkış yap'):mode==='login'?action('reset','Şifremi unuttum')+action('register','Kayıt ol'):action('login','Giriş yap')+(mode==='reset'?action('register','Kayıt ol'):''))+'</div>';
-    dialog.querySelector('[data-account=close]').setAttribute('aria-label','Kapat');
-    if(customer)for(const key of ['name','email','phone']){
+      (mode==='login'?'<div class="fa-options"><label class="fa-agree"><input type="checkbox" name="remember">Beni hatırla</label>'+action('reset','Şifremi unuttum')+'</div>':'')+
+      '<div class="fa-member-notice" role="status"></div><button class="gold fa-submit" type="submit">'+caption+'</button></form>'+
+      '<div class="fa-account-links">'+(profile?action('reset','Şifremi yenile')+action('logout','Çıkış yap'):mode==='login'?'Hesabınız yok mu?'+action('register','Kayıt ol'):action('login','Giriş yap')+(mode==='reset'?action('register','Kayıt ol'):''))+'</div></div>';
+    for(const field of dialog.querySelectorAll('input')){
+      field.autocomplete='off';
+      field.spellcheck=false;
+      field.setAttribute('autocorrect','off');
+      if(field.name!=='name')field.setAttribute('autocapitalize','none');
+    }
+    if(customer&&profile)for(const key of ['name','email','phone']){
       const input=dialog.querySelector('[name="'+key+'"]');
       if(input)input.value=customer[key]||'';
     }
     if(!dialog.open)dialog.showModal();
-    dialog.querySelector('input:not([readonly])')?.focus({preventScroll:true});
+    dialog.scrollTop=0;
+    dialog.querySelector('h2').focus({preventScroll:true});
   }
   async function submit(op) {
     if(busy)return;
     const form=dialog.querySelector('form');
     const fields=Object.fromEntries(new FormData(form));
     if(op==='code'&&!form.elements.namedItem('email').reportValidity())return;
-    const status=dialog.querySelector('.fa-message');
+    const status=dialog.querySelector('.fa-member-notice');
     const token=++sequence;
-    const payload=op==='code'?{email:fields.email,purpose:mode}:op==='logout'?{}:{...fields,accepted:fields.accepted==='on'};
+    const payload=op==='code'?{email:fields.email,purpose:mode}:op==='logout'?{}:{...fields,accepted:fields.accepted==='on',remember:op==='login'&&fields.remember==='on'};
     busy=true;
     status.textContent=op==='code'?'Kod gönderiliyor…':'İşlem sürüyor…';
     for(const node of dialog.querySelectorAll('input,button:not([data-account=close])'))node.disabled=true;
@@ -86,19 +97,22 @@
       }else {
         customer=result.customer;
         mount();
+        if(op==='logout')dialog.replaceChildren();
         if(op==='profile')status.textContent='Bilgileriniz kaydedildi.';
         else if(dialog.open)dialog.close();
       }
     }catch(error){
+      if(op==='logout'){status.textContent='Çıkış doğrulanamadı. Bağlantınızı kontrol edip tekrar deneyin.';return;}
       status.textContent=error instanceof TypeError?'Bağlantınızı kontrol edip tekrar deneyin.':error.message;
     }finally{
       busy=false;
       for(const node of dialog.querySelectorAll('input,button'))node.disabled=false;
-      if(op==='code')dialog.querySelector('[name=code]')?.focus();
+      if(op==='code'&&dialog.open)dialog.querySelector('[name=code]')?.focus({preventScroll:true});
     }
   }
   dialog.addEventListener('submit',event=>{event.preventDefault();void submit(mode);});
-  dialog.addEventListener('close',()=>{dialog.replaceChildren();});
+  dialog.addEventListener('close',()=>{if(!dialog.open)dialog.replaceChildren();});
+  window.addEventListener('pagehide',()=>{if(dialog.open)dialog.close();dialog.replaceChildren();});
   document.addEventListener('click',event=>{
     const button=event.target.closest('[data-account]');
     if(!button){
