@@ -58,8 +58,10 @@ export function upcomingPaymentExpectedCents(model){
 
 export function currentPaymentForecast(report,selectedStart='',selectedMonths=[]){
  if(!report.upcoming)return null;
- return upcomingPaymentModel(report.upcoming,report.channel,report.marketplaces,report.periodView?report.from:selectedStart,
+ const model=upcomingPaymentModel(report.upcoming,report.channel,report.marketplaces,report.periodView?report.from:selectedStart,
   new Set(),report.periodView?[]:selectedMonths);
+ const reportedPayments=(report.items??[]).filter(item=>item.channel==='Pazarama'&&item.status==='sent');
+ return {...model,reportedPayments};
 }
 
 export function upcomingPaymentFilename(model,company,downloadedAt=new Date()){

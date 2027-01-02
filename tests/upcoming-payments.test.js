@@ -47,6 +47,24 @@ const overview={
  today:'2026-11-29',channelsWithoutData:['Koçtaş','<örnek>'],
 };
 
+test('Pazarama aktarımları iki rolde ana tabloda görünür ve beklenen toplama eklenmez',()=>{
+ const reported={id:8,channel:'Pazarama',status:'sent',expectedDate:n11.date,expectedCents:4133778};
+ const reportedPayments=[reported,{...reported,status:'pending',expectedCents:20000},
+  {...reported,channel:'n11',expectedCents:30000},{...reported,expectedDate:'2026-12-31',expectedCents:40000}];
+ for(const canManage of [true,false]){
+  const render=(channel='all')=>upcomingPayments(overview,channel,[],null,'',{
+   editing:canManage,canManage,model:currentPaymentForecast({upcoming:overview,channel,items:reportedPayments})
+  });
+  const table=render();
+  assert.match(table,/Pazarama[\s\S]*?30\.11\.2026[\s\S]*?41\.337,78/);
+  assert.match(table,/Beklenen tahmini hakediş[\s\S]*?>₺123\.456,00</);
+  assert.doesNotMatch(table,/Erken ödeme|Banka teyidi bekleniyor|data-upcoming-market-selection value="Pazarama"|41\.537,78|40\.000,00/);
+  assert.doesNotMatch(render('n11'),/41\.337,78/);
+  assert.match(render('Pazarama'),/41\.337,78/);
+  assert.doesNotMatch(render('Pazarama'),/Bu tarih aralığında hakediş yoktur/);
+ }
+});
+
 test('Manuel ödeme onayı Düzenle’nin solundadır; müşteri göremez ve onaylı ödeme beklenen tutara eklenmez',()=>{
  const pending={...n11,adjustmentRevision:'revision',source:'marketplace'};
  const source={...overview,periodItems:[pending]};
