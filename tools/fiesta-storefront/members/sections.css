@@ -1,0 +1,38 @@
+/* Section cards share the application sidebar, quick links and focus order. */
+.fa-content-admin .shop-body .fa-actions {
+ display:grid; gap:12px; grid-template-columns:repeat(3,minmax(0,1fr)); margin:0 0 26px;
+}
+.fa-content-admin .shop-body .fa-actions article,
+.fa-content-admin .shop-body .fa-actions [aria-disabled=true] {
+ display:block; position:relative; min-width:0; padding:0; margin:0; background:white;
+ border:1px solid #dee6f1; border-radius:12px; box-shadow:0 2px 4px #172f5110;
+}
+.fa-content-admin .shop-body .fa-actions article:is(:hover,:focus-within) {
+ border-color:#91aed6; box-shadow:0 4px 12px #172f5110;
+}
+.fa-content-admin .shop-body .fa-actions article a {
+ display:flex; align-items:flex-start; height:100%; gap:14px; text-decoration:none; background:transparent;
+ border:0; border-radius:12px; padding:18px 39px 18px 16px; min-height:98px; box-sizing:border-box;
+}
+.fa-content-admin .shop-body .fa-actions article i {
+ display:grid; place-items:center; background:#edf2fe; color:#3552b0; width:40px; height:40px;
+ border-radius:11px; flex-shrink:0;
+}
+.fa-content-admin .shop-body .fa-actions article span {min-width:0}
+.fa-content-admin .shop-body .fa-actions :is(b,small) {display:block;overflow-wrap:anywhere;white-space:normal}
+.fa-content-admin .shop-body .fa-actions b {font-weight:650;font-size:15px;line-height:1.35;color:#112d52}
+.fa-content-admin .shop-body .fa-actions small {font-size:13px;line-height:1.46;font-weight:400;margin-top:5px;color:#506683}
+.fa-content-admin .shop-body .fa-actions em {display:inline-block;border-radius:5px;padding:2px 6px;background:#fdf3df;color:#734d14;font-style:normal;font-size:12px;margin-top:7px}
+.fa-content-admin .shop-body .fa-actions button[data-pin] {
+ position:absolute; right:3px; top:6px; border:0; padding:0; border-radius:8px; background:transparent;
+ font-size:21px; color:#667c9b; width:35px; min-height:36px;box-shadow:none;
+}
+.fa-content-admin .shop-body .fa-actions button[data-pin]:is(:hover,[aria-pressed=true]){background:#fff5dd;color:#895715}
+.fa-content-admin .shop-body .fa-actions [aria-disabled=true] {padding:15px;background:#f8f9fc}
+.fa-content-admin .shop-body .fa-actions [aria-disabled=true] b {color:#52667d}
+.fa-content-admin .shop-body .fa-actions :is(a,button):focus-visible {outline:2px solid #2855ac;outline-offset:-2px}
+.fa-content-admin .shop-body .og-group:has(+.fa-actions) {margin:18px 0 12px;font-size:15px;font-weight:650;line-height:1.4;color:#38506d}
+.fa-content-admin .shop-body > p:first-child a.fa-back {display:inline-flex;align-items:center;justify-content:center;border:1px solid #d7e0ed;background:white;padding:7px 13px;border-radius:9px;color:#234167;font-size:14px;font-weight:600;margin-right:12px;text-decoration:none}
+@media(max-width:1270px){.fa-content-admin .shop-body .fa-actions{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:670px){.fa-content-admin .shop-body .fa-actions{grid-template-columns:minmax(0,1fr);gap:9px}.fa-content-admin .shop-body .fa-actions article a{min-height:88px;padding-block:14px}}
+@media(pointer:coarse){.fa-content-admin .shop-body .fa-actions button[data-pin]{width:42px;min-height:42px}.fa-content-admin .shop-body .fa-actions article a{padding-right:48px}}

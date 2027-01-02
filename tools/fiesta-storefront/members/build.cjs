@@ -31,6 +31,54 @@ function contentDirectory(text){
   return once(text,"   const desk=id?.startsWith('desk-');",
     "   if(title==='Ürünler'&&routes.products)return {title,id,href:hub+'&section='+key+'&desk=productList'};\n   const desk=id?.startsWith('desk-');");
 }
+function sectionNavigation(text){
+  let s="import {sectionCards,pinKey} from './sections.js';\n"+text;
+  const start=s.indexOf('  const unavailable=title=>{');
+  const end=s.indexOf('  main.innerHTML=',start);
+  assert(start>=0&&end>start,'Section boundary missing');
+  s=once(s,s.slice(start,end),
+    "  if(!section.key.startsWith('1-')){\n"+
+    "   const back='<a class=\"fa-back\" href=\"'+esc(siteLink(hub))+'\">← Geri</a>';\n"+
+    "   main.innerHTML='<p>'+back+esc(menu.find(g=>g.sections.includes(section)).label)+'</p><h1>'+esc(section.name)+'</h1>'+sectionCards(section,actionIcon);\n"+
+    "   return;\n  }\n"+
+    "  const cards=section.items.map(item=>contentCard(item,actionIcon(item)));\n");
+  s=once(s,"main.innerHTML='<p>'+link(hub,data.site.brand)+' / '+link(section.url,section.name)",
+    "main.innerHTML='<p><a class=\"fa-back\" href=\"'+esc(siteLink(section.url))+'\">← Geri</a>'+link(hub,data.site.brand)+' / '+link(section.url,section.name)");
+  s=once(s,"  document.body.classList.toggle('fa-content-admin',!!selected?.key.startsWith('1-'));",
+    "  document.body.classList.toggle('fa-content-admin',!!selected);\n  draw();");
+  s=once(s," let pins=[];",[
+    " for(const group of menu)for(const section of group.sections){",
+    "  if(section.key.startsWith('1-'))continue;",
+    "  for(const item of section.items)if(item.href)allowed.set(pinKey(section,item),{url:item.href,name:item.title});",
+    " }",
+    " let pins=[];"
+  ].join('\n'));
+  s=once(s,"side.querySelectorAll('[data-pin]')","workspace.querySelectorAll('[data-pin]')");
+  s=once(s,"const index=[...allowed.values()].flatMap","const index=menu.flatMap(group=>group.sections).flatMap");
+  const star=s.indexOf('   star.onclick=()=>{'),tail=s.indexOf('   row.append(star);',star);
+  assert(star>=0&&tail>star);
+  s=once(s,s.slice(star,tail),'');
+  s=once(s," const draw=()=>{",[
+    " workspace.addEventListener('click',event=>{",
+    "  const button=event.target.closest('button[data-pin]');",
+    "  const key=button?.dataset.pin;",
+    "  if(!key||!allowed.has(key))return;",
+    "  if(pins.includes(key))pins=pins.filter(value=>value!==key);",
+    "  else if(pins.length<8)pins.push(key);",
+    "  else{rail.querySelector('b').textContent='En fazla 8 kısayol';return;}",
+    "  try{localStorage.setItem(cacheKey,JSON.stringify(pins));}catch{button.title='Yalnızca bu sayfa açıkken saklanır.';}",
+    "  draw();",
+    " });",
+    " const draw=()=>{"
+  ].join('\n'));
+  const sections=s.indexOf("  '0-0':",s.indexOf('function groupActions(section,cards)'));
+  const content=s.indexOf("  '1-0':",sections);
+  const design=s.indexOf("  '2-0':",content);
+  const finish=s.indexOf(' };',design);
+  assert(sections>=0&&content>sections&&design>content&&finish>design);
+  return once(s,s.slice(sections,finish),s.slice(content,design));
+}
+
 function contentManagement(text){
   let s="import {contentCard,contentAudit} from './content.js';\nimport {mountProducts} from './products.js';\n"+text;
   s=once(s,' const rows=catalogAudit(data.site,data.media||{});',' const rows=contentAudit(catalogAudit(data.site,data.media||{}),data.site);');
@@ -42,7 +90,7 @@ function contentManagement(text){
     "   const box=document.createElement('div'); main.replaceChildren(box);\n"+
     "   return mountProducts({box,session,scope,data,hub:siteLink(section.url),section,editHref,tools});\n"+
     "  }\n  const action=section.items.find(item=>item.href&&item.id==='desk-'+tool);");
-  s=once(s,'const cards=section.items.map(item=>item.href?', "const cards=section.items.map(item=>section.key.startsWith('1-')?contentCard(item,actionIcon(item)):item.href?");
+  // The section renderer replaces the original flat directory.
   s=once(s," const highlight=selected=>{"," const highlight=selected=>{\n  document.body.classList.toggle('fa-content-admin',!!selected?.key.startsWith('1-'));");
   s=once(s,"   if(url.pathname==='/website-management.html'&&url.searchParams.has('report')){",
     "   if(url.searchParams.get('desk')==='productList')destinations.set(key(url),{section,tool:'productList'});\n   if(url.pathname==='/website-management.html'&&url.searchParams.has('report')){");
@@ -117,7 +165,7 @@ async function build(source,target) {
   });
 
   change('website-directory.js',s=>contentDirectory(navigation(s)));
-  change('website-management.js',s=>contentManagement(management(s)));
+  change('website-management.js',s=>sectionNavigation(contentManagement(management(s))));
   change('website-desk.js',desk);
   change('website-basket.js',s=>{
     s=once(s,"const url=new URL(data.publicUrl,location.origin);","const url=new URL('/',location.origin);");
@@ -163,10 +211,11 @@ async function build(source,target) {
   }
   quick('website-orders.js',"const data=await session.request('/websites'+scope);");
   quick('website-builder.js','addWebLogout(session,async()=>!loading&&!uploads&&await guard.canLeave());');
-  const scripts=['content.js','products.js','diagnostics.js','terms.js','customers.js','console.js','settings.js','quick-tools.css','quick-tools.js','variant-media.js'];
+  const scripts=['sections.js','content.js','products.js','diagnostics.js','terms.js','customers.js','console.js','settings.js','quick-tools.css','quick-tools.js','variant-media.js'];
   for(const file of scripts)files.set(file,Buffer.from(await read(file)));
-  const css=(await Promise.all(['console.css','content-nav.css','products.css'].map(read))).join('\n');
+  const css=(await Promise.all(['console.css','content-nav.css','products.css','sections.css'].map(read))).join('\n');
   change('website-management.css',s=>s+'\n'+css+'\n'+themes);
+  for(const extend of [require('./desks.cjs'),require('./reports.cjs'),require('./sales.cjs')])extend({change,once,files});
   const app='admin/ui/panel-'+digest(Buffer.concat([...files.values()])).slice(0,10)+'/';
   const put=(name,content)=>zip.file(name,content,{date:new Date('2026-01-01T00:00:00Z'),createFolders:false});
   zip.remove(oldApp);

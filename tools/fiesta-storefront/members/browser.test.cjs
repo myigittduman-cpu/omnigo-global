@@ -45,7 +45,7 @@ async function run(){
        return json({customer:entered?member:null});
      }
      if(p.startsWith('/admin/api/me'))return json({store:'fiesta',company:4,csrf:'1'.repeat(64)});
-     if(p==='/admin/api/manage/orders')return json({statuses:{},rows:[],items:[],pages:1,total:0});
+     if(p==='/admin/api/manage/orders')return json({statuses:{},rows:[],items:[{reference:'OG-0001',created:'2027-01-01T09:10:00Z',key:'a'.repeat(24),status:'paid',method:'transfer',stage:'new',totalCents:145050}],pages:1,total:1});
      if(p==='/admin/api/manage'){
        if(q.has('buyers'))return json({rows:[]});
        if(q.get('desk')==='shoppers')return json({items:[member],more:false});
@@ -57,6 +57,7 @@ async function run(){
          if(req.method()==='PATCH')return json(req.postDataJSON().validateOnly?{validation:'Fixture'}:{});
          return json({spec,draft:{revision:1,values:sample(spec).map(v=>v==='sample'?data.site.catalog[0].key:v)}});
        }
+       if(tool==='history')return json({head:['İşlem','Durum'],rows:[['Taslak','Tamamlandı'],['Giriş','Başarılı']]});
        if(tool==='cache')return json({spec:[1,{minutes:'minutes'}],library:[]});
        if(tool==='mediaEpoch')return json({version:req.method()==='PATCH'?1:0});
        if(q.has('desk'))return json({version:0,rows:[]});
@@ -65,7 +66,7 @@ async function run(){
        return json(q.has('site')?model:{items:[model]});
      }
      if(p.startsWith('/admin')&&req.isNavigationRequest()&&req.frame()!==page.mainFrame())return route.fulfill({contentType:'text/html; charset=utf-8',body:admin['website-frame.html']});
-     if(p.startsWith('/admin')&&!p.startsWith('/admin/ui/'))return route.fulfill({contentType:'text/html; charset=utf-8',body:admin[p==='/admin/siparisler'?'website-orders.html':p==='/admin/urunler/duzenle'?'website-builder.html':'website-management.html']});
+     if(p.startsWith('/admin')&&!p.startsWith('/admin/ui/'))return route.fulfill({contentType:'text/html; charset=utf-8',body:admin[p.startsWith('/admin/siparisler')?'website-orders.html':p==='/admin/iadeler'?'website-returns.html':p==='/admin/urunler/duzenle'?'website-builder.html':'website-management.html']});
      const name=p==='/'?'index.html':p.slice(1),file=zip.file(name);
      if(!file)return route.abort();
      return route.fulfill({contentType:({js:'text/javascript',css:'text/css',html:'text/html',png:'image/png',woff2:'font/woff2',webp:'image/webp',svg:'image/svg+xml'})[name.split('.').pop()]||'application/octet-stream',body:await file.async('nodebuffer')});
@@ -219,6 +220,58 @@ async function run(){
     assert.equal(new Set(links.map(l=>l[1])).size,170);
     if(width===1440||width===390){
       const visit=async title=>page.goto(base+links.find(l=>l[0]===title)[1]);
+      const sections=await page.evaluate(async ({root,site})=>{
+        const {siteDirectory}=await import(root+'website-directory.js');
+        const {siteLink}=await import(root+'panel-navigation.js');
+        const {sectionCards}=await import(root+'sections.js');
+        const list=limited=>siteDirectory(4,site,limited).flatMap(g=>g.sections.filter(s=>!s.key.startsWith('1-')));
+        for(const x of list(true)){
+          const box=document.createElement('section');
+          box.innerHTML=sectionCards(x,()=>'');
+          const permit=new Set(x.items.filter(i=>i.href).map(i=>siteLink(i.href)));
+          if([...box.querySelectorAll('a')].some(a=>!permit.has(a.getAttribute('href'))))throw Error('Restricted route');
+        }
+        return list(false).map(s=>[siteLink(s.url),s.items.map(i=>siteLink(i.href)).sort()]);
+      },{root:panelRoot,site:data.key});
+      assert.equal(sections.length,20);
+      assert.equal(sections.flatMap(row=>row[1]).length,143);
+      for(const [i,[url,targets]] of sections.entries()){
+        await page.goto(base+url);
+        await page.locator('.fa-actions a').first().waitFor();
+        const actual=await page.locator('.fa-actions a').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('href')).sort());
+        assert.deepEqual(actual,targets,url);
+        assert.equal(await page.locator('.fa-actions a small').count(),targets.length);
+        assert.equal(await page.locator('aside [aria-current=page]').count(),1);
+        assert.equal(await page.getByText('Diğer işlemler',{exact:true}).count(),0,url);
+        if(i===0){
+          await page.locator('.fa-actions button[data-pin]').first().click();
+          await page.locator('.og-pins a').first().waitFor();
+          await page.reload();
+          await page.locator('.fa-actions button[aria-pressed=true]').click();
+          await page.locator('.og-pins a').waitFor({state:'detached'});
+        }
+        await check('group'+i);
+      }
+      for(const title of ['Siparişler (Modern)','Siparişler (Klasik)','İadeler']){
+        await visit(title);
+        await page.locator('.sale-heading').waitFor();
+        if(title.includes('Modern')){
+          await page.locator('[data-sale-state=paid]').click();
+          if(width===1440){
+            await page.locator('[data-sale-view=list]').click();
+            await page.locator('[data-sale-view=cards]').click();
+          }
+        }
+        await page.locator('.corporate-table [data-order]').waitFor();
+        await page.locator('.corporate-table thead input').check();
+        assert(await page.locator('[data-picked-export]').isEnabled());
+        await page.locator('[data-columns]').click();
+        await check('sale'+title.slice(-3));
+      }
+      await visit('Geçmiş Yönetici İşlemleri');
+      await page.locator('.og-report input[type=search]').fill('Giriş');
+      assert.equal(await page.locator('.or-body tbody tr').count(),1);
+      await check('history');
       await visit('Tema Yönetimi');
       await page.locator('.og-theme-choice input[value=graphite]').check();
       await page.getByRole('button',{name:'Mağazaya uygula'}).click();
