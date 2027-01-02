@@ -1,8 +1,128 @@
 'use strict';
 const assert=require('node:assert/strict');
 
+// Reuse Omnigo's Natural Earth boundaries without a third-party request at runtime.
+function loadMap(){
+ const fs=require('node:fs'),path=require('node:path');
+ const asset='public/sales-map-provinces.json';
+ const paths=[path.resolve(__dirname,'../../../',asset),path.resolve(__dirname,'../../repo',asset),path.resolve(process.cwd(),asset)];
+ try{
+  const file=paths.find(p=>fs.existsSync(p));
+  if(!file)throw Error('Missing map asset');
+  const {width,height,provinces}=JSON.parse(fs.readFileSync(file,'utf8'));
+  assert.equal(width,1120);assert.equal(height,490);
+  assert.equal(provinces.length,81);assert.equal(new Set(provinces.map(p=>p.name)).size,81);
+  return provinces.map(({name,path:d})=>{
+   assert(/^[\p{L} ]+$/u.test(name)&&/^M[MLZ0-9.,-]+$/.test(d));
+   return [name,d];
+  });
+ }catch(cause){throw Error('Province geometry is unavailable.',{cause});}
+}
+
+function provinceMap(place,metrics){
+ const fold=s=>String(s).trim().toLocaleLowerCase('tr').replaceAll('ı','i').normalize('NFD').replace(/\p{M}/gu,'');
+ const names=new Map(provinceShapes.map(([name])=>[fold(name),name]));
+ const palette=['#e9eef3','#bed6e5','#79adc8','#3b7eaa','#194f78','#0d2e51'];
+ const list=provinceShapes.map(([name])=>name).sort((a,b)=>a.localeCompare(b,'tr'));
+ place.innerHTML='<div class="or-map-bar"><strong>Türkiye · İl dağılımı</strong>'+
+  '<select aria-label="Harita ölçütü">'+metrics.map(([title],i)=>'<option value="'+i+'">'+esc(title)+'</option>').join('')+'</select>'+
+  '<select aria-label="İl ayrıntısı"><option value="">İl seçin</option>'+list.map(name=>'<option>'+esc(name)+'</option>').join('')+'</select></div>'+
+  '<svg viewBox="0 0 1120 490" aria-label="Türkiye satış yoğunluğu" role="img">'+
+  provinceShapes.map(([name,d])=>'<path fill-rule="evenodd" d="'+d+'" data-name="'+esc(name)+'"><title></title></path>').join('')+'</svg>'+
+  '<div class="or-map-footer"><span>Düşük <i></i> Yüksek</span><span data-hint></span><small>Natural Earth</small></div>'+
+  '<p aria-live="polite"></p>';
+ const [mode,city]=place.querySelectorAll('select');
+ const paths=Array.from(place.querySelectorAll('path'));
+ const out=place.querySelector('p'),hint=place.querySelector('[data-hint]');
+ let grouped=new Map(),rank=[];
+ function describe(name){
+  const values=grouped.get(name);
+  return name+' · '+(!values?'Bu seçimde kayıt yok':metrics.map(([title,,currency],i)=>title+' '+(currency?money(values[i]):values[i].toLocaleString('tr-TR'))).join(' · '));
+ }
+ function show(){
+  out.textContent=city.value?describe(city.value):rank.length?'En yüksek · '+describe(rank[0][0]):'Bu seçimde eşleşen il yok.';
+  for(const p of paths)p.classList.toggle('or-selected',p.dataset.name===city.value);
+ }
+ function shade(){
+  const i=Number(mode.value);
+  rank=[...grouped].sort((a,b)=>b[1][i]-a[1][i]);
+  const max=Math.max(1,rank[0]?.[1][i]||0);
+  for(const p of paths){
+   const key=p.dataset.name,value=grouped.get(key)?.[i]||0;
+   p.setAttribute('fill',palette[Math.ceil(5*Math.sqrt(value/max))]);
+   p.firstElementChild.textContent=describe(key);
+  }
+  show();
+ }
+ mode.onchange=shade;city.onchange=show;
+ place.querySelector('svg').onclick=e=>{
+  const el=e.target.closest('path');
+  if(el){city.value=el.dataset.name;show();}
+ };
+ return rows=>{
+  grouped=new Map();
+  let missing=0;
+  for(const {cells} of rows){
+   const name=names.get(fold(cells[0]));
+   const vals=metrics.map(([,i,currency])=>currency?Math.round(cells[i]*100):cells[i]);
+   if(!name||!vals.every(v=>Number.isSafeInteger(v)&&v>=0)){missing++;continue;}
+   const totals=grouped.get(name)||metrics.map(()=>0);
+   vals.forEach((v,i)=>totals[i]+=v);
+   grouped.set(name,totals);
+  }
+  hint.textContent=grouped.size+' il'+(missing?' · Haritaya eklenemeyen satır '+missing:'');
+  shade();
+ };
+}
+
+// The cart report only knows product titles. Ambiguous or unpublished matches
+// cannot be priced. Never use draft, warehouse or fallback amounts.
+async function cartPrices(data,scope){
+ const query=new URLSearchParams(scope),id='911adc486e89d8de30d32593c3d41066';
+ if(data?.company!==4||data?.key!==id||query.get('site')!==id||query.get('company')!=='4')return null;
+ try{
+  const response=await fetch('/api/website-public?site='+id,{cache:'no-store',credentials:'omit',redirect:'error',signal:AbortSignal.timeout(8000)});
+  if(!response.ok)return null;
+  const snapshot=await response.json();
+  if(snapshot.key!==id||!Array.isArray(snapshot.site?.catalog))return null;
+  const byTitle=new Map(),skus=new Set(),duplicates=new Set();
+  for(const item of snapshot.site.catalog){
+   const sku=String(item.sku||'').trim();
+   const normalized=sku.toUpperCase();
+   if(skus.has(normalized))duplicates.add(normalized);
+   skus.add(normalized);
+   byTitle.set(item.title,byTitle.has(item.title)?null:{sku,price:item.priceCents});
+  }
+  return key=>{
+   const item=byTitle.get(key);
+   return item?.sku&&!duplicates.has(item.sku.toUpperCase())&&Number.isSafeInteger(item.price)&&item.price>0?item:null;
+  };
+ }catch{return null;}
+}
+
+function visitorTimeline(box,info){
+ const shell=document.createElement('section'),view=document.createElement('div');
+ shell.className='og-report';
+ shell.innerHTML='<div class="or-panel"><label>Ziyaret aralığı<select aria-label="Ziyaret aralığı"><option value="day">Günlük</option><option value="month">Aylık</option></select></label></div>';
+ shell.append(view);box.replaceChildren(shell);
+ const select=shell.querySelector('select');
+ function draw(){
+  const months=select.value==='month',groups=new Map();
+  for(const [label,count] of info.rows){
+   const key=months&&/^\d{4}-\d{2}-\d{2}$/.test(label)?label.slice(0,7):label;
+   groups.set(key,(groups.get(key)||0)+Number(count));
+  }
+  const total=[...groups.values()].reduce((a,b)=>a+b,0);
+  const rows=[...groups].sort((a,b)=>String(b[0]).localeCompare(String(a[0]))).map(([date,count])=>[date,count,total?(count*100/total).toLocaleString('tr-TR',{maximumFractionDigits:2})+'%':'—']);
+  reportGrid(view,{head:[months?'Ay (UTC)':'Gün (UTC)','Ziyaret olayı','Pay'],rows,graph:true,totals:[1],dateColumn:months?-1:0,
+   note:[info.note,'Yalnızca izinli olaylar gösterilir. Tekil ziyaretçi, oturum ve bot ayrımı bu kayıtlardan hesaplanamaz.'].filter(Boolean).join(' ')});
+ }
+ select.onchange=draw;draw();
+}
+
+
 // Keep the existing request and export helpers in the panel's own scope.
-function reportGrid(box,{head,rows,note,graph=false,links=[],totals=[],dateColumn=-1,more=null}){
+function reportGrid(box,{head,rows,note,graph=false,metrics=null,links=[],totals=[],dateColumn=-1,more=null}){
  if(!Array.isArray(head)||!head.length||!Array.isArray(rows)){
   box.innerHTML='<p role="alert">Rapor sütunları alınamadı.</p>';return;
  }
@@ -30,6 +150,11 @@ function reportGrid(box,{head,rows,note,graph=false,links=[],totals=[],dateColum
  const input=get('input[type=search]'),column=get('[aria-label="Aranacak sütun"]'),sort=get('[aria-label="Sıralama"]'),size=get('[aria-label="Sayfa boyutu"]');
  const field=get('[data-field]'),facet=get('[data-values]'),start=get('[data-start]'),end=get('[data-end]'),result=get('.or-body'),status=get('[role=status]');
  const checks=list('input[data-column]');
+ let updateMap;
+ if(metrics){
+  const place=document.createElement('div');place.className='or-map';
+  get('.or-meta').before(place);updateMap=provinceMap(place,metrics);
+ }
  const visible=()=>checks.filter(c=>c.checked).map(c=>Number(c.dataset.column));
  let filtered=[],page=0;
  function values(){
@@ -54,6 +179,7 @@ function reportGrid(box,{head,rows,note,graph=false,links=[],totals=[],dateColum
    }
    return true;
   });
+  if(updateMap)updateMap(filtered);
   const [idx,direction]=sort.value.split(',').map(Number);
   if(sort.value)filtered.sort((a,b)=>{
    const x=a.cells[idx],y=b.cells[idx];
@@ -66,8 +192,12 @@ function reportGrid(box,{head,rows,note,graph=false,links=[],totals=[],dateColum
   const cols=visible(),batch=filtered.slice(page*limit,page*limit+limit);
   status.textContent=invalid?'Başlangıç tarihi bitişten sonra olamaz.':filtered.length+' / '+data.length+' kayıt';
   get('[data-sum]').textContent=totals.filter(i=>cols.includes(i)&&filtered.length).map(i=>{
-   const total=filtered.reduce((s,r)=>s+Math.round(Number(r.cells[i])*100),0);
-   return head[i].replace(' (TL)','')+' · '+(/\(TL\)/.test(head[i])?money(total):(total/100).toLocaleString('tr-TR'));
+   const priced=filtered.filter(r=>r.cells[i]!=null&&r.cells[i]!==''&&Number.isFinite(Number(r.cells[i])));
+   if(!priced.length)return head[i].replace(' (TL)','')+' · —';
+   const total=priced.reduce((s,r)=>s+Math.round(Number(r.cells[i])*100),0);
+   const value=/\(TL\)/.test(head[i])?money(total):(total/100).toLocaleString('tr-TR');
+   const coverage=priced.length===filtered.length?'':' ('+priced.length+'/'+filtered.length+' satır)';
+   return head[i].replace(' (TL)','')+' · '+value+coverage;
   }).join('   •   ');
   const max=graph?filtered.reduce((m,r)=>Math.max(m,Number(r.cells[1])||0),1):1;
   const value=(v,i)=>/\(TL\)/.test(head[i])&&v!==''&&v!=null&&Number.isFinite(Number(v))?money(Math.round(Number(v)*100)):v;
@@ -229,6 +359,10 @@ function periodDetail(box,type,session,scope){
  function render(first,last,part){
   const note=(part?'Kısmi döküm · Yalnızca incelenen siparişler. ':'')+(returns?'Tam iadeler ve iptaller satır bazında. İade nedeni kaydedilmediyse belirtilmez.':type==='finance'?'Sipariş anındaki tutarlar. Bilinmeyen alanlar çizgiyle gösterilir.':'İptal ve iadeler hariç. Ödeme bekleyen siparişler dahildir.');
   let grid;
+  if(cities&&part){
+   content.textContent='İki dönemin farkı, tüm kayıtlar incelendiğinde hesaplanır.';
+   return;
+  }
   if(cities){
    const groups=new Map();
    for(const [city,month,total] of lines){
@@ -236,7 +370,7 @@ function periodDetail(box,type,session,scope){
     const idx=month===first?1:3;
     row[idx]++;row[idx+1]+=total;groups.set(city,row);
    }
-   grid={head:['İl',first+' adet',first+' (TL)',last+' adet',last+' (TL)','Fark (TL)'],rows:[...groups.values()].map(([city,n,a,m,b])=>[city,n,a/100,m,b/100,(b-a)/100]),totals:[1,2,3,4,5]};
+   grid={metrics:[[first+' adet',1],[last+' adet',3],[first+' satış',2,true],[last+' satış',4,true]],head:['İl',first+' adet',first+' (TL)',last+' adet',last+' (TL)','Fark (TL)'],rows:[...groups.values()].map(([city,n,a,m,b])=>[city,n,a/100,m,b/100,(b-a)/100]),totals:[1,2,3,4,5]};
   }else if(type==='adChart'){
    const groups=new Map();
    for(const [label,month,,,,value] of lines){
@@ -301,23 +435,27 @@ function periodDetail(box,type,session,scope){
  start.onclick=()=>run(true);next.onclick=()=>run(false);
 }
 
-function audienceReport(ctx,box,info){
+async function audienceReport(ctx,box,info){
  const {tool,session,scope,data}=ctx;
  if(['likes','compared','postViews','searches','cartItems','visits'].includes(tool)&&info.head.length===2){
-  const visits=tool==='visits',cart=tool==='cartItems';
+  if(tool==='visits')return visitorTimeline(box,info);
+  const cart=tool==='cartItems';
   const total=info.rows.reduce((sum,row)=>sum+Number(row[1]),0);
-  const note=(info.note||'')+' '+(visits?'Günler UTC saatine göredir. Sayılar izinli ziyaret olaylarını gösterir.':cart?'Tutarlar benzersiz başlıkla eşleşen taslak liste fiyatı üzerinden tahmin edilir. İndirim ve kargo hariç.':'Pay, kaydedilen tüm işlemler üzerinden hesaplanır.');
-  const catalog=new Map();
-  if(cart)for(const item of data?.site?.catalog||[])catalog.set(item.title,catalog.has(item.title)?null:item.priceCents);
+  const find=cart&&info.rows.length?await cartPrices(data,scope):null;
+  const pricing=cart&&info.rows.length?(find?'Tahmin, tekil ürün adı ve koduyla eşleşen güncel vitrin liste fiyatını kullanır. Bölge ve bayi fiyatı, indirim ve kargo hariç. Eşleşmeyen satırlar toplama dahil edilmez.':'Vitrin fiyatları doğrulanamadı. Tutarlar hesaplanmadı.'):'';
+  const note=[info.note,'Pay, kaydedilen tüm işlemler üzerinden hesaplanır.',pricing].filter(Boolean).join(' ');
   const rows=info.rows.map(([key,count])=>{
-   const price=catalog.get(key);
    const row=[key,count,total?(100*count/total).toLocaleString('tr-TR',{maximumFractionDigits:2})+'%':'—'];
-   if(cart)row.push(Number.isSafeInteger(price)&&price>0?price*count/100:'—');
+   if(cart){
+    const item=find?.(key),value=item?.price*count;
+    const valid=Number.isSafeInteger(count)&&Number.isSafeInteger(value)&&value>0;
+    row.push(valid?item.sku:'—',valid?item.price/100:'—',valid?value/100:'—');
+   }
    return row;
   });
-  if(visits)rows.sort((a,b)=>String(b[0]).localeCompare(String(a[0])));
-  return reportGrid(box,{head:[...info.head,'Pay',...(cart?['Tahmini tutar (TL)']:[])],rows,graph:true,totals:[1],dateColumn:visits?0:-1,note});
+  return reportGrid(box,{head:[...info.head,'Pay',...(cart?['Ürün kodu','Vitrin fiyatı (TL)','Tahmini tutar (TL)']:[])],rows,graph:true,totals:cart?[1,5]:[1],note});
  }
+
  const campaign=['offerReport','couponReport','adChart','adReport'].includes(tool);
  const totals=campaign&&info.head.length===4?[1,2,3]:[];
  reportGrid(box,{...info,graph:campaign,totals});
@@ -368,7 +506,7 @@ async function shopReport(panel,type){
   }
   const source=await read();
   const head=detail?['Sipariş','Tarih','Durum','Tutar (TL)']:type==='items'?['Ürün','Ürün kodu','Adet','Tutar (TL)']:['Şehir','Sipariş sayısı','Tutar (TL)'];
-  reportGrid(box,{...source,head,graph:type==='cities',dateColumn:detail?1:-1,totals:detail?[]:[head.length-2,head.length-1],
+  reportGrid(box,{...source,head,metrics:type==='cities'?[['Sipariş',1],['Satış',2,true]]:null,graph:type==='cities',dateColumn:detail?1:-1,totals:detail?[]:[head.length-2,head.length-1],
    more:detail&&source.more?read:null,note:detail?'Sipariş detayını açmak için sipariş numarasına tıklayın.':(source.truncated?'Son 500 sipariş. ':'')+'İptal ve iadeler hariç.'});
   if(type==='cities')periodDetail(box,type,session,scope);
  }catch(error){box.innerHTML=contentError(error.message);}
@@ -392,6 +530,17 @@ async function stockGrid({box,scope,session,tool}){
 }
 
 const style=`
+.og-report .or-map{margin:12px 0 4px;padding:clamp(10px,2vw,20px);border:1px solid #d9e3ee;border-radius:14px;background:#fbfcfe;min-width:0}
+.og-report .or-map-bar,.og-report .or-map-footer{display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:space-between}
+.og-report .or-map-bar strong{margin-right:auto;font-size:15px}
+.og-report .or-map-bar select{min-width:0;max-width:100%;width:auto;font-size:16px}
+.og-report .or-map svg{display:block;width:100%;max-width:880px;height:auto;margin:8px auto}
+.og-report .or-map path{stroke:#fff;stroke-width:1.4;cursor:pointer}
+.og-report .or-map path:hover,.og-report .or-map path.or-selected{stroke:#b87f19;stroke-width:3;fill:#e6b85e}
+.og-report .or-map-footer{font-size:13px;color:#516577}
+.og-report .or-map-footer i{display:inline-block;height:8px;width:66px;border-radius:4px;background:linear-gradient(90deg,#bed6e5,#0d2e51)}
+.og-report .or-map p{color:#153a64;font-weight:600;font-size:14px;margin:8px 0 0;overflow-wrap:anywhere}
+
 .og-report .or-period{margin:24px 0 0;padding-top:16px;border-top:1px solid #d9e3ee}
 .og-report .or-period h2{font-size:17px;margin:0 0 8px}
 .og-report .or-period [hidden]{display:none!important}
@@ -444,11 +593,11 @@ module.exports=function reports({change,once}){
   return s.replaceAll('selectSection(target.section);',"selectSection(target.section||((target.report||target.sales)&&menu.flatMap(group=>group.sections).find(s=>s.items.some(i=>i.href&&i.id===(target.report||'reports'))))||undefined);");
  });
  change('website-desk.js',s=>{
-  const helpers=[reportMonth,periodBounds,audienceReport].map(fn=>fn.toString()).join('\n\n');
+  const helpers='const provinceShapes='+JSON.stringify(loadMap())+';\n'+[provinceMap,cartPrices,visitorTimeline,reportMonth,periodBounds,audienceReport].map(fn=>fn.toString()).join('\n\n');
   s=once(s,'export function reportTable(', helpers+'\n\nexport '+periodDetail.toString()+'\n\nexport '+yearlyChart.toString()+'\n\nexport '+reportGrid.toString()+'\n\n'+stockGrid.toString()+'\n\nexport function reportTable(');
   s=once(s,"reportTable(box,{head:['Şehir','Sipariş','Tutar (TL)'],rows:groups,note:truncated?'Son 500 sipariş.':'İptal ve iadeler hariç.'},true);",
-    "reportGrid(box,{head:['Şehir','Sipariş sayısı','Tutar (TL)'],rows:groups,totals:[1,2],graph:true,note:(truncated?'Son 500 sipariş. ':'')+'İptal ve iadeler hariç.'});");
-  s=once(s,'if(info.rows)reportTable(logs,info,true);',"if(info.rows){if(ctx.section?.key.startsWith('4-'))audienceReport(ctx,logs,info);else reportTable(logs,info,true);}");
+    "reportGrid(box,{head:['Şehir','Sipariş sayısı','Tutar (TL)'],rows:groups,totals:[1,2],graph:true,metrics:[['Sipariş',1],['Satış',2,true]],note:(truncated?'Son 500 sipariş. ':'')+'İptal ve iadeler hariç.'});");
+  s=once(s,'if(info.rows)reportTable(logs,info,true);',"if(info.rows){if(ctx.section?.key.startsWith('4-'))await audienceReport(ctx,logs,info);else reportTable(logs,info,true);}");
   return once(s," box.toggleAttribute('data-stock-report',tool==='stock'||tool==='variantStock');",
    " if(['history','notifications'].includes(tool))return reportGrid(box,info);\n"+
    " if(ctx.section?.key.startsWith('4-')){\n"+

@@ -31,6 +31,64 @@ function inspectContacts(rows,known){
  return {bad,checks,changes:bad?[]:changes};
 }
 
+// Compare the supplied addresses in memory. Neither the preview nor its exports expose addresses.
+function auditAddresses(rows,customers,provinces){
+ const normalize=text=>String(text??'').trim().toLocaleLowerCase('tr-TR').replaceAll('ı','i').normalize('NFD').replace(/\p{M}/gu,'').replace(/\s+/g,' ');
+ const cities=new Set(provinces.map(normalize));
+ const contacts=new Map(customers.map(row=>[String(row[1]).trim().toLowerCase(),normalize(row[3])]));
+ const seen=new Map();
+ return rows.map((row,index)=>{
+  const [email,city,district,address,postcode]=Array.from({length:5},(_,i)=>String(row[i]??'').trim());
+  const key=email.toLowerCase(),province=normalize(city),issues=[];
+  if(row.slice(5).some(Boolean))issues.push('Fazladan sütun');
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))issues.push('E-posta hatalı');
+  else if(!contacts.has(key))issues.push('Müşteri listede yok');
+  else if(contacts.get(key)&&contacts.get(key)!==province)issues.push('Kayıtlı şehir farklı');
+  if(!cities.has(province))issues.push('Şehir tanınmadı');
+  if(district.length<2||district.length>80)issues.push('İlçeyi inceleyin');
+  if(address.length<10||address.length>500)issues.push('Adresi inceleyin');
+  if(postcode&&!/^\d{5}$/.test(postcode))issues.push('Posta kodu beş haneli olmalı');
+  if(row.some(cell=>/^[+@=-]/.test(String(cell).trim())))issues.push('Geçersiz karakter');
+  const signature=JSON.stringify([key,province,normalize(district),normalize(address)]);
+  if(seen.has(signature))issues.push('Yinelenen adres · '+seen.get(signature)+'. satır');
+  else seen.set(signature,index+2);
+  return [index+2,issues.length?'İncele':'Uygun',issues.join(' · ')||'Biçim ve müşteri eşleşti'];
+ });
+}
+
+function addressCheck(tools,info,report){
+ const section=document.createElement('details');
+ section.innerHTML='<summary>Adres dosyası kontrolü</summary>'+
+  '<p>Türkiye adreslerini müşteri listesiyle karşılaştırın. Şehir ve biçim kontrolü teslimat garantisi vermez. Dosya yalnızca bu cihazda incelenir. Adresler kaydedilmez.</p>'+
+  '<div class="desk-actions"><button type="button">Adres şablonu</button><label>Adres dosyası<input type="file" accept=".xlsx,.csv"></label></div>'+
+  '<p role="status"></p><section></section>';
+ tools.after(section);
+ const columns=['E-posta','Şehir','İlçe','Adres','Posta kodu'];
+ const input=section.querySelector('input'),status=section.querySelector('[role=status]'),grid=section.querySelector('section');
+ section.querySelector('button').onclick=async()=>{
+  try{await (await import('./website-workbook.js')).saveBook('adres-kontrol',[['Adresler',columns,[]]]);}
+  catch{status.textContent='Şablon indirilemedi. Tekrar deneyin.';}
+ };
+ input.onchange=async()=>{
+  if(!input.files[0])return;
+  input.disabled=true;
+  grid.replaceChildren();
+  status.textContent='Adresler kontrol ediliyor…';
+  try{
+   const [head,...rows]=await fileRows(input.files[0]);
+   if(head?.map(v=>v.trim()).join('|')!==columns.join('|')||!rows.length||rows.length>1000){
+    status.textContent='Adres şablonunu koruyun ve 1–1.000 satır seçin.';return;
+   }
+   const {provinces}=await import('./provinces.js');
+   const checks=auditAddresses(rows,info.rows,provinces);
+   const count=checks.filter(row=>row[1]==='İncele').length;
+   report(grid,{head:['Satır','Durum','Kontrol'],rows:checks,note:'Sonuçlarda adres ve e-posta gösterilmez.'});
+   status.textContent=checks.length+' satır · '+count+' satır incelenmeli';
+  }catch{status.textContent='Dosya okunamadı. Düz metin hücreleri içeren XLSX veya CSV şablonunu kullanın.';}
+  finally{input.value='';input.disabled=false;}
+ };
+}
+
 function guestSelection(tools,grid,report,info){
  const repeat=info.rows.filter(row=>Number(row[4])>=2);
  tools.innerHTML='<div class="desk-actions"><label>Misafir siparişleri<select><option value="repeat">Birden fazla sipariş</option><option value="all">Tüm misafirler</option><option value="single">Tek sipariş</option></select></label></div>';
@@ -49,6 +107,23 @@ function activeCarts(box,info){
   return [cart,Number.isFinite(date.getTime())?format.format(date):'—',name,qty];
  });
  reportGrid(box,{...info,rows,totals:[3],dateColumn:1,note:[info.note,'Saatler Türkiye saatidir. Anonim sepetlere hatırlatma gönderilmez.'].filter(Boolean).join(' · ')});
+}
+
+// Use the same scoped catalogue and warehouse matching rules as the product table.
+async function requestBalances(messages,data,scope){
+ if(!messages.length)return;
+ try{
+  const {inventory,products}=await import('./products.js');
+  const warehouse=inventory(data,scope);
+  if(!warehouse)return;
+  const byKey=new Map(products(data,warehouse).map(row=>[row.key,row]));
+  for(const request of messages){
+   const product=byKey.get(request.product);
+   request.check=product?[product.sku,'Ana Depo · '+(product.quantity==null?'Doğrulanamadı':product.quantity+' adet'),product.updated].filter(Boolean).join(' · '):'Ürün kartı eşleşmedi';
+  }
+ }catch{
+  for(const request of messages)request.check='Ana Depo bilgisi okunamadı';
+ }
 }
 
 function dealerSummary(box,tool,modules,rows,info){
@@ -79,6 +154,20 @@ function dealerSummary(box,tool,modules,rows,info){
   list.textContent='Başvuru alanları · '+fields.map(field=>field.label).join(' · ');
   summary.append(list);
  }
+ const warnings=[];
+ for(const g of groups)if(!prices.has(g.tariff))warnings.push(g.name+' · Fiyat tipi bulunamadı.');
+ for(const tariff of counts.keys())if(!prices.has(tariff))warnings.push(tariff+' · Ürüne özel fiyatın bağlı olduğu fiyat tipi bulunamadı.');
+ if(groups.length&&!data.dealers?.length)warnings.push('Bayi başvuru formu taslakta kapalı.');
+ if(tool==='dealers'){
+  const liveGroups=new Set(info.groups||[]);
+  const missing=(info.inbox||[]).filter(row=>row.state==='Onaylı'&&!liveGroups.has(row.group));
+  if(missing.length)warnings.push(missing.length+' onaylı bayinin grubu yayında yok. Grup seçimini kontrol edin.');
+ }
+ for(const text of warnings){
+  const row=document.createElement('p');
+  row.textContent=text;summary.append(row);
+ }
+ if(warnings.length)label.textContent+=' · '+warnings.length+' uyarı';
  if(tool==='dealers'){
   const live=document.createElement('p');
   live.textContent='Onay için yayımlanmış gruplar · '+(info.groups?.join(' · ')||'Henüz grup yok');
@@ -125,15 +214,38 @@ module.exports=function salesExtra({change,once}){
    msg.textContent=bad?bad+' satır hatalı. Dosyayı düzeltip yeniden seçin.':pending.length?pending.length+' kayıt değişecek.':'Yeni veya değişmiş kayıt yok.';
    apply.hidden=!pending.length;guard(!!pending.length);
 `);
-  return s+'\n'+inspectContacts.toString()+'\n'+guestSelection.toString()+'\n';
+  s=once(s,' let pending=[];',' addressCheck(tools,info,report);\n let pending=[];');
+  return s+'\n'+[inspectContacts,guestSelection,auditAddresses,addressCheck].map(fn=>fn.toString()).join('\n')+'\n';
  });
  change('website-desk.js',s=>{
   s=once(s,'customerDesk(ctx,info,reportTable);return;', "customerDesk(ctx,info,tool==='receivables'?reportTable:reportGrid);return;");
   s=once(s," if(tool==='cartLinks'||tool==='orderEntry'){"," if(tool==='openCarts')return activeCarts(box,info);\n if(tool==='cartLinks'||tool==='orderEntry'){");
   s=once(s,'function editor(ctx,{spec:[limit,fields],library}){','function editor(ctx,details){\n const {spec:[limit,fields],library}=details;');
-  s=once(s,' function paint(reveal=-1){',` function paint(reveal=-1){
-  if(['dealers','dealerGroups','dealerFields','priceTypes','dealerPrices'].includes(tool))dealerSummary(box,tool,modules,rows,details);`);
-  return s+'\n'+activeCarts.toString()+'\n'+dealerSummary.toString()+'\n';
+  s=once(s,' function paint(reveal=-1){',` if(['dealers','dealerGroups','dealerFields','priceTypes','dealerPrices'].includes(tool)){
+  details.refreshDealerSummary=()=>dealerSummary(box,tool,modules,rows,details);
+ }
+ function paint(reveal=-1){
+  details.refreshDealerSummary?.();`);
+  s=once(s,'    const messages=info.inbox;',`    const messages=info.inbox;
+    if(tool==='requests'||tool==='restock')await requestBalances(messages,data,scope);`);
+  s=once(s,'const detail=[row.check,',`const detail=[tool==='dealers'&&row.group?'Grup · '+row.group:'',row.check,`);
+  s=once(s,'<select aria-label="Bayi grubu">','<select aria-label="Bayi grubu"><option value="">Grup seçin</option>');
+  s=once(s,'     if(!r)return;e.target.disabled=true;',`     if(!r||logs.getAttribute('aria-busy')==='true')return;
+     const selected=e.target.parentElement.querySelector('select');
+     if(tool==='dealers'){
+      if(cmd==='approve'&&!selected?.value){
+       selected?.focus();logs.querySelector('[role=alert]').textContent='Önce yayımlanmış bir bayi grubu seçin.';return;
+      }
+      if(cmd==='approve'&&r.state==='Onaylı'&&!confirm(r.title+' · '+selected.value+' grubu için yeni kod üretildiğinde önceki kod iptal edilir. Devam edilsin mi?'))return;
+      if(r.state==='Onaylı'&&(cmd==='suspend'||cmd==='archive')&&!confirm(r.title+' için bayi erişimi kapanacak. Devam edilsin mi?'))return;
+     }
+     logs.setAttribute('aria-busy','true');logs.inert=true;e.target.disabled=true;`);
+  s=once(s,'}catch(error){logs.querySelector(\'[role=alert]\').textContent=error.message;e.target.disabled=false;}',` }catch(error){logs.querySelector('[role=alert]').textContent=error.message;e.target.disabled=false;}
+     finally{logs.removeAttribute('aria-busy');logs.inert=false;}`);
+  s=once(s,"notice.append(code,close);logs.prepend(notice);code.focus();","logs.inert=false;notice.append(code,close);logs.prepend(notice);code.focus();");
+  s=once(s,'page=Math.min(page,Math.max(0,Math.ceil(messages.length/20)-1));paintInbox();',`page=Math.min(page,Math.max(0,Math.ceil(messages.length/20)-1));paintInbox();
+      info.refreshDealerSummary?.();`);
+  return s+'\n'+[activeCarts,dealerSummary,requestBalances].map(fn=>fn.toString()).join('\n')+'\n';
  });
  change('website-basket.js',s=>{
   s=once(s,' const draw=()=>{'," if(tool==='cartLinks')basketSearch(form);\n const draw=()=>{");

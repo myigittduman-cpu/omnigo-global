@@ -4,6 +4,7 @@ const path=require('node:path');
 const assert=require('node:assert/strict');
 const crypto=require('node:crypto');
 const JSZip=require('jszip');
+const filters=require('./store-filters.cjs');
 const campaigns=require('./campaigns.cjs');
 const {checkout}=require('./commerce.cjs');
 const digest=b=>crypto.createHash('sha256').update(b).digest('hex');
@@ -268,7 +269,7 @@ async function build(source,target) {
     "  find('meta[property=\"og:title\"]')?.setAttribute('content',document.title);\n"+
     "  find('meta[name=description]')?.setAttribute('content',String(seo?.description||item?.description||item?.title||model.s.heroTitle||model.s.brand).slice(0,180));\n"+
     "  const photo=find('meta[property=\"og:image\"]');\n  if(photo)photo.content=model.media[item?.imageKey]||model.media[model.s.images.banner]||'';\n }");
-  put(oldShop+'fiesta-store.js',campaigns.storefront(storefront,once));
+  put(oldShop+'fiesta-store.js',filters.storefront(campaigns.storefront(storefront,once),once));
   const baseStyle=oldShop+'fa261230-store.css';
   put(baseStyle,(await zip.file(baseStyle).async('string'))+'\n'+await read('catalog.css')+'\n.fa-shipping-target{margin:12px auto;padding:12px 16px;border:1px solid #e7d9b5;background:#fffaf0;color:#15233a;text-align:center;border-radius:10px;font-size:14px;max-width:100%;box-sizing:border-box}');
   const dictionary=(await read('terms.js')).replaceAll('export ','');
@@ -282,7 +283,7 @@ async function build(source,target) {
   let listing=storeView(await zip.file(oldShop+'fiesta-store-view.js').async('string'));
   listing=once(listing,"!label||p.title.toUpperCase().startsWith(label+' ')",
     "!label||p.title.toUpperCase().startsWith(label+' ')||shop.brands.some(b=>b.name===label&&p.brandId===b.id)");
-  put(oldShop+'fiesta-store-view.js',campaigns.listing(listing,once));
+  put(oldShop+'fiesta-store-view.js',filters.listing(campaigns.listing(listing,once),once));
   const shopFiles=new Map();
   for(const [name,item] of Object.entries(zip.files)){
     if(!item.dir&&name.startsWith(oldShop))shopFiles.set(name.slice(oldShop.length),await item.async('nodebuffer'));
