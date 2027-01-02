@@ -42,8 +42,9 @@ async function fiestaProductPage(request,env) {
      if(!pattern.test(html))throw Error('Changed storefront template');
      html=html.replace(pattern,()=>value);
    };
-   const canonical=address(p.key),title=esc(p.title)+' | Fiesta Ankastre';
-   const description=esc(String(p.description||p.specifications||p.title).replace(/\s+/g,' ').trim().slice(0,180));
+   const seo=site.modules?.productSeo?.find(row=>row.product===p.key);
+   const canonical=address(p.key),title=seo?.title?esc(seo.title):esc(p.title)+' | Fiesta Ankastre';
+   const description=esc(String(seo?.description||p.description||p.specifications||p.title).replace(/\s+/g,' ').trim().slice(0,180));
    const raw=media[p.imageKey];
    const photo=typeof raw==='string'&&/^(?:https:\/\/portal\.omnigoglobal\.com)?\/api\/website-public\/media\?/.test(raw)
      ?esc(new URL(raw,'https://portal.omnigoglobal.com').href):'';

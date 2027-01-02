@@ -3,11 +3,11 @@ const test=require('node:test'),assert=require('node:assert/strict');
 const vm=require('node:vm'),fs=require('node:fs/promises'),path=require('node:path');
 const domain='https://www.fiestaankastre.com', key='1'.repeat(64), other='2'.repeat(64);
 const html='<title>Store</title><link rel="canonical"><meta name="description"><meta property="og:title"><meta property="og:url"><meta property="og:image"><main tabindex="-1">Home</main>';
-async function fixture(catalog=[{key,title:'<test> $&',sku:'X',specifications:'A: "1"',imageKey:'test'},{key:other,title:'Other'}]){
+async function fixture(catalog=[{key,title:'<test> $&',sku:'X',specifications:'A: "1"',imageKey:'test'},{key:other,title:'Other'}],modules={}){
  const context={Request,Response,Headers,URL,domain,festSite:'demo',publicFiestaCatalog:async req=>{
    assert.equal(req.url,domain+'/api/website-public?site=demo');
    assert(!req.headers.has('cookie'));
-   return Response.json({site:{catalog},stockFlags:{[other]:false},media:{test:'javascript:void(0)'}});
+   return Response.json({site:{catalog,modules},stockFlags:{[other]:false},media:{test:'javascript:void(0)'}});
  }};
  const route=vm.runInNewContext(await fs.readFile(path.join(__dirname,'product-pages.js'),'utf8')+';fiestaProductPage',context);
  return (p,method='GET')=>route(new Request(domain+p,{method,headers:{cookie:'example=yes'}}),
@@ -37,4 +37,12 @@ test('Invalid catalog never produces a partial sitemap',async()=>{
   assert.equal(response.status,503);
   assert.equal(response.headers.get('x-robots-tag'),'noindex');
  }
+});
+
+test('SEO overrides are published per product and cannot replace visible product information',async()=>{
+ const get=await fixture(undefined,{productSeo:[{product:key,title:'Özel <ürün>',description:'Ölçü "A"'}]});
+ const page=await (await get('/urun/'+key)).text();
+ assert(page.includes('<title>Özel &lt;ürün&gt;</title>')&&page.includes('content="Ölçü &quot;A&quot;"'));
+ assert(page.includes('<h1>&lt;test&gt; $&amp;</h1>'));
+ assert(!(await (await get('/urun/'+other)).text()).includes('Özel'));
 });

@@ -4,6 +4,7 @@ const path=require('node:path');
 const assert=require('node:assert/strict');
 const crypto=require('node:crypto');
 const JSZip=require('jszip');
+const campaigns=require('./campaigns.cjs');
 const {checkout}=require('./commerce.cjs');
 const digest=b=>crypto.createHash('sha256').update(b).digest('hex');
 const extras={
@@ -219,7 +220,7 @@ async function build(source,target) {
   for(const file of scripts)files.set(file,Buffer.from(await read(file)));
   const css=(await Promise.all(['console.css','content-nav.css','products.css','sections.css'].map(read))).join('\n');
   change('website-management.css',s=>s+'\n'+css+'\n'+themes);
-  for(const extend of [require('./desks.cjs'),require('./reports.cjs'),require('./sales.cjs')])extend({change,once,files});
+  for(const extend of [require('./desks.cjs'),require('./reports.cjs'),require('./sales.cjs'),campaigns.panel,require('./sales-extra.cjs'),require('./design-extra.cjs')])extend({change,once,files});
   const app='admin/ui/panel-'+digest(Buffer.concat([...files.values()])).slice(0,10)+'/';
   const put=(name,content)=>zip.file(name,content,{date:new Date('2026-01-01T00:00:00Z'),createFolders:false});
   zip.remove(oldApp);
@@ -256,15 +257,15 @@ async function build(source,target) {
   const setTitle=" document.title=model.s.brand+' | '+result.title;";
   storefront=once(storefront,setTitle,setTitle+
     "\n if(!preview){\n  const item=result.kind==='product'&&model.items.get(result.id);\n"+
-    "  const canonical=location.origin+(item?'/urun/'+item.key:'/');\n"+
+    "  const seo=item&&model.s.modules?.productSeo?.find(r=>r.product===item.key);\n  if(seo?.title)document.title=seo.title;\n  const canonical=location.origin+(item?'/urun/'+item.key:'/');\n"+
     "  find('link[rel=canonical]')?.setAttribute('href',canonical);\n"+
     "  find('meta[property=\"og:url\"]')?.setAttribute('content',canonical);\n"+
     "  find('meta[property=\"og:title\"]')?.setAttribute('content',document.title);\n"+
-    "  find('meta[name=description]')?.setAttribute('content',String(item?.description||item?.title||model.s.heroTitle||model.s.brand).slice(0,180));\n"+
+    "  find('meta[name=description]')?.setAttribute('content',String(seo?.description||item?.description||item?.title||model.s.heroTitle||model.s.brand).slice(0,180));\n"+
     "  const photo=find('meta[property=\"og:image\"]');\n  if(photo)photo.content=model.media[item?.imageKey]||model.media[model.s.images.banner]||'';\n }");
-  put(oldShop+'fiesta-store.js',storefront);
+  put(oldShop+'fiesta-store.js',campaigns.storefront(storefront,once));
   const baseStyle=oldShop+'fa261230-store.css';
-  put(baseStyle,(await zip.file(baseStyle).async('string'))+'\n'+await read('catalog.css'));
+  put(baseStyle,(await zip.file(baseStyle).async('string'))+'\n'+await read('catalog.css')+'\n.fa-shipping-target{margin:12px auto;padding:12px 16px;border:1px solid #e7d9b5;background:#fffaf0;color:#15233a;text-align:center;border-radius:10px;font-size:14px;max-width:100%;box-sizing:border-box}');
   const dictionary=(await read('terms.js')).replaceAll('export ','');
   const store=once(await read('account.js'),"  'use strict';","  'use strict';\n"+dictionary),style=await read('account.css');
   const assets=oldShop+'account-'+digest(store+style).slice(0,12);
@@ -276,7 +277,7 @@ async function build(source,target) {
   let listing=storeView(await zip.file(oldShop+'fiesta-store-view.js').async('string'));
   listing=once(listing,"!label||p.title.toUpperCase().startsWith(label+' ')",
     "!label||p.title.toUpperCase().startsWith(label+' ')||shop.brands.some(b=>b.name===label&&p.brandId===b.id)");
-  put(oldShop+'fiesta-store-view.js',listing);
+  put(oldShop+'fiesta-store-view.js',campaigns.listing(listing,once));
   const shopFiles=new Map();
   for(const [name,item] of Object.entries(zip.files)){
     if(!item.dir&&name.startsWith(oldShop))shopFiles.set(name.slice(oldShop.length),await item.async('nodebuffer'));
