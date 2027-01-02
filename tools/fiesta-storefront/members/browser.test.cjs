@@ -11,11 +11,14 @@ async function run(){
  const panelRoot=worker.match(/appRoot="([^"]+)"/)[1];
  const pageData=JSON.parse(await fs.readFile(process.argv[3],'utf8'));
  const base='https://www.fiestaankastre.com';
+ const defs=process.argv[4]?JSON.parse((await fs.readFile(process.argv[4],'utf8')).split("<<<'JSON'")[1].split('\nJSON,')[0]):null;
+ const {sample}=require('./services.test.cjs');
  const data={...pageData,company:4,domain:'www.fiestaankastre.com',version:1,publishedVersion:1,updated:new Date().toISOString()};
  const member={name:'Örnek Müşteri',email:'test@example.invalid',status:'active',id:1,revision:1,created:1760000000};
  const browser=await chromium.launch({channel:'msedge',headless:true,args:['--disable-background-networking','--disable-component-update','--disable-sync','--host-resolver-rules=MAP * ~NOTFOUND','--no-first-run']});
  try{
   for(const [width,height] of [[1440,960],[390,844],[844,390],[320,700],[320,568],[568,320],[360,640],[667,375],[1024,768],[1920,1080],[1101,760],[1001,760],[791,768],[375,667],[541,720],[1280,800],[1536,864],[360,671],[1024,740],[1366,768],[412,791],[375,600]]){
+   if(process.env.OG_FORMS_ONLY&&![390,1440].includes(width))continue;
    const context=await browser.newContext({viewport:{width,height},serviceWorkers:'block'});
    const page=await context.newPage(), errors=[];
    let entered=false,remembered;
@@ -27,9 +30,13 @@ async function run(){
      if(url.origin!==base)return route.abort();
      const json=body=>route.fulfill({json:body});
      if(p==='/api/website-public')return json(pageData);
+     if(p==='/api/website-public/orders'&&q.has('quote')){
+       const amount=req.postDataJSON().city==='Kayseri'?7000:8000;
+       return json({unitPrices:{example:amount},subtotalCents:amount,totalCents:amount,shippingCents:0,discountCents:0,stockReady:true,regionalCity:amount===7000?'Kayseri':null});
+     }
      if(p==='/api/shop-account'){
        const {action}=req.postDataJSON();
-       if(action==='options')return json({words:[]});
+       if(action==='options')return json({words:[{label:'register',value:'Üye ol'},{label:'verify',value:'Güvenlik kodu'}]});
        if(action==='code')return json({sent:true});
        if(action==='login')remembered=req.postDataJSON().remember;
        if(action==='login'||action==='register')entered=true;
@@ -43,6 +50,14 @@ async function run(){
        if(q.get('desk')==='shoppers')return json({items:[member],more:false});
        if(q.get('desk')==='shopMetrics')return json({members:{total:1,logins:1,registrations:1},sales:{net:100,gross:100,valid:1},pending:{requests:1,restock:1,reviews:0}});
        if(q.get('desk')==='memberLog')return json({items:[]});
+       const tool=q.get('desk')??'';
+       if(tool.startsWith('service')&&defs){
+         const spec=defs[tool.slice(7)];
+         if(req.method()==='PATCH')return json(req.postDataJSON().validateOnly?{validation:'Fixture'}:{});
+         return json({spec,draft:{revision:1,values:sample(spec).map(v=>v==='sample'?data.site.catalog[0].key:v)}});
+       }
+       if(tool==='cache')return json({spec:[1,{minutes:'minutes'}],library:[]});
+       if(tool==='mediaEpoch')return json({version:req.method()==='PATCH'?1:0});
        if(q.has('desk'))return json({version:0,rows:[]});
        // Exercise a full-size editor on desktop. Keep repeated responsive checks light.
        const model=width!==1440&&page.url().endsWith('/admin/urunler')?{...data,site:{...data.site,catalog:data.site.catalog.slice(0,6)}}:data;
@@ -88,6 +103,8 @@ async function run(){
     await page.locator('dialog [data-account=register]').click();
     await check('store');
     const form=page.locator('#fa-account');
+    await form.locator('h2').filter({hasText:'Üye ol'}).waitFor();
+    await form.locator('label').filter({hasText:'Güvenlik kodu'}).waitFor();
     await drawer('register');
     await form.locator('[name=name]').fill(member.name);
     await form.locator('[name=email]').fill(member.email);
@@ -124,6 +141,25 @@ async function run(){
       assert.equal(entered,false);
     }
     if(![1440,390,844,1024,1920].includes(width)&&height!==700){console.log(width,height,'PASS storefront');continue;}
+    if(width===1440||width===390){
+      await page.evaluate(async root=>{
+        const {checkoutView,orderController}=await import(root+'fiesta-checkout.js');
+        const items=new Map([['example',{key:'example',priceCents:8000,title:'Demo'}]]);
+        const cart=new Map([['example',1]]),store={items,data:{version:1},s:{checkout:{terms:'Test'}}};
+        document.getElementById('app').innerHTML=checkoutView(store,cart,()=>'');
+        orderController({preview:false,cart,credential:()=>'',save:()=>{}}).connect(document.querySelector('[data-web-order-form]'),store);
+      },panelRoot);
+      await page.locator('[data-total="8000"]').waitFor();
+      const city=page.locator('[name=city]');
+      assert.equal(await city.locator('option').count(),82);
+      await city.selectOption({label:'Kayseri'});
+      await page.locator('[data-total="7000"] .fa-region').waitFor();
+      assert.match(await page.locator('[data-quoted-line]').innerText(),/70/);
+      assert.equal(await page.locator('[data-quoted-line]').innerText(),await page.locator('[data-subtotal]').innerText());
+      await city.selectOption({label:'Sivas'});
+      await page.locator('[data-total="8000"]').waitFor();
+      await check('price');
+    }
     await page.goto(base+'/admin/urunler/katalog-kontrolu');
     await page.locator('#catalog-audit').waitFor();
     await page.locator('[aria-label="Taslak ürünler"] tbody tr').first().waitFor();
@@ -179,6 +215,30 @@ async function run(){
       return siteDirectory(4,site,false).flatMap(group=>group.sections.flatMap(s=>s.items.map(item=>[item.title,item.href&&siteLink(item.href)])));
     },{root:panelRoot,site:data.key});
     assert(!links.some(l=>!l[1]),JSON.stringify(links.filter(l=>!l[1])));
+    assert.equal(new Set(links.map(l=>l[1])).size,170);
+    if(width===1440||width===390){
+      const visit=async title=>page.goto(base+links.find(l=>l[0]===title)[1]);
+      await visit('Tema Yönetimi');
+      await page.locator('.og-theme-choice input[value=graphite]').check();
+      await page.getByRole('button',{name:'Mağazaya uygula'}).click();
+      await page.locator('.desk [role=status]').filter({hasText:'Antrasit'}).waitFor();
+      await check('theme');
+      await visit('Bölgesel Fiyat Yönetimi');
+      await page.locator('[data-lines] input[name=enabled]').check();
+      await check('regional');
+      await visit('Önbellek Yönetimi');
+      await page.getByRole('button',{name:'Görselleri yenile'}).click();
+      await page.locator('.desk [role=status]').filter({hasText:'güncellendi'}).waitFor();
+      await check('media');
+      if(defs){
+        for(const spec of Object.values(defs)){
+          await visit(spec[0]);
+          await page.getByRole('button',{name:'Ayarları test et'}).click();
+          await page.locator('.og-diagnostic').filter({hasText:'Fixture'}).waitFor();
+          await check('provider-'+spec[0].slice(0,4));
+        }
+      }
+    }
     for(const path of ['/admin/interaktif/kargo-bolge-ve-dil/dil-kelime-yonetimi','/admin/raporlar/satis']){
       await page.goto(base+path);
       await page.locator(path.endsWith('satis')?'.og-numbers':'[data-lines]').waitFor();
@@ -196,7 +256,7 @@ async function run(){
     }
     console.log(width,height,'PASS',links.length,'menu actions');
    }catch(e){
-    console.error('At',width,page.url(),(await page.locator('body').innerText({timeout:500}).catch(()=>'' )).slice(0,240));throw e;
+    console.error('At',width,page.url(),(await page.locator('body').innerText({timeout:500}).catch(()=>'' )).slice(-400));throw e;
    }finally{await context.close();}
   }
  }finally{await browser.close();}

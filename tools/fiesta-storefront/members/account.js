@@ -149,15 +149,7 @@
   mount();
   const initialHash=location.hash;
   api('options').then(({landing,words})=>{
-    for(const {label,value} of words)if(Object.hasOwn(titles,label)){
-      const span=document.createElement('span');
-      span.textContent=value;titles[label]=span.innerHTML;
-    }
-    if(words.length){
-      const tools=document.querySelector('.fa-member');
-      if(tools)delete tools.dataset.state;
-      mount();
-    }
+    applyTerms(words);
     if(location.pathname==='/'&&!initialHash&&!location.hash&&['catalog','contact'].includes(landing))location.replace('#'+landing);
   }).catch(()=>{ /* Offline storefronts retain their default labels. */ });
   const container=document.querySelector('#app');

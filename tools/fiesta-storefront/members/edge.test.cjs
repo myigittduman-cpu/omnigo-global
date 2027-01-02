@@ -6,6 +6,27 @@ const vm=require('node:vm');
 const host='www.fiestaankastre.com';
 const root='https://'+host;
 const secret='a'.repeat(64);
+test('Only public events and same-site published paths are forwarded',async()=>{
+  let calls=0,settings={robots:'User-agent: *',redirects:[{path:'/legacy',to:'/store'},{path:'/old',to:'//outside.invalid'}]};
+  const api=vm.runInNewContext(fs.readFileSync(__dirname+'/public-actions.js','utf8')+'\n;({shopEvent,shopPublication})',{
+    URL,Response,AbortSignal,festApi:'https://example.invalid',fetch:async (url,options)=>{
+      calls++;
+      return Response.json(options.method?{received:true,secret}:settings);
+    }
+  });
+  assert.equal((await api.shopEvent({channel:'shop-account',kind:'reviews',consent:true})).status,422);
+  assert.equal((await api.shopEvent({kind:'subscribers',consent:false})).status,422);
+  assert.equal(calls,0);
+  const reply=await api.shopEvent({kind:'reviews',consent:true});
+  assert.deepEqual(await reply.json(),{received:true});
+  const page=pathname=>api.shopPublication(new Request(root+pathname+'?term=query'),pathname);
+  assert.equal(await page('/admin/login'),null);
+  assert.equal(await page('/api'),null);
+  assert.equal(await page('/old'),null);
+  assert.equal((await page('/legacy')).headers.get('location'),root+'/store');
+  assert.equal(await (await page('/robots.txt')).text(),settings.robots);
+  assert.equal((await page('/llms.txt')).status,404);
+});
 const mockCalls=[];
 const worker=vm.runInNewContext(fs.readFileSync(__dirname+'/edge.js','utf8')+'\nshopperAccount',{
     Headers,URL,Response,AbortSignal,privateHeaders:{'Cache-Control':'no-store'},loginSite:{host},festApi:'https://example.invalid',

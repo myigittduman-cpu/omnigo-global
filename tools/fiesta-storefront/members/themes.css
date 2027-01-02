@@ -1,0 +1,16 @@
+:root[data-og-theme="graphite"],.og-theme-choice[data-og-theme="graphite"] {
+  --navy:#202224;--deep:#151617;--ink:#292a2c;--muted:#55595c;--gold:#dabe84;--bright:#f2dcaf;--bronze:#815821;--line:#e3dfd6;
+}
+:root[data-og-theme="ocean"],.og-theme-choice[data-og-theme="ocean"] {
+  --navy:#133342;--deep:#092631;--ink:#183446;--muted:#4c6672;--gold:#b2dedc;--bright:#c9ebe6;--bronze:#206666;--line:#d1e4e8;
+}
+.og-themes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr));gap:16px;margin:18px 0}
+.og-themes .og-theme-choice{display:grid;min-width:0;border:1px solid #d8dfeb;border-radius:12px;overflow:hidden;background:white;color:var(--ink,#15243a);gap:0;cursor:pointer}
+.og-theme-choice .og-sample{display:flex;align-items:center;justify-content:space-between;padding:18px;background:var(--navy,#101a2c);color:white;font-size:18px}
+.og-sample span{background:var(--gold,#dfbf80);padding:6px 12px;border-radius:6px;color:var(--deep,#0b1423);font-size:13px}
+.og-themes .og-theme-choice:has(:checked){border-color:#94703c;box-shadow:0 0 0 1px #94703c}
+.og-themes .og-theme-choice>span{display:flex;align-items:center;gap:10px;padding:16px}
+.og-theme-choice input[type=radio],.og-member-toolbar input[type=checkbox]{width:18px;height:18px;min-width:18px;accent-color:#183353}
+.og-diagnostic:not(:empty){background:#f3f6fa;color:#162d46;border-left:3px solid #caa766;padding:12px;line-height:1.5}
+.og-member-toolbar label{min-width:0;max-width:100%}
+.og-member-toolbar :is(input,select){max-width:100%}

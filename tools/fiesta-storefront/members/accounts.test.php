@@ -3,7 +3,16 @@ declare(strict_types=1);
 namespace Omnigo;
 require_once $argv[1].'/Http.php';
 require_once $argv[1].'/DeliveryCipher.php';
+require_once $argv[1].'/WebsitePricing.php';
 require_once __DIR__.'/WebsiteShoppers.php';
+final class Database {
+    public function __construct(public \PDO $db){}
+    public function all(string $sql,array $params):array {
+        $get=$this->db->prepare($sql);
+        $get->execute($params);
+        return $get->fetchAll(\PDO::FETCH_ASSOC);
+    }
+}
 function check(bool $ok):void {if(!$ok)throw new \RuntimeException('Check failed on line '.debug_backtrace(0,1)[0]['line']);}
 function rejects(int $expected, callable $call):void {
     try{$call();}catch(HttpError $error){check($expected===$error->getCode());return;}
@@ -50,6 +59,47 @@ $transition('archived');
 rejects(409,fn()=>$store->manage(['action'=>'create']+$fixture));
 $store->manage(['action'=>'create','email'=>'new@example.invalid']+$fixture);
 check(count($store->customers(0)['items'])===2);
+$today=(new \DateTimeImmutable('today',new \DateTimeZone('Europe/Istanbul')))->format('m-d');
+$store->manage(['action'=>'update','birthday'=>'2000-'.$today]+$store->customers(0)['items'][0]);
+$birthdays=$store->birthdays(['rows'=>[['new@example.invalid','test',2]]]);
+check(count($birthdays['rows'])===1&&$birthdays['rows'][0][2]===0);
+check(count($store->customerSheet(['new@example.invalid'=>[],'visitor@example.invalid'=>[]],true))===1);
+$orders=new Database(new \PDO('sqlite::memory:'));
+$orders->db->exec('CREATE TABLE website_orders(project_key TEXT,order_key TEXT,payload TEXT,status TEXT,method TEXT,total_cents INTEGER,created TEXT)');
+$insert=$orders->db->prepare("INSERT INTO website_orders VALUES(?,?,'','paid','paytr',100,'2026-12-01')");
+for ($i=0;$i<502;$i++) $insert->execute(['first',(string)$i]);
+$insert->execute(['second','x']);
+$orders->db->exec("UPDATE website_orders SET status='cancelled' WHERE order_key='1'");
+$seen=iterator_to_array(WebsiteShoppers::orders($orders,'first'));
+check(count($seen)===501&&count(array_unique(array_column($seen,'order_key')))===501);
+$market=['catalog'=>[['sku'=>'M11','key'=>'example','title'=>'Sample','priceCents'=>10000],['sku'=>'M22','key'=>'blank','title'=>'Zero','priceCents'=>0]],
+    'modules'=>['regions'=>[['name'=>'İç Anadolu','cities'=>'Kayseri, Ankara','fee'=>300]],'pickup'=>[['name'=>'Shop','city'=>'Ankara']]]];
+$choice=['city'=>'KAYSERİ','district'=>'','pickup'=>'','coupon'=>'','source'=>'','campaign'=>''];
+$quote=fn($opts=[],$final=false)=>$store->regionalQuote($market,['example'=>2],'bankTransfer',$opts+$choice,$final);
+$rule=['sku'=>'M11','amount'=>'80.25','region'=>'Kayseri'];
+$store->options('localPrices',['version'=>0,'rows'=>[$rule]],$market);
+check($quote()['totalCents']===20300);
+foreach([['sku'=>'M22'],['region'=>'Berlin'],['amount'=>'0.00'],['sku'=>'unknown']] as $bad) {
+    rejects(422,fn()=>$store->options('localPrices',['version'=>1,'rows'=>[$bad+['enabled'=>true]+$rule]],$market));
+}
+$active=['enabled'=>true]+$rule;
+$store->options('localPrices',['version'=>1,'rows'=>[['amount'=>'85','region'=>'İç Anadolu']+$active,$active]],$market);
+check($quote()['totalCents']===16350&&$quote()['unitPrices']['example']===8025);
+check($quote([],true)['totalCents']===$quote()['totalCents']);
+check($quote(['city'=>'Ankara'])['totalCents']===17300);
+check($quote(['pickup'=>'Shop'])['totalCents']===17000);
+check($quote(['city'=>'İstanbul'])['totalCents']===20000);
+check($quote(['city'=>''])['subtotalCents']===20000);
+rejects(422,fn()=>$quote(['city'=>''],true));
+rejects(422,fn()=>$quote(['city'=>'Berlin'],true));
+check($other->regionalQuote($market,['example'=>2],'bankTransfer',$choice,true)['totalCents']===20300);
+$card=['PayTR','100','20','15.50','2025-01-01','2099-12-31'];
+check(WebsiteShoppers::cardDiscount($quote(),$card)['totalCents']===14800);
+check(WebsiteShoppers::cardDiscount(['coupon'=>'TEST']+$quote(),$card)['discountCents']===0);
+check(WebsiteShoppers::cardDiscount($quote(),null)['totalCents']===16350);
+check($store->options('mediaEpoch',['version'=>0])['version']===1);
+rejects(409,fn()=>$store->options('mediaEpoch',['version'=>0]));
+echo "OK: TR quotes, region precedence, order total, pickup, card, customer reports, cache\n";
 $words=['version'=>0,'rows'=>[['label'=>'register','value'=>'Üye ol']]];
 check($store->options('words',$words)['version']===1);
 check($store->options('words')['rows']===$words['rows']);

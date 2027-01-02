@@ -4,14 +4,16 @@ const path=require('node:path');
 const assert=require('node:assert/strict');
 const crypto=require('node:crypto');
 const JSZip=require('jszip');
+const {checkout}=require('./commerce.cjs');
 const digest=b=>crypto.createHash('sha256').update(b).digest('hex');
 const extras={
-  connection:['3-1','omnigo-yonetimi'],localPrices:['3-4','bolgesel-fiyat-yonetimi'],
+  storeTheme:['2-3','tema-yonetimi'],connection:['3-1','omnigo-yonetimi'],localPrices:['3-4','bolgesel-fiyat-yonetimi'],
   customs:['3-4','gumruk-vergisi'],geo:['3-4','ip-yonlendirme'],words:['3-4','dil-kelime-yonetimi']
 };
 function addPaths(s) {
   const marker='"/admin":"/website-management.html"';
   const pairs=Object.entries(extras).map(([tool,[section,slug]])=>{
+    if(tool==='storeTheme')return '"/admin/tasarim/tema-ve-gorunum/tema-yonetimi":"/website-management.html?desk=storeTheme&section=2-3"';
     const folder=section==='3-1'?'entegrasyon-ve-otomasyon':'kargo-bolge-ve-dil';
     return '"/admin/interaktif/'+folder+'/'+slug+'":"/website-management.html?desk='+tool+'&section='+section+'"';
   });
@@ -22,7 +24,7 @@ function once(text,before,after){
   return text.replace(before,()=>after);
 }
 function navigation(text){
-  return once(once(once(text,'Tema Özelleştirme@theme','Tema Düzenleyici@components|Tema Yönetimi@appearance|Tema Özelleştirme@theme'),
+  return once(once(once(text,'Tema Özelleştirme@theme','Tema Düzenleyici@components|Tema Yönetimi@desk-storeTheme|Tema Özelleştirme@theme'),
     'XML İşlemleri@desk-xml','Omnigo Yönetimi@desk-connection|XML İşlemleri@desk-xml'),
     'Bölge Yönetimi@desk-regions|Para Birimi Yönetimi@desk-currencies|Döviz Kurları@desk-rates',
     'Bölge Yönetimi@desk-regions|Bölgesel Fiyat Yönetimi@desk-localPrices|Gümrük Vergisi@desk-customs|IP Adresine göre Yönlendirme@desk-geo|Para Birimi Yönetimi@desk-currencies|Döviz Kurları@desk-rates|Dil Kelime Yönetimi@desk-words');
@@ -36,7 +38,16 @@ function management(text){
   return s.replace("['Tema ve marka',2]","['Tema ve marka',4]").replace("['Veri akışı',1]","['Veri akışı',2]").replace("['Para birimi ve kur',2]","['Bölgesel ayarlar',3],['Para birimi ve dil',3]");
 }
 function desk(s){
-  return once(s,'export async function mountDesk(ctx){',"export async function mountDesk(ctx){\n if(ctx.tool==='connection')return (await import('./console.js')).connection(ctx);\n if(['localPrices','customs','geo','words'].includes(ctx.tool))return (await import('./settings.js')).rules(ctx);");
+  s=once(s,'Bağımsız yayın paketi için kalıcı 301 yönlendirmeleri. Yalnız aynı alan adındaki yolları girin. Apache mod_rewrite gerekir.','Yayımlanınca aynı alan adındaki yollar arasında 301 yönlendirmesi yapılır. Yönetim, ödeme, dosya ve API yolları ayrılmıştır.');
+  s=once(s,'Bağımsız yayın paketindeki robots.txt içeriği. Ortak panel alan adını değiştirmez.','Yayın sonrası mağazanın /robots.txt adresinde gösterilir. Boş bırakırsanız standart içerik kullanılır.');
+  s=once(s,'Bağımsız yayın paketinin kök dizinindeki llms.txt içeriğini Markdown olarak düzenleyin.','Yayın sonrası mağazanın /llms.txt adresinde gösterilecek metni Markdown biçiminde hazırlayın.');
+  s="import {setupService,mediaControl} from './diagnostics.js';\n"+s;
+  s=once(s,"  editor(ctx,info);","  editor(ctx,info);\n  if(tool==='cache')await mediaControl(ctx);");
+  s=once(s," if(studio)mountFiestaStudio", " const extra=setupService({form,session,endpoint,tool,draft,values,guard});\n if(studio)mountFiestaStudio");
+  s=once(s,"{revision:draft.revision,values:input}","{revision:draft.revision,values:input,...extra()}");
+  s=once(s,"status.textContent='Taslak kaydedildi.';", "status.textContent=tool==='servicecardOffer'?(draft.enabled?'Kampanya etkin.':'Kampanya kapalı.'):'Taslak kaydedildi.';");
+  s=s.replaceAll("tool==='smsDraft'","tool==='servicesmsDraft'").replaceAll("tool==='cardOffer'","tool==='servicecardOffer'").replaceAll("['openCampaign','iyzCampaign']","['serviceopenCampaign','serviceiyzCampaign']");
+  return once(s,'export async function mountDesk(ctx){',"export async function mountDesk(ctx){\n if(ctx.tool==='storeTheme')return (await import('./diagnostics.js')).themePage(ctx);\n if(ctx.tool==='connection')return (await import('./console.js')).connection(ctx);\n if(['localPrices','customs','geo','words'].includes(ctx.tool))return (await import('./settings.js')).rules(ctx);");
 }
 async function build(source,target) {
   assert(source&&target&&path.resolve(source)!==path.resolve(target));
@@ -57,41 +68,81 @@ async function build(source,target) {
   change('website-directory.js',navigation);
   change('website-management.js',management);
   change('website-desk.js',desk);
+  change('website-basket.js',s=>{
+    s=once(s,"const url=new URL(data.publicUrl,location.origin);","const url=new URL('/',location.origin);");
+    s=once(s,"  if(tool==='orderEntry'){",`  if(methods.includes('paytr')&&cart.size&&(methods.length===1||tool==='cartLinks')){
+   link.innerHTML='<label>Güvenli sepet bağlantısı<input readonly value="'+esc(url.href)+'"></label><button type="button" data-copy>Bağlantıyı kopyala</button> <a target="_blank" rel="noopener" href="'+esc(url.href)+'">Sepeti aç →</a><p role="status">Teslimat bilgilerini müşteri tamamlar. Kart bilgileri yönetim paneline girilmez.</p>';
+   link.querySelector('button').onclick=async()=>{
+    try{await navigator.clipboard.writeText(url.href);link.querySelector('p').textContent='Bağlantı kopyalandı.';}
+    catch{link.querySelector('input').select();link.querySelector('p').textContent='Bağlantı seçildi. Kopyalamak için Ctrl+C kullanın.';}
+   };
+   return;
+  }
+  if(tool==='orderEntry'){
+   methods=methods.filter(m=>m!=='paytr');`);
+    return s;
+  });
+  change('website-customers.js',s=>once(s," const columns=info.head.slice(0,4);"," if(tool==='guests')return;\n const columns=info.head.slice(0,4);"));
+  const provinces=(await read('WebsiteShoppers.php')).match(/const PROVINCES='([^']+)'/)[1].split(',');
+  assert.equal(new Set(provinces).size,81);
+  files.set('provinces.js',Buffer.from('export const provinces='+JSON.stringify(provinces)+';'));
+  change('fiesta-checkout.js',s=>checkout(s,once,provinces));
   const storeView=s=>{
     const marker='const items=new Map(products.map(p=>[p.key,p]));';
+    s=once(s,marker,`if(typeof document!=='undefined'&&document.getElementById('app')){
+  document.documentElement.dataset.ogTheme=['graphite','ocean'].includes(source.storeTheme)?source.storeTheme:'classic';
+ }
+ if(Number.isSafeInteger(source.mediaEpoch)&&source.mediaEpoch>0){
+  const refresh=url=>typeof url==='string'&&url&&!url.startsWith('data:')?url+(url.includes('?')?'&':'?')+'ogv='+source.mediaEpoch:url;
+  for(const key of Object.keys(media))media[key]=refresh(media[key]);
+  for(const item of products){
+    if(item.cover)item.cover=refresh(item.cover);
+    if(item.large)item.large=refresh(item.large);
+    if(item.additional)item.additional=item.additional.map(refresh);
+  }
+ }
+ `+marker);
     return "import {applyVariantMedia} from './variant-media.js';\n"+once(s,marker,marker+'\n applyVariantMedia(items,media,s.modules?.variants,source.mediaRules);');
   };
   change('fiesta-store-view.js',storeView);
+  const themes=await read('themes.css');
+  if(files.has('fa261230-store.css'))change('fa261230-store.css',s=>s+'\n'+themes);
   function quick(file,marker){
     change(file,s=>"import {addQuickTools} from './quick-tools.js';\n"+once(s,marker,marker+'\n addQuickTools(session,data);'));
   }
   quick('website-orders.js',"const data=await session.request('/websites'+scope);");
   quick('website-builder.js','addWebLogout(session,async()=>!loading&&!uploads&&await guard.canLeave());');
-  const scripts=['customers.js','console.js','settings.js','quick-tools.css','quick-tools.js','variant-media.js'];
+  const scripts=['diagnostics.js','terms.js','customers.js','console.js','settings.js','quick-tools.css','quick-tools.js','variant-media.js'];
   for(const file of scripts)files.set(file,Buffer.from(await read(file)));
   const css=await read('console.css');
-  change('website-management.css',s=>s+'\n'+css);
+  change('website-management.css',s=>s+'\n'+css+'\n'+themes);
   const app='admin/ui/panel-'+digest(Buffer.concat([...files.values()])).slice(0,10)+'/';
   const put=(name,content)=>zip.file(name,content,{date:new Date('2026-01-01T00:00:00Z'),createFolders:false});
   zip.remove(oldApp);
   for(const [file,bytes] of files)put(app+file,file.endsWith('.js')?bytes.toString('utf8').replaceAll(oldApp,app):bytes);
   worker=addPaths(worker.replaceAll(oldApp,app));
-  worker=once(worker,'adminFiles=new Set([','adminFiles=new Set(['+scripts.map(v=>JSON.stringify(v)).join(',')+',');
+  worker=once(worker,'adminFiles=new Set([','adminFiles=new Set(['+[...scripts,'provinces.js'].map(v=>JSON.stringify(v)).join(',')+',');
   worker=once(worker,"  if(pathname==='/api/website-public'&&['GET','HEAD'].includes(request.method))",
     "  if(pathname==='/api/shop-account')return shopperAccount(request);\n  if(pathname==='/api/website-public'&&['GET','HEAD'].includes(request.method))");
   const publicKeys='site,media,stockFlags,checkoutMethods';
   assert.equal(worker.split(publicKeys).length,3);
-  worker=worker.replaceAll(publicKeys,publicKeys+',mediaRules');
+  worker=worker.replaceAll(publicKeys,publicKeys+',mediaRules,mediaEpoch,storeTheme');
+  worker=once(worker,'cf:{cacheTtl:90,cacheEverything:true}',"cache:'no-store'");
   const routes=JSON.parse(await zip.file('_routes.json').async('string'));
   assert.deepEqual(routes.include,['/admin','/admin/*','/api','/api/*','/parasut-oauth-live','/parasut-oauth-live.html']);
-  routes.include.push('/sitemap.xml','/urun/*');
-  put('_routes.json',JSON.stringify(routes));
   // Never fall back to the old one-URL file when the dynamic route is unavailable.
   zip.remove('sitemap.xml');
   const accountRoute="  if(pathname==='/api/shop-account')return shopperAccount(request);";
   worker=once(worker,accountRoute,
     "  if(pathname==='/sitemap.xml'||pathname.startsWith('/urun/'))return fiestaProductPage(request,env);\n"+accountRoute);
-  put('_worker.js',worker+'\n'+await read('edge.js')+'\n'+await read('product-pages.js'));
+  worker=once(worker,"Number(request.headers.get('Content-Length'))>1024","Number(request.headers.get('Content-Length'))>9999");
+  worker=once(worker,"   return forwardProductInquiry(await request.json().catch(()=>null),festApi);",`   const event=await request.json().catch(()=>null);
+   if(event?.channel==='product-inquiry')return forwardProductInquiry(event,festApi);
+   return shopEvent(event);`);
+  worker=once(worker,"  try{return await env.ASSETS.fetch(request);}",`  const published=await shopPublication(request,pathname);
+  if(published)return published;
+  try{return await env.ASSETS.fetch(request);}`);
+  put('_worker.js',worker+'\n'+await read('edge.js')+'\n'+await read('public-actions.js')+'\n'+await read('product-pages.js'));
   const script=await zip.file(oldShop+'fiesta-store.js').async('string');
   const direct="const directKey=()=>/^\\/urun\\/([a-f0-9]{64})$/.exec(location.pathname)?.[1];";
   const routing=direct+"\nconst route=()=>preview?selection:location.hash.slice(1)||(directKey()?'product/'+directKey():'home');";
@@ -110,11 +161,14 @@ async function build(source,target) {
   put(oldShop+'fiesta-store.js',storefront);
   const baseStyle=oldShop+'fa261230-store.css';
   put(baseStyle,(await zip.file(baseStyle).async('string'))+'\n'+await read('catalog.css'));
-  const store=await read('account.js'),style=await read('account.css');
+  const dictionary=(await read('terms.js')).replaceAll('export ','');
+  const store=once(await read('account.js'),"  'use strict';","  'use strict';\n"+dictionary),style=await read('account.css');
   const assets=oldShop+'account-'+digest(store+style).slice(0,12);
   put(assets+'.js',store);put(assets+'.css',style);
   index=once(index,'</head>','<link rel="stylesheet" href="/'+assets+'.css"><script defer src="/'+assets+'.js"></script></head>');
+  put(oldShop+'fa261230-store.css',(await zip.file(oldShop+'fa261230-store.css').async('string'))+'\n'+themes);
   put(oldShop+'variant-media.js',await read('variant-media.js'));
+  put(oldShop+'fiesta-checkout.js',checkout(await zip.file(oldShop+'fiesta-checkout.js').async('string'),once,provinces));
   let listing=storeView(await zip.file(oldShop+'fiesta-store-view.js').async('string'));
   listing=once(listing,"!label||p.title.toUpperCase().startsWith(label+' ')",
     "!label||p.title.toUpperCase().startsWith(label+' ')||shop.brands.some(b=>b.name===label&&p.brandId===b.id)");
@@ -124,6 +178,7 @@ async function build(source,target) {
     if(!item.dir&&name.startsWith(oldShop))shopFiles.set(name.slice(oldShop.length),await item.async('nodebuffer'));
   }
   const shop='vitrin-'+digest(Buffer.concat([...shopFiles.values()])).slice(0,12)+'/';
+  put('_routes.json',JSON.stringify({version:1,include:['/*'],exclude:['/','/'+shop+'*','/belgeler/*','/fiesta-logo.webp','/fiesta-fa.svg','/fonts.css','/display-*','/inter-*']}));
   zip.remove(oldShop);
   for(const [file,bytes] of shopFiles)put(shop+file,/\.(js|css)$/.test(file)?bytes.toString('utf8').replaceAll(oldShop,shop):bytes);
   put('_headers',(await zip.file('_headers').async('string')).replaceAll(oldShop,shop));

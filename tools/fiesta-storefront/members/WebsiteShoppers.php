@@ -279,12 +279,23 @@ final class WebsiteShoppers
             COALESCE(SUM(last_login>=CAST(? AS INTEGER)),0) AS logins FROM shoppers',[$since,$since])->fetch();
     }
 
+    public static function orders(Database $db,string $project):\Generator
+    {
+        $last=null;
+        do {
+            $cursor=$last?' AND (created<? OR (created=? AND order_key<?))':'';
+            $params=$last?[$project,$last['created'],$last['created'],$last['order_key']]:[$project];
+            $orders=$db->all("SELECT project_key,order_key,payload,status,method,total_cents,created FROM website_orders
+                WHERE project_key=? AND status NOT IN ('cancelled','returned')".$cursor." ORDER BY created DESC,order_key DESC LIMIT 250",$params);
+            foreach ($orders as $row) yield $row;
+            $last=end($orders);
+        } while (count($orders)===250);
+    }
+
     public function buyers(Database $db): array
     {
-        $orders=$db->all("SELECT order_key,payload,total_cents,created FROM website_orders
-            WHERE project_key=? AND status NOT IN ('cancelled','returned') ORDER BY created DESC,order_key DESC LIMIT 501",[$this->project]);
         $buyers=[];
-        foreach (array_slice($orders,0,500) as $row) {
+        foreach (self::orders($db,$this->project) as $row) {
             $details=$this->cipher->open($this->company,$this->project.':'.$row['order_key'],$row['payload']);
             $buyer=$details['buyer'];
             $email=strtolower(trim($buyer['email']));
@@ -294,7 +305,51 @@ final class WebsiteShoppers
             $buyers[$email]['count']++;
             $buyers[$email]['totalCents']+=(int)$row['total_cents'];
         }
-        return ['rows'=>array_values($buyers),'truncated'=>count($orders)>500];
+        return ['rows'=>array_values($buyers),'truncated'=>false];
+    }
+
+    private function allMembers():\Generator
+    {
+        $cursor=0;
+        do {
+            $rows=$this->run('SELECT id,identity,profile,status,created,last_login,verified,revision FROM shoppers WHERE id>? ORDER BY id LIMIT 200',[$cursor])->fetchAll();
+            foreach ($rows as $row) {
+                $cursor=$row['id'];
+                yield $this->profile($row,true);
+            }
+        } while (count($rows)===200);
+    }
+
+    public function customerSheet(array $rows,bool $guests):array
+    {
+        foreach ($this->allMembers() as $member) {
+            $id=strtolower($member['email']);
+            if ($guests) { unset($rows[$id]);continue; }
+            if ($member['status']==='archived') continue;
+            $rows[$id]=[$member['name'],$member['email'],$member['phone']?:($rows[$id][2]??''),
+                ($member['city']??'')?:($rows[$id][3]??''),$rows[$id][4]??0,$rows[$id][5]??0];
+        }
+        return $rows;
+    }
+
+    public function birthdays(array $report):array
+    {
+        $today=new \DateTimeImmutable('today',new \DateTimeZone('Europe/Istanbul'));
+        $days=[];
+        for ($i=0;$i<=30;$i++) $days[$today->modify("+$i day")->format('m-d')]=$i;
+        $records=[];
+        foreach ($report['rows']??[] as $row) $records[strtolower($row[0])]=[...$row,'Abone'];
+        foreach ($this->allMembers() as $member) {
+            if ($member['status']!=='active'||empty($member['birthday'])) continue;
+            $date=substr($member['birthday'],-5);
+            $id=strtolower($member['email']);
+            $origin=isset($records[$id])?'Üye ve abone':'Üye';
+            unset($records[$id]);
+            if (isset($days[$date])) $records[$id]=[$member['email'],implode('.',array_reverse(explode('-',$date))),$days[$date],$origin];
+        }
+        usort($records,static fn($a,$b)=>$a[2]<=>$b[2]?:strcmp($a[0],$b[0]));
+        return ['head'=>['E-posta','Gün / Ay','Kalan gün','Kaynak'],'rows'=>$records,
+            'note'=>'Önümüzdeki 30 gün · Üyelik tek başına pazarlama izni vermez.'];
     }
 
     public function metrics(Database $db): array
@@ -325,11 +380,117 @@ final class WebsiteShoppers
     }
 
 
-    public function options(string $name,?array $input=null): array
+    public const PROVINCES='Adana,Adıyaman,Afyonkarahisar,Ağrı,Aksaray,Amasya,Ankara,Antalya,Ardahan,Artvin,Aydın,Balıkesir,Bartın,Batman,Bayburt,Bilecik,Bingöl,Bitlis,Bolu,Burdur,Bursa,Çanakkale,Çankırı,Çorum,Denizli,Diyarbakır,Düzce,Edirne,Elazığ,Erzincan,Erzurum,Eskişehir,Gaziantep,Giresun,Gümüşhane,Hakkari,Hatay,Iğdır,Isparta,İstanbul,İzmir,Kahramanmaraş,Karabük,Karaman,Kars,Kastamonu,Kayseri,Kırıkkale,Kırklareli,Kırşehir,Kilis,Kocaeli,Konya,Kütahya,Malatya,Manisa,Mardin,Mersin,Muğla,Muş,Nevşehir,Niğde,Ordu,Osmaniye,Rize,Sakarya,Samsun,Siirt,Sinop,Sivas,Şanlıurfa,Şırnak,Tekirdağ,Tokat,Trabzon,Tunceli,Uşak,Van,Yalova,Yozgat,Zonguldak';
+
+    private static function fold(string $name):string
+    {
+        return strtr(mb_strtolower(str_replace('İ','i',trim($name))),['ı'=>'i','ö'=>'o','ü'=>'u','ğ'=>'g','ç'=>'c','ş'=>'s','â'=>'a']);
+    }
+
+    private static function cents(string $amount):int
+    {
+        [$whole,$part]=array_pad(explode('.',$amount,2),2,'');
+        return (int)$whole*100+(int)str_pad($part,2,'0');
+    }
+
+    private static function regions(array $site):array
+    {
+        $groups=[];
+        foreach ($site['modules']['regions']??[] as $row) {
+            $groups[self::fold($row['name'])]=array_map([self::class,'fold'],explode(',',$row['cities']));
+        }
+        return $groups;
+    }
+
+    private static function provinces():array
+    {
+        $cities=explode(',',self::PROVINCES);
+        return array_combine(array_map([self::class,'fold'],$cities),$cities);
+    }
+
+    /** Apply the same published rules in the cart and the final locked order. */
+    public static function calculate(int $company,string $project,array $site,array $items,string $method,array $choices,bool $final,?array $tier):array
+    {
+        if (!FiestaWebOrders::matches($company,$project)) return WebsitePricing::quote($site,$items,$method,$choices,$final,$tier);
+        return self::open($company,$project)->regionalQuote($site,$items,$method,$choices,$final,$tier);
+    }
+
+    public function regionalQuote(array $site,array $items,string $method,array $choices,bool $final,?array $tier=null):array
+    {
+        $destination=$choices['city'];
+        if ($choices['pickup']!=='') {
+            $point=array_column($site['modules']['pickup']??[],null,'name')[$choices['pickup']]??null;
+            if (!$point) Http::fail(400,'Geçerli bir teslim noktası seçin.');
+            $destination=$point['city']??'';
+        }
+        $city=self::fold($destination);
+        $places=self::provinces();
+        if (($final||$city!==''||$choices['pickup']!=='')&&!isset($places[$city])) Http::fail(422,'Teslimat için Türkiye içinden bir il seçin.');
+        $choices['city']=$places[$city]??'';
+        $groups=self::regions($site);
+        $prices=[];
+        if ($city!=='') foreach ($this->options('localPrices')['rows'] as $rule) {
+            if (($rule['enabled']??false)!==true) continue;
+            $key=self::fold($rule['region']);
+            $sku=$rule['sku'];
+            // A province overrides a group. Ties follow the administrator's row order.
+            if ($key===$city) $prices[$sku]=self::cents($rule['amount']);
+            elseif (!isset($places[$key])&&in_array($city,$groups[$key]??[],true)) $prices[$sku]??=self::cents($rule['amount']);
+        }
+        $applied=[];
+        foreach ($site['catalog'] as $index=>$product) {
+            $sku=$product['sku'];
+            if (!isset($items[$product['key']],$prices[$sku])||$product['priceCents']<1) continue;
+            $site['catalog'][$index]['priceCents']=$prices[$sku];
+            $applied[]=$product['key'];
+        }
+        $result=WebsitePricing::quote($site,$items,$method,$choices,$final,$tier);
+        if ($method==='paytr'&&$choices['coupon']==='') {
+            $result=self::cardDiscount($result,$this->cardCampaign());
+        }
+        if ($applied) $result['regionalCity']=$choices['city'];
+        if (!$final) $result['unitPrices']=array_combine(array_keys($items),array_column($result['lines'],'unitCents'));
+        return $result;
+    }
+
+    private function cardCampaign():?array
+    {
+        $path=dirname(__DIR__).'/storage/web-services-'.$this->company.'-'.$this->project;
+        if (!is_file($path)) return null;
+        try {
+            $raw=file_get_contents($path);
+            if ($raw===false) throw new \RuntimeException();
+            $drafts=$this->cipher->open($this->company,'web-services:'.$this->project,$raw);
+            $offer=$drafts['cardOffer']??[];
+            return ($offer['enabled']??false)===true?$offer['values']:null;
+        } catch (Throwable) {
+            Http::fail(503,'Kart kampanyası kontrol edilemedi. Tekrar deneyin.');
+        }
+    }
+
+    public static function cardDiscount(array $quote,?array $offer):array
+    {
+        if (!$offer||strtolower($offer[0])!=='paytr'||$quote['coupon']!=='') return $quote;
+        $today=(new \DateTimeImmutable('today',new \DateTimeZone('Europe/Istanbul')))->format('Y-m-d');
+        $subtotal=$quote['subtotalCents'];
+        if ($offer[4]>$today||$offer[5]<$today||$subtotal<self::cents($offer[1])) return $quote;
+        $rate=self::cents($offer[2]);
+        $discount=min(self::cents($offer[3]),intdiv($subtotal,10000)*$rate+intdiv(($subtotal%10000)*$rate+5000,10000));
+        if ($discount<=$quote['discountCents']||$discount>=$subtotal) return $quote;
+        $quote['offer']='PayTR kart indirimi';
+        $quote['group']='cardOffer';
+        $quote['discountCents']=$discount;
+        $quote['totalCents']=$subtotal-$discount+$quote['shippingCents'];
+        return $quote;
+    }
+
+    public function options(string $name,?array $input=null,?array $published=null): array
     {
         $schema=[
             'localPrices'=>['region'=>60,'sku'=>100,'amount'=>12],
             'customs'=>['country'=>2,'rate'=>6],
+            'mediaEpoch'=>[],
+            'storeTheme'=>['scheme'=>16],
             'geo'=>['country'=>2,'target'=>20],
             'mediaRules'=>['photoKey'=>18,'value'=>12],
             'words'=>['label'=>24,'value'=>40]
@@ -338,9 +499,14 @@ final class WebsiteShoppers
         $raw=$this->run('SELECT value FROM preferences WHERE name=?',[$name])->fetchColumn();
         $current=$raw===false?['version'=>0,'rows'=>[]]:json_decode($raw,true,8,JSON_THROW_ON_ERROR);
         if ($input===null) return $current;
-        $rows=$input['rows']??null;
+        $rows=$name==='mediaEpoch'?[]:($input['rows']??null);
         if (!is_array($rows)||!array_is_list($rows)||count($rows)>100) Http::fail(422,'En fazla 100 satır ekleyin.');
         $clean=[];
+        if ($name==='localPrices') {
+            $regions=self::provinces()+self::regions($published??[]);
+            $sellable=[];
+            foreach ($published['catalog']??[] as $p) if ($p['priceCents']>0) $sellable[$p['sku']]=true;
+        }
         foreach ($rows as $r) {
             if (!is_array($r)) Http::fail(422,'Alanları doldurun.');
             $item=[];
@@ -349,7 +515,12 @@ final class WebsiteShoppers
             if (isset($item['amount'])&&!preg_match('/^\d{1,9}(\.\d{1,2})?$/D',$item['amount'])) Http::fail(422,'Geçerli bir fiyat girin.');
             if (isset($item['rate'])&&(!preg_match('/^\d{1,3}(\.\d{1,2})?$/D',$item['rate'])||(float)$item['rate']>100)) Http::fail(422,'Oran 0 ile 100 arasında olmalı.');
             if (isset($item['target'])&&!in_array($item['target'],['catalog','contact','home'],true)) Http::fail(422,'Geçersiz hedef.');
-            if (isset($item['label'])&&!in_array($item['label'],['login','register','profile','reset'],true)) Http::fail(422,'Geçersiz metin.');
+            if (isset($item['label'])&&!in_array($item['label'],['login','register','profile','reset','logout','forgot','remember','save','code','verify','mail','name','phone','password','newPassword','favorites','compare','contact','cart','search','more','add','restock','quote','summary','subtotal','shipping','discount','total','coupon','city','district','address','retry','productInfo','description'],true)) Http::fail(422,'Geçersiz metin.');
+            if ($name==='storeTheme') {
+                if (count($rows)>1||!in_array($item['scheme'],['classic','graphite','ocean'],true)) Http::fail(422,'Geçersiz tema.');
+                $clean['theme']=$item;
+                continue;
+            }
             if (isset($item['photoKey'])) {
                 $allowed=match ($item['photoKey']) {
                     'childToParent','parentToChild','parentCover'=>['on','off'],
@@ -358,7 +529,14 @@ final class WebsiteShoppers
                 };
                 if (!in_array($item['value'],$allowed,true)) Http::fail(422,'Fotoğraf ayarını kontrol edin.');
             }
-            $id=isset($item['sku'])?$item['region'].'/'.$item['sku']:($item['photoKey']??$item['label']??$item['country']);
+            if ($name==='localPrices') {
+                $item['enabled']=$r['enabled']??false;
+                if (!is_bool($item['enabled'])||self::cents($item['amount'])<=0||self::cents($item['amount'])>999999999) Http::fail(422,'Geçerli bir bölge fiyatı girin.');
+                if ($item['enabled']&&(!isset($regions[self::fold($item['region'])])||!isset($sellable[$item['sku']]))) {
+                    Http::fail(422,'Etkin kurallar için Türkiye ili veya yayındaki bölge ve satış fiyatı olan yayındaki ürün kodu gerekiyor.');
+                }
+            }
+            $id=isset($item['sku'])?self::fold($item['region']).'/'.$item['sku']:($item['photoKey']??$item['label']??$item['country']);
             if (isset($clean[$id])) Http::fail(422,'Aynı kuralı iki kez eklemeyin.');
             $clean[$id]=$item;
         }
