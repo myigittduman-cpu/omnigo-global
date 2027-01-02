@@ -415,16 +415,16 @@ export function bindInventory(app,state,{openSection}={}){
   const price=web?item.webPrice:channel;
   const initial=price?displayMoneyAmount(price.priceCents):String(item[field]??'').replace(/\.(\d{2})0+$/,',$1').replace('.',',');
   const help=channel?'Fiyat isteği yalnızca seçtiğiniz pazaryeri için kuyruğa alınır. Genel satış fiyatı değişmez.':
-   web?'Özel fiyat yalnızca Fiesta Web için geçerlidir. Genel satış fiyatı değişmez.':
+   web?'Otomatik web fiyatı, KDV dâhil alış fiyatının 2,5 katıdır. Özel fiyat girerseniz yalnızca Fiesta Web’de geçerli olur.':
    stock?'Ana Depo’daki yeni toplam adedi girin. Rezervasyonlar ayrı izlenir.':
-   field==='sale'?'Paraşüt’teki genel satış fiyatı değişir. Satış kanallarının özel fiyatları korunur.':'Paraşüt’teki alış fiyatı değişir.';
+   field==='sale'?'Paraşüt’teki genel satış fiyatı değişir. Satış kanallarının özel fiyatları korunur.':'Paraşüt alış fiyatı değişir. Özel fiyatı olmayan web ürününde KDV dâhil alışın 2,5 katı uygulanır.';
   const dialog=openDialog(label,`<form class="form-grid" data-depot-form>
    <strong>${esc(item.sku)} · ${esc(item.title)}</strong>
    <label>${esc(label)}${stock?'':' (₺)'}<input name="amount" type="text" inputmode="${stock?'numeric':'decimal'}" autocomplete="off" value="${esc(initial)}" aria-describedby="depotHelp depotError" required></label>
    <div class="form-help" id="depotHelp">${help}</div>
    <div class="form-error" id="depotError" role="alert"></div>
    <button class="btn primary" type="submit">${channel?'Fiyatı kuyruğa al':'Kaydet'}</button>
-   ${price?.override===true?'<button class="btn secondary" type="submit" data-reset-price formnovalidate>Genel satış fiyatını kullan</button>':''}
+   ${price?.override===true?'<button class="btn secondary" type="submit" data-reset-price formnovalidate>'+(web?'Otomatik web fiyatını kullan':'Genel satış fiyatını kullan')+'</button>':''}
   </form>`);
   const form=dialog.querySelector('[data-depot-form]'),input=form.elements.amount,error=form.querySelector('.form-error');
   const active=()=>current()&&dialog.open&&dialog.contains(form);

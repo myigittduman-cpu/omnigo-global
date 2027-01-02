@@ -87,31 +87,16 @@ final class FiestaChannels
     /** Resolve destinations from retained merchant identities only. Re-check them at execution. */
     private static function offers(Database $db,array $snap,array $keys):array
     {
-        $unique=FiestaParasutInventory::skuIndex($snap['rows']);
-        $codes=[];
-        foreach($keys as $key){
-            $card=$snap['rows'][$key]??null;
-            if($card&&($unique[$card['sku']]??null)===$key&&$key===hash('sha256','fiesta:parasut:'.$card['parasutId']))$codes[]=$card['sku'];
-        }
-        if(!$codes)return [];
-        $slots=implode(',',array_fill(0,count($codes),'?'));
-        $rows=$db->all("SELECT l.*,EXISTS(SELECT 1 FROM marketplace_stock_requests q WHERE q.company_id=4 AND q.listing_key=l.listing_key
-            AND q.state NOT IN ('failed','succeeded','cancelled','archived')) OR EXISTS(SELECT 1 FROM marketplace_price_jobs p
-            WHERE p.company_id=4 AND p.listing_key=l.listing_key AND p.state IN ('queued','checking','uncertain')) AS busy
-            FROM inventory_listings l WHERE l.company_id=4 AND l.sku IN ($slots) AND l.remote_id<>'' AND l.remote_id NOT LIKE 'order-sku:%'",$codes);
-        $map=array_flip(self::providers());$seen=$offers=$versions=[];
-        foreach($rows as $row){
-            $key=$unique[$row['sku']]??null;$p=$map[$row['provider']]??null;
-            if(!$key||!$p)continue;
-            if(isset($seen[$key][$p])){unset($offers[$key][$p]);continue;}
-            $seen[$key][$p]=true;
-            $card=$snap['rows'][$key];$e=json_decode($row['evidence'],true,48);
-            if(!is_array($e)||($row['product_key']!==$key&&isset($snap['rows'][$row['product_key']]))||!$row['listing_key']||!FiestaParasutInventory::matchesOffer($card,$row,$e))continue;
-            $remote=$p==='hepsiburada'?HepsiburadaStockIdentity::catalogSku($row):$row['remote_id'];
+        $map=array_flip(self::providers());$offers=$versions=[];
+        $rows=FiestaParasutInventory::offerRows($db,$snap['rows'],array_keys($map),$keys,stockJobs:true,priceJobs:true);
+        foreach($rows as $key=>$listings)foreach($listings as $label=>$row){
+            if($row['state']!=='matched')continue;
+            $p=$map[$label];$card=$snap['rows'][$key];
+            $remote=$p==='hepsiburada'?$row['catalogSku']:$row['remote'];
             $version=$versions[$p]??=MarketplaceStockJob::connectionVersion($db,4,$p);
             if(!$remote||!$version)continue;
-            $sale=$e['saleActive']??null;
-            $active=in_array($sale,[true,1],true)&&in_array($e['stockWriteEligible']??($p!=='amazontr'),[true,1],true);
+            $sale=$row['sale'];
+            $active=in_array($sale,[true,1],true)&&in_array($row['eligible'],[true,1],true);
             $restriction=match(true){
                 $active=>null,
                 in_array($sale,[false,0],true)=>'İlan pasif',
@@ -119,8 +104,8 @@ final class FiestaChannels
                 default=>'Durum doğrulanamadı',
             };
             $offers[$key][$p]=['provider'=>$p,'sku'=>$card['sku'],'barcode'=>$card['barcode'],'remote'=>$remote,
-                'listing'=>$row['listing_key'],'connection'=>$version,'busy'=>(bool)$row['busy'],'active'=>$active,'restriction'=>$restriction,
-                'quantity'=>ActiveMarketplaceListings::quantity($row),'price'=>is_int($e['offerPriceCents']??null)?$e['offerPriceCents']:null];
+                'listing'=>$row['listing'],'connection'=>$version,'busy'=>$row['busy'],'active'=>$active,'restriction'=>$restriction,
+                'quantity'=>$row['quantity'],'price'=>$row['price']];
         }
         return $offers;
     }

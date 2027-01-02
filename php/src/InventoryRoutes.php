@@ -71,6 +71,8 @@ final class InventoryRoutes
                 Http::fail(405,'Bu kategori işlemi desteklenmiyor.');
             }
             if(($match[1]??'')==='product-stock'){
+                if($method==='GET'&&FiestaParasutCards::protectedStock($this->db,$company))
+                    Http::fail(404,'Ürün kartı stok kaydı bulunamadı.');
                 $stock=new InventoryProductStock($this->db);
                 if($method==='POST')Http::json($stock->save($company,Http::body(),$user));
                 if($method==='GET')Http::json($stock->status($company,$_GET['requestId']??null,$user));
@@ -83,8 +85,15 @@ final class InventoryRoutes
             }
             if(($match[1]??'')==='product'&&$method==='GET'){
                 if(!is_string($_GET['productKey']??null))throw new \InvalidArgumentException('Ürün kimliğini kontrol edin.');
-                if(FiestaParasutCards::protectedStock($this->db,$company)&&(new InventoryVisibility($this->db))->removed($company,$_GET['productKey']))
-                    Http::fail(404,'Stok kartı bulunamadı.');
+                if(FiestaParasutCards::protectedStock($this->db,$company)){
+                    if(!$operator)Http::fail(403,'Bu mağazada ürün yönetimi yetkiniz yok.');
+                    $key=$_GET['productKey'];
+                    if(!preg_match('/^[a-f0-9]{64}$/D',$key))throw new \InvalidArgumentException('Ürün kimliğini kontrol edin.');
+                    try{$detail=$this->warehouseProduct($key,$user,$policy);}
+                    catch(HttpError $e){throw $e;}
+                    catch(\Throwable){Http::fail(503,'Paraşüt ana depo kartı doğrulanamadı.');}
+                    Http::json($detail);
+                }
                 Http::json((new InventoryProductWorkspace($this->db))->read($company,$_GET['productKey'],$user));
             }
             if(($match[1]??'')==='price-preview'){
@@ -191,6 +200,7 @@ final class InventoryRoutes
                     Http::json($result,$result['state']==='pending'?202:200);
                 }
                 if($method==='GET'){
+                    if(FiestaParasutCards::protectedStock($this->db,$company))Http::fail(404,'Stok kaydı bulunamadı.');
                     $row=$this->db->one('SELECT state,result,mode,actor_id FROM inventory_commands WHERE company_id=? AND request_id=?',[$company,(string)($_GET['requestId']??'')]);
                     if(!$row)Http::fail(404,'Stok kaydı bulunamadı.');
                     $policy->require($user,'inventory',InventoryPermissionPolicy::commandAction($row));
@@ -210,5 +220,45 @@ final class InventoryRoutes
         }catch(\InvalidArgumentException $e){Http::fail(400,$e->getMessage());}
         catch(\OutOfBoundsException $e){Http::fail(404,$e->getMessage());}
         catch(\DomainException $e){Http::fail(409,$e->getMessage());}
+    }
+
+    /** A saved URL must not resolve through a legacy alias or a barcode-only offer. */
+    private function warehouseProduct(string $key,array $user,CustomerPermissions $policy):array
+    {
+        if(!FiestaParasutCards::trial(4)||!FiestaPaytrPayouts::matches($this->db,4))
+            Http::fail(503,'Paraşüt bağlantısı doğrulanamadı.');
+        $snapshot=FiestaParasutInventory::local()->snapshot();
+        if(!FiestaParasutInventory::current($snapshot,time())||empty($snapshot['warehouse']))
+            Http::fail(503,'Paraşüt ana depo kaydı güncel değil.');
+        $card=$snapshot['rows'][$key]??null;
+        if(!$card||($card['key']??null)!==$key||($card['archived']??null)!==false||
+            $key!==hash('sha256','fiesta:parasut:'.FiestaParasutCatalogPlan::id($card['parasutId']??null))||
+            (FiestaParasutInventory::skuIndex($snapshot['rows'])[$card['sku']]??null)!==$key||
+            (new InventoryVisibility($this->db))->removed(4,$key))
+            Http::fail(404,'Stok kartı bulunamadı.');
+        $flags=CustomerSensitiveVisibility::flags($this->db,$user,4,'inventory');
+        $caps=InventoryPermissionPolicy::capabilities($policy,$user);
+        foreach(['editPurchasePrice','recordStoreSale','editStock'] as $action)$caps[$action]=false;
+        $quantity=($card['inWarehouse']??null)===true&&is_int($card['quantity']??null)?$card['quantity']:null;
+        $item=['key'=>$key,'title'=>$card['title'],'sku'=>$card['sku'],'barcode'=>$card['barcode'],
+            'quantity'=>$quantity,'storeQuantity'=>$quantity,'stockQuantity'=>$quantity,'totalQuantity'=>$quantity,
+            'marketplaceQuantity'=>null,'updated'=>gmdate('c',$snapshot['time']),'imageUrl'=>'','version'=>0,
+            'pending'=>false,'removed'=>false,'sensitiveVisibility'=>$flags,'localPrices'=>[],'listedOn'=>[],
+            'marketplaceStocks'=>[],'marketplaceIdentifiers'=>[],'markets'=>[],
+            'purchasePriceCents'=>$snapshot['prices'][$key]['purchaseCents']??null];
+        if(!empty($caps['viewMarketplaceStocks'])){
+            $providers=(new InventoryStatusCoverage($this->db))->homeConnected(4);
+            $links=FiestaParasutInventory::links($this->db,$snapshot,array_values($providers),[$key]);
+            foreach($links[$key]??[] as $name=>$link){
+                $item['listedOn'][]=$name;
+                $item['marketplaceStocks'][]=['provider'=>$name,'sku'=>$link['sku'],'quantity'=>null,
+                    'observedAt'=>null,'health'=>'unknown','saleActive'=>null];
+                $item['marketplaceIdentifiers'][]=['provider'=>$name,'sku'=>$link['sku'],'barcode'=>null,
+                    'ean'=>null,'gtin'=>null,'catalogId'=>null];
+            }
+        }
+        $data=CustomerSensitiveVisibility::redact(InventoryPermissionPolicy::listing(['items'=>[$item]],$caps),$flags);
+        return ['item'=>$data['items'][0],'settings'=>['mode'=>'parasut','marketplaceStockReadOnly'=>true],
+            'capabilities'=>$caps,'marketplaceResults'=>false,'marketplaceEditing'=>false];
     }
 }

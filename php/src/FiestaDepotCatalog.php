@@ -214,13 +214,16 @@ final class FiestaDepotCatalog
     {
         if(!isset($snapshot['multi'])||empty($snapshot['rows']))throw new CommerceFailure('Ürün listesi bulunamadı.');
         $old=array_column($site['catalog'],null,'key');
-        $skus=[];$active=[];$next=[];
+        $automatic=FiestaWebPrice::automatic($snapshot);
+        $active=[];$next=[];
         foreach($snapshot['rows'] as $r){
             $key=$r['webKey'];$item=$old[$key]??null;
             if(isset($active[$key]))throw new CommerceFailure('Web kartı tekil değil.');
             $active[$key]=true;
             $fields=$r['master'];
             $sale=in_array($fields['saleUnit'],['TRL','TRY'],true)?(int)round((float)$fields['sale']*100):0;
+            // A missing cost must not erase a published price or expose a placeholder.
+            if(array_key_exists('purchase',$fields))$sale=$automatic[$key]??$item['priceCents']??0;
             $sale=$overrides[$key]??$sale;
             if($sale<0||$sale>999999999)throw new CommerceFailure('Fiyat sınırı aşıldı.');
             $category=$item['categoryId']??self::category($r['title']);

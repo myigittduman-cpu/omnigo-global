@@ -179,6 +179,43 @@ function runTests(string $storage): void
     $store = static function (array $snapshot) use ($path,$cipher): void {
         writeLocal($path,$cipher->seal(4,Inventory::SCOPE,$snapshot));
     };
+    $stock=fixture();
+    [$x,$y]=array_keys($stock['rows']);
+    $row=&$stock['rows'][$x];
+    $row['master']['purchaseUnit']='TRL';
+    foreach([['1000',20,300000],['0.67',20,201],['15475.41',0,3868853],['33.333333333333',20,10000],
+        ['1.002',20,301],['0.005',20,2],['1.004999999999999999',20,301],['0',20,null],
+        ['-500',20,null],['1.1',null,null],['abc',20,null],['4000000',20,null],['1.24',10,341]] as [$buy,$vat,$out]){
+        $row['master']['purchase']=$buy;
+        $row['vat']=$vat;
+        check(Price::calculated($row)===$out,'VAT-inclusive purchase calculation failed for '.$buy);
+    }
+    $row['master']['purchase']='1000';$row['vat']=20;
+    $row['master']['purchaseUnit']='USD';
+    check(Price::calculated($row)===null,'Foreign currency used as TL.');
+    $row['master']['purchaseUnit']='TRY';
+    $stock['rows'][$y]['master']['purchase']=null;
+    $test=createDatabase($stock);$store($stock);
+    $fixed=protectedData($test);
+    $v=$test->transaction(static fn():int=>FiestaDepotCatalog::mirror($test,$stock));
+    $auto=Price::listing($test,$stock);
+    check($auto[$x]['priceCents']===300000&&$auto[$y]['priceCents']===25000&&!$auto[$x]['override'],'Incorrect web price.');
+    check($test->transaction(static fn():int=>FiestaDepotCatalog::mirror($test,$stock))===$v,'Repeated price write.');
+    saveChecked($test,$stock,$x,180000,180000);
+    $row['master']['purchase']='1100';$store($stock);
+    $test->transaction(static fn():int=>FiestaDepotCatalog::mirror($test,$stock));
+    check(Price::listing($test,$stock)[$x]['priceCents']===180000,'Lost a special web price.');
+    saveChecked($test,$stock,$x,null,330000);
+    $row['master']['purchase']='1200';$store($stock);
+    $test->transaction(static fn():int=>FiestaDepotCatalog::mirror($test,$stock));
+    check(Price::listing($test,$stock)[$x]['priceCents']===360000,'Purchase refresh ignored.');
+    $row['master']['purchase']='0';$store($stock);
+    $test->transaction(static fn():int=>FiestaDepotCatalog::mirror($test,$stock));
+    check(Price::listing($test,$stock)[$x]['priceCents']===360000,'Missing purchase erased a valid price.');
+    check(protectedData($test)===$fixed,'Price calculation changed another company or existing order.');
+    unset($row);
+
+
     $snap = fixture();
     $store($snap);
     $db = createDatabase($snap);

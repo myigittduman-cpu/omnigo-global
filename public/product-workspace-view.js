@@ -38,7 +38,7 @@ export function productInformation(data){
  const facts=[['Ürün adı',item.title],['Stok kodu',item.sku],['Barkod',item.barcode],
   ...Object.entries(manualProductDetails).filter(([key])=>item.manualDetails?.[key]).map(([key,label])=>[label,item.manualDetails[key]]),
   ...(item.brand?[['Marka',item.brand]]:[]),...(item.model?[['Model',item.model]]:[]),
-  ['Stok modeli',settings.marketplaceStockReadOnly?'Pazaryeri kaynaklı ortak stok':inventoryModelDefinition(settings.mode).label],['Kayıt türü',item.manual?'Manuel ürün':'Pazaryerinden aktarılan ürün'],['Son güncelleme',date(item.updated)]];
+  ['Stok modeli',settings.mode==='parasut'?'Paraşüt · ANA DEPO':settings.marketplaceStockReadOnly?'Pazaryeri kaynaklı ortak stok':inventoryModelDefinition(settings.mode).label],['Kayıt türü',settings.mode==='parasut'?'Paraşüt ürünü':item.manual?'Manuel ürün':'Pazaryerinden aktarılan ürün'],['Son güncelleme',date(item.updated)]];
  return `${item.removed?'<p class="form-help">Bu ürün tablodan kaldırılmış. Geçmiş bilgiler görüntülenir.</p>':''}<div class="product-information-table"><table class="corporate-table"><tbody>${facts.map(([label,value])=>`<tr><th scope="row">${label}</th><td>${esc(value||'—')}</td></tr>`).join('')}</tbody></table></div>
  ${caps.viewMarketplaceStocks?productIdentifiers(item):''}
  ${caps.viewSales?`<section class="product-workspace-sales"><h4>Satış özeti</h4>${inventorySalesDetails(item)}</section>`:''}`;

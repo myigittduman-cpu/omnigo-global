@@ -61,29 +61,22 @@ final class FiestaParasutStockSync
             $codes[$card['sku']]=(string)$id;
         }
         if(!$codes||count($codes)>700)throw new CommerceFailure('Ürün listesi geçersiz.');
-        $in=implode(',',array_fill(0,count($codes),'?'));
-        $rows=$this->db->all("SELECT l.provider,l.sku,l.remote_id,l.listing_key,l.source_quantity,l.observed_at,l.evidence,
-            EXISTS(SELECT 1 FROM marketplace_stock_requests q WHERE q.company_id=4 AND q.listing_key=l.listing_key
-                AND q.state NOT IN ('failed','succeeded','cancelled','archived')) AS busy
-            FROM inventory_listings l WHERE l.company_id=4 AND l.sku IN ($in) AND l.remote_id NOT LIKE 'order-sku:%'",array_keys($codes));
-        $groups=[];
-        foreach($rows as $row)$groups[$row['sku']][$row['provider']][]=$row;
+        $channels=self::channels();
+        $keys=array_intersect_key($identities,$codes);
+        $groups=FiestaParasutInventory::offerRows($this->db,$cards,array_values($channels),array_values($keys),stockJobs:true);
         $plans=[];
         foreach($codes as $sku=>$id){
             $card=$index[$id];$sku=(string)$sku;
             $quantity=FiestaParasutInventory::freeUnits($card,$otherHolds[$id]??0);
-            foreach(self::channels() as $provider=>$label){
-                $matches=$groups[$sku][$label]??[];
-                $target=['provider'=>$provider,'product'=>$id,'sku'=>$sku,'quantity'=>$quantity,'state'=>'missing'];
-                if(count($matches)>1)$target['state']='ambiguous';
-                if(count($matches)===1){
-                    $row=$matches[0];
-                    $target['state']=self::eligibility($row,$card,$provider,$this->addressOnly);
-                    if($target['state']==='ready'){
-                        $target+=['listing'=>$row['listing_key'],'remote'=>$row['remote_id'],'from'=>(int)$row['source_quantity'],
-                            'id'=>hash('sha256',CommerceTransport::json([4,$invoice,$id,$provider,$row['listing_key']]))];
-                        if(!$this->addressOnly&&$target['from']===$quantity)$target['state']='equal';
-                    }
+            foreach($channels as $provider=>$label){
+                $row=$groups[$keys[$sku]][$label]??['state'=>'missing'];
+                $target=['provider'=>$provider,'product'=>$id,'sku'=>$sku,'quantity'=>$quantity,
+                    'state'=>self::eligibility($row,$this->addressOnly)];
+                if($target['state']==='ready'){
+                    $target+=['listing'=>$row['listing'],'remote'=>$row['remote'],'from'=>$row['quantity'],
+                        'barcode'=>$card['barcode']??'','id'=>hash('sha256',CommerceTransport::json([4,$invoice,$id,$provider,$row['listing']]))];
+                    if($provider==='hepsiburada'&&$row['catalogSku']!==null)$target['catalogSku']=$row['catalogSku'];
+                    if(!$this->addressOnly&&$target['from']===$quantity)$target['state']='equal';
                 }
                 $plans[]=$target;
             }
@@ -91,22 +84,15 @@ final class FiestaParasutStockSync
         return $plans;
     }
 
-    private static function eligibility(array $row,array $card,string $provider,bool $addressOnly):string
+    private static function eligibility(array $row,bool $addressOnly):string
     {
+        if($row['state']!=='matched')return $row['state'];
         if($row['busy'])return 'busy';
-        $at=strtotime((string)$row['observed_at']);
+        $at=strtotime((string)$row['observed']);
         // After import retirement only the destination survives. advance() always reads it before a write.
         if(!$at||$at>time()+60||(!$addressOnly&&$at<time()-86400))return 'stale';
-        if(!$row['listing_key']||!trim($row['remote_id'])||$card['sku']!==$row['sku']||ActiveMarketplaceListings::quantity($row)===null)return 'identity';
-        try{$e=json_decode((string)$row['evidence'],true,48,JSON_THROW_ON_ERROR);}
-        catch(\Throwable){return 'identity';}
-        if(!is_array($e)||!in_array($e['identityVerified']??null,[true,1],true)||!in_array($e['skuConfirmed']??null,[true,1],true))return 'identity';
-        foreach(['barcode','sourceBarcode'] as $key){
-            if(!empty($card['barcode'])&&!empty($e[$key])&&trim((string)$e[$key])!==trim($card['barcode']))return 'barcode';
-        }
-        if(!FiestaParasutInventory::matchesOffer($card,$row,$e))return 'identity';
-        if(!in_array($e['saleActive']??null,[true,1],true)||
-            !in_array($e['stockWriteEligible']??($provider!=='amazontr'),[true,1],true))return 'inactive';
+        if($row['quantity']===null)return 'identity';
+        if(!in_array($row['sale'],[true,1],true)||!in_array($row['eligible'],[true,1],true))return 'inactive';
         return 'ready';
     }
 
@@ -127,17 +113,24 @@ final class FiestaParasutStockSync
             if($target['provider']==='idefix')$config['_requireOpenListing']=$target['state']==='ready';
             $listing=MarketplaceStockJob::read($gateway,$config,$target['sku'],$target['remote'],$deadline);
             if(($listing['merchantSku']??null)!==$target['sku']||!in_array($target['remote'],$listing['remoteIds']??[],true))throw new \DomainException();
-            if(isset($target['binding'])){
-                if($target['provider']==='hepsiburada'&&!HepsiburadaStockIdentity::matchesRead([
-                    'listing_key'=>$target['listing'],'remote_id'=>$target['remote']],$listing))throw new \DomainException();
+            if(isset($target['binding'])||isset($target['product'])){
+                if($target['provider']==='hepsiburada'){
+                    // Change jobs address the catalogue SKU, invoice jobs address the exact listing ID.
+                    if(isset($target['binding'])||isset($target['catalogSku'])){
+                        if(!HepsiburadaStockIdentity::matchesRead([
+                            'listing_key'=>$target['listing'],'remote_id'=>$target['catalogSku']??$target['remote']],$listing))throw new \DomainException();
+                    }elseif($gateway instanceof HepsiburadaStockGateway||isset($listing['listingId'])){
+                        if(($listing['listingId']??null)!==$target['remote']||
+                            hash('sha256',$target['remote'])!==$target['listing'])throw new \DomainException();
+                    }
+                }
                 if(in_array($target['provider'],['idefix','pazarama','trendyol'],true)&&!empty($target['barcode'])
                     &&$target['remote']!==$target['barcode'])throw new \DomainException();
                 if($target['provider']==='amazontr'&&$target['state']==='ready'
                     &&($listing['configuredQuantity']??null)!==($listing['quantity']??null))throw new \DomainException();
-                foreach(['barcode','sourceBarcode','ean','gtin'] as $field){
-                    if(!empty($target['barcode'])&&!empty($listing[$field])&&trim((string)$listing[$field])!==trim($target['barcode']))
-                        throw new \DomainException();
-                }
+                $identity=$listing;
+                if($target['provider']==='pttavm'&&($identity['stockBarcode']??null)===$target['sku'])unset($identity['stockBarcode']);
+                if(!FiestaParasutInventory::consistentBarcodes($target['barcode']??'',$identity))throw new \DomainException();
             }
             if(($listing['quantity']??null)===$target['quantity']&&($target['provider']!=='amazontr'||($listing['configuredQuantity']??null)===$target['quantity'])){
                 $target['state']='verified';

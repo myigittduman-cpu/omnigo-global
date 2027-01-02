@@ -59,7 +59,7 @@ final class FiestaWebPrice
                 ||($draft[$key]['sku']??null)!==$sku||($live[$key]['sku']??null)!==$sku)continue;
             $price=$live[$key]['priceCents'];
             if(!is_int($price)||$price<0||$price>999999999||$draft[$key]['priceCents']!==$price)continue;
-            $result[$native]=['priceCents'=>$price,'version'=>(int)$project['version'],'override'=>isset($overrides[$key])];
+            $result[$native]=['priceCents'=>$price,'version'=>(int)$project['version'],'override'=>isset($overrides[$key]),'automatic'=>self::calculated($row)!==null];
         }
         return $result;
     }
@@ -73,8 +73,54 @@ final class FiestaWebPrice
         }catch(\Throwable $error){throw new CommerceFailure('Web fiyat listesi doğrulanamadı.');}
     }
 
+    /** Compute in decimal digits. Gross purchase x 2.5, rounded once to the nearest kuruş. */
+    public static function calculated(array $card):?int
+    {
+        $master=$card['master']??[];
+        $amount=$master['purchase']??null;
+        $vat=$card['vat']??null;
+        if(!in_array($master['purchaseUnit']??null,['TRL','TRY'],true)||!is_int($vat)||$vat<0||$vat>100||
+           (!is_string($amount)&&!is_int($amount)&&!is_float($amount))||
+           !preg_match('/^([0-9]{1,12})(?:\.([0-9]{1,18}))?$/D',(string)$amount,$parts))return null;
+        $fraction=$parts[2]??'';
+        $input=$parts[1].$fraction;
+        $factor=25*(100+$vat);
+        $carry=0;$digits='';
+        for($i=strlen($input)-1;$i>=0;--$i){
+            $n=((int)$input[$i])*$factor+$carry;
+            $digits=($n%10).$digits;
+            $carry=intdiv($n,10);
+        }
+        $digits=(string)$carry.$digits;
+        $places=strlen($fraction)+1;
+        $value=ltrim(substr($digits,0,-$places),'0');
+        if(strlen($value)>9)return null;
+        $cents=(int)$value+(int)((int)$digits[strlen($digits)-$places]>=5);
+        return $cents>0&&$cents<=999999999?$cents:null;
+    }
+
+    /** Only the verified web identity may inherit the warehouse calculation. */
+    public static function automatic(array $snapshot):array
+    {
+        $rows=$snapshot['rows'];
+        $index=FiestaParasutInventory::skuIndex($rows);
+        $counts=array_count_values(array_column($rows,'webKey'));
+        $result=[];
+        foreach($rows as $native=>$row){
+            $key=$row['webKey']??'';
+            if(($index[$row['sku']]??null)!==$native||($counts[$key]??0)!==1||
+               !preg_match('/^[a-f0-9]{64}$/D',$key)||$native!==hash('sha256','fiesta:parasut:'.$row['parasutId']))continue;
+            $price=self::calculated($row);
+            if($price!==null)$result[$key]=$price;
+        }
+        return $result;
+    }
+
+
     private static function masterPrice(array $card):int
     {
+        if(array_key_exists('purchase',$card['master']??[]))return self::calculated($card)
+            ??throw new CommerceFailure('Otomatik web fiyatı için alış fiyatını ve KDV oranını kontrol edin.');
         $master=$card['master']??[];
         if(!in_array($master['saleUnit']??null,['TRL','TRY'],true)||!is_numeric($master['sale']??null))
             throw new CommerceFailure('Paraşüt satış fiyatı Türk lirası olarak doğrulanamadı.');

@@ -97,53 +97,133 @@ final class FiestaParasutInventory
         return $index;
     }
 
-    public static function matchesOffer(array $card,array $row,array $evidence):bool
+    /** Seller addresses can survive a card migration. They must never override a current card identity. */
+    public static function matchesOffer(array $card,array $row,array $evidence,array $cards=[]):bool
     {
-        if($card['archived']||$card['sku']===''||$card['sku']!==($row['sku']??null)||
+        return self::offerState($card,$row,$evidence,$cards)==='matched';
+    }
+
+    private static function offerState(array $card,array $row,array $evidence,array $cards):string
+    {
+        $sku=$card['sku']??null;
+        $remote=$row['remote_id']??null;
+        $listing=$row['listing_key']??null;
+        if(($card['archived']??null)!==false||!is_string($sku)||trim($sku)===''||$sku!==($row['sku']??null)||
            !in_array($evidence['identityVerified']??null,[true,1],true)||
            !in_array($evidence['skuConfirmed']??null,[true,1],true)||
            !empty($evidence['deleted'])||!empty($evidence['catalogRemoved'])||
-           empty($row['remote_id'])||str_starts_with($row['remote_id'],'order-sku:'))return false;
-        foreach(['barcode','sourceBarcode'] as $field){
-            if(!empty($card['barcode'])&&!empty($evidence[$field])&&trim((string)$evidence[$field])!==$card['barcode'])return false;
+           !is_string($listing)||trim($listing)===''||!is_string($remote)||trim($remote)===''||
+           str_starts_with($remote,'order-sku:')||str_starts_with($remote,'catalog-koctas:'))return 'identity';
+        if(isset($evidence['observedSellerSku'])&&$evidence['observedSellerSku']!==$sku)return 'identity';
+        $bound=$evidence['verifiedOfferCard']??[];
+        if(!is_array($bound)||($bound['sku']??$sku)!==$sku)return 'identity';
+        foreach([$row['product_key']??null,$bound['target']??null] as $saved){
+            if($saved===null)continue;
+            if(!is_string($saved)||trim($saved)===''||
+                ($saved!==($card['key']??null)&&(!$cards||isset($cards[strtolower(trim($saved))]))))return 'identity';
+        }
+        if(array_key_exists('product_key',$row)){
+            if($row['product_key']===null)return 'identity';
+            // For these seller APIs the remote address itself is a barcode.
+            if(in_array($row['provider']??null,['idefix','Pazarama','Trendyol'],true))$evidence['remoteBarcode']=$remote;
+        }
+        if(($row['provider']??null)==='PTT AVM'){
+            if(!empty($evidence['pttIdentifierConflict']))return 'barcode';
+            if(($evidence['stockBarcode']??null)===$sku)unset($evidence['stockBarcode']);
+        }
+        $evidence['boundBarcode']=$bound['barcode']??null;
+        $evidence['boundSourceBarcode']=$bound['sourceBarcode']??null;
+        return self::consistentBarcodes($card['barcode']??'',$evidence)?'matched':'barcode';
+    }
+
+    public static function consistentBarcodes(string $barcode,array $evidence):bool
+    {
+        $expected=trim($barcode);
+        foreach(['barcode','sourceBarcode','remoteBarcode','boundBarcode','boundSourceBarcode','catalogBarcode','metadataBarcode','retainedBarcode',
+            'alignedCatalogueBarcode','ean','gtin','pttEan','pttGtin','stockBarcode'] as $field){
+            $value=$evidence[$field]??'';
+            if(!is_string($value)&&!is_int($value))return false;
+            $value=trim((string)$value);
+            if($value==='')continue;
+            if($expected!==''&&$expected!==$value)return false;
+            $expected=$value;
         }
         return true;
+    }
+
+    /** One bounded read for views, post-invoice plans and change jobs. Keep rejected pairs out of the result data. */
+    public static function offerRows(Database $db,array $cards,array $providers,?array $keys=null,
+        bool $stockJobs=false,bool $priceJobs=false):array
+    {
+        $selected=$keys===null?null:array_fill_keys($keys,true);
+        $codes=$lookup=[];
+        foreach(self::skuIndex($cards) as $sku=>$key){
+            if($key===null||($selected!==null&&!isset($selected[$key])))continue;
+            $card=$cards[$key];
+            if(($card['key']??null)!==$key||empty($card['parasutId'])||$key!==hash('sha256','fiesta:parasut:'.$card['parasutId']))continue;
+            $code=InventoryLiveSkuIdentity::normalize((string)$sku);
+            $codes[$code]=$key;
+            // SQLite's built-in UPPER only folds ASCII. PHP still verifies the exact seller code.
+            $lookup[$code]=$lookup[strtoupper((string)$sku)]=true;
+        }
+        if(!$providers||!$codes)return [];
+        $enabled=array_fill_keys($providers,true);
+        $conditions=[];
+        if($stockJobs)$conditions[]="EXISTS(SELECT 1 FROM marketplace_stock_requests q WHERE q.company_id=l.company_id
+            AND q.listing_key=l.listing_key AND q.state NOT IN ('failed','succeeded','cancelled','archived'))";
+        if($priceJobs)$conditions[]="EXISTS(SELECT 1 FROM marketplace_price_jobs p WHERE p.company_id=l.company_id
+            AND p.listing_key=l.listing_key AND p.state IN ('queued','checking','uncertain'))";
+        $busy=$conditions?',('.implode(' OR ',$conditions).') AS busy':'';
+        $scope='';$params=[];
+        if($selected!==null){
+            $params=array_keys($lookup);
+            $scope=' AND UPPER(TRIM(l.sku)) IN ('.implode(',',array_fill(0,count($params),'?')).')';
+        }
+        $result=[];
+        try{
+            $rows=$db->run("SELECT l.*$busy FROM inventory_listings l WHERE l.company_id=4
+                AND l.sku<>'' AND l.remote_id NOT LIKE 'order-sku:%' $scope",$params);
+            while($row=$rows->fetch()){
+                $label=$row['provider'];
+                $key=$codes[InventoryLiveSkuIdentity::normalize($row['sku'])]??null;
+                if(!$key||!isset($enabled[$label]))continue;
+                // A second address also blocks the pair when only one of the two has valid evidence.
+                if(isset($result[$key][$label])){
+                    $result[$key][$label]=['state'=>'ambiguous'];
+                    continue;
+                }
+                $result[$key][$label]=['state'=>'identity'];
+                $e=json_decode((string)$row['evidence'],true,48);
+                if(!is_array($e))continue;
+                $status=self::offerState($cards[$key],$row,$e,$cards);
+                if($status!=='matched'){
+                    $result[$key][$label]=['state'=>$status];
+                    continue;
+                }
+                $result[$key][$label]=['state'=>'matched','sku'=>$row['sku'],'listing'=>$row['listing_key'],'remote'=>$row['remote_id'],
+                    'catalogSku'=>$label==='Hepsiburada'?HepsiburadaStockIdentity::catalogSku($row):null,
+                    'busy'=>(bool)($row['busy']??false),'observed'=>$row['observed_at']??null,
+                    'quantity'=>isset($row['source_quantity'])?ActiveMarketplaceListings::quantity($row):null,
+                    'price'=>is_int($e['offerPriceCents']??null)?$e['offerPriceCents']:null,
+                    'sale'=>$e['saleActive']??null,'eligible'=>$e['stockWriteEligible']??($label!=='Amazon Türkiye')];
+            }
+        }catch(\Throwable $error){
+            throw new CommerceFailure('Ana depo kanal eşleşmeleri okunamadı.');
+        }
+        return $result;
     }
 
     /** Bind existing remote addresses only. A matching row is never a source for stock or prices. */
     public static function links(Database $db,array $snapshot,array $providers,?array $keys=null):array
     {
         if(!$providers||!self::current($snapshot,time()))return [];
-        $index=self::skuIndex($snapshot['rows']);
-        $enabled=array_fill_keys($providers,true);
-        $matched=$seen=[];
-        $params=[];$scope='';
-        if($keys!==null){
-            $params=array_values(array_diff(array_column(array_intersect_key($snapshot['rows'],array_fill_keys($keys,true)),'sku'),['']));
-            if(!$params)return [];
-            $scope=' AND sku IN ('.implode(',',array_fill(0,count($params),'?')).')';
-        }
-        try{
-            $rows=$db->run("SELECT provider,sku,listing_key,remote_id,evidence FROM inventory_listings
-                WHERE company_id=4 AND sku<>'' AND remote_id<>'' AND remote_id NOT LIKE 'order-sku:%' $scope",$params);
-            while($row=$rows->fetch()){
-                $provider=$row['provider'];
-                $key=$index[$row['sku']]??null;
-                if($key===null||!isset($enabled[$provider]))continue;
-                $evidence=json_decode((string)$row['evidence'],true,48);
-                if(isset($seen[$key][$provider])){
-                    unset($matched[$key][$provider]);
-                    continue;
-                }
-                $seen[$key][$provider]=true;
-                if(!is_array($evidence)||!$row['listing_key']||
-                   !self::matchesOffer($snapshot['rows'][$key],$row,$evidence))continue;
-                $matched[$key][$provider]=['sku'=>$row['sku'],'remote'=>$row['remote_id'],'listing'=>$row['listing_key']];
+        $matched=[];
+        foreach(self::offerRows($db,$snapshot['rows'],$providers,$keys) as $key=>$rows){
+            foreach($rows as $label=>$row)if($row['state']==='matched'){
+                $matched[$key][$label]=['sku'=>$row['sku'],'remote'=>$row['remote'],'listing'=>$row['listing']];
             }
-        }catch(\Throwable){
-            throw new CommerceFailure('Ana depo kanal eşleşmeleri okunamadı.');
         }
-        return array_filter($matched);
+        return $matched;
     }
 
     public static function build(array $products,array $levels,array $warehouses,int $at):array

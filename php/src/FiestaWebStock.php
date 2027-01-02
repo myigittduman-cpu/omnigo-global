@@ -39,7 +39,7 @@ final class FiestaWebStock
         if(!FiestaParasutInventory::current($snapshot,time()))
             throw new \RuntimeException('Warehouse unavailable.');
         $this->warehouseRows=$snapshot['rows'];
-        $overrides=!empty($snapshot['multi'])?FiestaWebPrice::overrides($db):[];
+        $overrides=!empty($snapshot['multi'])?FiestaWebPrice::overrides($db)+FiestaWebPrice::automatic($snapshot):[];
         foreach($this->warehouseRows as $card){
             if(isset($overrides[$card['webKey']??''])){
                 $card['master']['sale']=$overrides[$card['webKey']]/100;

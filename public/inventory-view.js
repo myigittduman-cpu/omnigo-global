@@ -140,7 +140,7 @@ function depotInventory(model){
    `${control('quantity',quantity(aged?null:item.quantity))}<small class="muted">${show(item.unit)}</small>`];
   if(canSeeCost)cells.push(control('purchase',amount(item.purchase,item.purchaseUnit)));
   cells.push(control('sale',amount(item.sale,item.saleUnit)));
-  if(showWeb)cells.push(web?`${control('web',esc(inventoryPriceLabel(web.priceCents)))}<small class="inventory-history-note">${web.override?'Özel fiyat':'Genel fiyat'}</small>`:'—');
+  if(showWeb)cells.push(web?`${control('web',esc(inventoryPriceLabel(web.priceCents)))}<small class="inventory-history-note">${web.override?'Özel fiyat':web.automatic===true?'Otomatik':web.automatic===false?'Alış eksik':'Genel fiyat'}</small>`:'—');
   if(showChannels)cells.push(channels);
   return `<tr role="row">${cells.map((cell,index)=>`<td role="cell"><span class="depot-caption" aria-hidden="true">${headers[index]}</span>${cell}</td>`).join('')}</tr>`;
  }).join('');

@@ -5,6 +5,24 @@ namespace Omnigo;
 final class WebsiteProjects
 {
     public function __construct(private Database $db){}
+    private function guardFiestaCatalog(int $company,string $key,array $site,string $prior):void
+    {
+        if(!FiestaWebOrders::matches($company,$key))return;
+        $source=FiestaParasutInventory::local();
+        if(!$source->enabled($company)){
+            if(FiestaParasutCards::protectedStock($this->db,$company))Http::fail(503,'Paraşüt Ana Depo kaydı bekleniyor.');
+            return;
+        }
+        $snap=$source->snapshot();
+        if(empty($snap['multi'])||!FiestaParasutInventory::current($snap,time()))Http::fail(503,'Paraşüt Ana Depo güncelleniyor.');
+        $basis=$site;
+        $stored=array_column(json_decode($prior,true,32,JSON_THROW_ON_ERROR)['catalog'],null,'key');
+        foreach($basis['catalog'] as $i=>$row)$basis['catalog'][$i]['priceCents']=$stored[$row['key']]['priceCents']??0;
+        $mirror=FiestaDepotCatalog::web($basis,$snap,FiestaWebPrice::overrides($this->db,true));
+        if($site['catalog']!=$mirror['catalog']||$site['products']!=$mirror['products'])
+            Http::fail(409,'Ürün adı, kod ve fiyat güncellemelerini Ürünler ve depolar bölümünde yapın.');
+    }
+
     public function row(int $company,string $key):array
     {
         if(!preg_match('/^[a-f0-9]{32}$/D',$key))Http::fail(404,'Site bulunamadı.');
@@ -49,13 +67,7 @@ final class WebsiteProjects
                 if(array_key_exists('paymentMethods',$old['shop']))$site['shop']['paymentMethods']=$old['shop']['paymentMethods'];
                 else unset($site['shop']['paymentMethods']);
             }
-            if(FiestaWebOrders::matches($company,$key)&&FiestaParasutInventory::local()->enabled($company)){
-                $snap=FiestaParasutInventory::local()->snapshot();
-                if(!empty($snap['multi'])){
-                    $mirror=FiestaDepotCatalog::web($site,$snap,FiestaWebPrice::overrides($this->db,true));
-                    if($site['catalog']!=$mirror['catalog'])Http::fail(409,'Ürün adı, kod ve fiyat güncellemelerini Ürünler ve depolar bölümünde yapın.');
-                }
-            }
+            $this->guardFiestaCatalog($company,$key,$site,$r['payload']);
             (new WebsiteMedia($this->db))->urls($key,$site,false,true);
             $this->db->run('UPDATE website_projects SET payload=?,version=version+1,updated=? WHERE company_id=? AND project_key=?',[json_encode($site,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE),gmdate('c'),$company,$key]);
             $this->audit($company,$actor,'Web sitesi taslağı kaydedildi',$key);return $this->read($company,$key);
@@ -66,7 +78,7 @@ final class WebsiteProjects
         return $this->db->transaction(function()use($company,$key,$input,$actor,$publish){
             $this->db->one('SELECT id FROM companies WHERE id=?'.$this->db->lock(),[$company]);$r=$this->row($company,$key);
             if(($input['version']??null)!==(int)$r['version'])Http::fail(409,'Yayımlamadan önce güncel taslağı kaydedin.');
-            $site=json_decode($r['payload'],true,32,JSON_THROW_ON_ERROR);if($publish){WebsiteModel::publishable($site,$key);(new WebsiteMedia($this->db))->urls($key,$site,false,true);if((WebsiteCheckout::methods($site)||!empty($site['shop']['paymentMethods']['paytr']))&&!WebsiteSchema::ordersReady($this->db))Http::fail(503,'Site siparişleri henüz hazır değil.');}
+            $site=json_decode($r['payload'],true,32,JSON_THROW_ON_ERROR);if($publish){$this->guardFiestaCatalog($company,$key,$site,$r['payload']);WebsiteModel::publishable($site,$key);(new WebsiteMedia($this->db))->urls($key,$site,false,true);if((WebsiteCheckout::methods($site)||!empty($site['shop']['paymentMethods']['paytr']))&&!WebsiteSchema::ordersReady($this->db))Http::fail(503,'Site siparişleri henüz hazır değil.');}
             $this->db->run('UPDATE website_projects SET published_payload=?,published_version=?,updated=? WHERE company_id=? AND project_key=?',[$publish?$r['payload']:null,$publish?$r['version']:null,gmdate('c'),$company,$key]);
             $this->audit($company,$actor,$publish?'Web sitesi yayımlandı':'Web sitesi yayından kaldırıldı',$key);return $this->read($company,$key);
         });
