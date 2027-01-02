@@ -66,4 +66,17 @@ check($beforeHistory['summary']['receivedCents']===0&&!isset($history['paymentAp
 $historyDone=$service->approve($actor,$historyCompany,['id'=>$history['id'],'version'=>$history['version'],'actualCents'=>123456,'paidDate'=>$oldDay]);
 check($historyDone['status']==='paid'&&!empty($historyDone['paymentApproval']['at']),'Geçmiş dönemdeki kayıt satırdan onaylanabilir.');
 check($calendar->report($actor,$historyCompany,$today,$today,'all',true,periodStart:$oldDay)['summary']['receivedCents']===123456,'Onay ilgili geçmiş dönem toplamına girer.');
+$pazaramaCompany=$repo->createCompany('Pazarama test',['Pazarama','n11']);
+$reported=$repo->save($actor,$pazaramaCompany,'payments',['channel'=>'Pazarama','expectedDate'=>$day,
+    'expectedCents'=>4133778,'status'=>'sent','source'=>'Omnigo girişi'],null);
+$repo->save($actor,$pazaramaCompany,'payments',['channel'=>'n11','expectedDate'=>$day,
+    'expectedCents'=>50000,'status'=>'sent','source'=>'Omnigo girişi'],null);
+$report=$calendar->report($actor,$pazaramaCompany,$day,$day,'all',true,periodStart:'');
+check($report['upcoming']['reportedItems']===[['id'=>'reported:'.$reported['id'],'channel'=>'Pazarama','date'=>$day,
+    'amountCents'=>4133778,'source'=>'reported']],'Pazarama aktarımı ana tablo ve belge modelinde bir kez görünmeli.');
+check($report['summary']['sentCents']===4183778&&$report['upcoming']['remainingCents']===0,'Gösterim bankaya geçen veya beklenen toplamı artırmamalı.');
+check($calendar->report($actor,$pazaramaCompany,$day,$day,'n11',true,periodStart:'')['upcoming']['reportedItems']===[],
+    'Pazarama aktarımı başka pazaryeri filtresine girmemeli.');
+check($calendar->report($actor,$company,$day,$day,'all',true,periodStart:'')['upcoming']['reportedItems']===[],
+    'Pazarama aktarımı başka mağazada görünmemeli.');
 echo "Satırdan ödeme onayı: toplam, yeşil tik verisi, dönem, tarih serbestliği, idempotans, bildirim, geri alma ve müşteri ayrımı doğrulandı.\n";

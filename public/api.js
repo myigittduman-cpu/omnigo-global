@@ -1,4 +1,4 @@
-import {clearPageSnapshots,transferReadGuard} from './workspace-page-cache.js';
+import {clearPageSnapshots,pageRevision,transferReadGuard} from './workspace-page-cache.js';
 import {restoreNativeSession,syncNativeSession,forgetNativeSession} from './native-session.js';
 import {applyWorkspaceDesign} from './workspace-design-state.js';
 import {t as i18nT,text as i18nText,html as i18nHtml} from './i18n.js';
@@ -7,7 +7,7 @@ import {confirmMutation} from './action-confirmation.js';
 import {reportSaveFeedback} from './save-feedback.js';
 import {marketplaceAccessCompany} from './marketplace-access-policy.js';
 import {managementGrant,clearManagementGrants} from './management-access-state.js';
-import {readApiResponse} from './api-response.js';
+import {readApiResponse,sharePendingApiRead} from './api-response.js';
 import {applyPortalMaintenance,checkPortalMaintenance} from './portal-maintenance.js';
 let csrf='';
 let operatorToken='';
@@ -33,8 +33,16 @@ export async function api(path,method='GET',data,{confirmed=false,signal,accessR
  const saveOwner=csrf,operatorOwner=operatorToken;
  const tracked=method==='GET'&&/^\/(?:(?:admin|management)\/)?(?:dashboard|month-closing|overview\/monthly-closing|orders|returns|shipments|deliveries|city-products|analytics|payments|finance|inbox|marketplace-questions|notifications|shopify|support|file-center|inventory|delivery|reports|connection-health|marketplaces)(?:[/?]|$)/.test(path);
  const valid=tracked?transferReadGuard(path):null;
- const response=await fetch('/api'+path,{method,signal,cache:'no-store',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf,'X-Omnigo-Operator':operatorToken,...accessHeaders(path,method,data)},...(data?{body:JSON.stringify(data)}:{})});
- const result=await readApiResponse(response);if(!response.ok){
+ const scopedHeaders=accessHeaders(path,method,data);
+ const read=async()=>{
+  const response=await fetch('/api'+path,{method,signal,cache:'no-store',credentials:'same-origin',headers:{
+   'Content-Type':'application/json','X-CSRF-Token':saveOwner,'X-Omnigo-Operator':operatorOwner,...scopedHeaders
+  },...(data?{body:JSON.stringify(data)}:{})});
+  return {response,result:await readApiResponse(response)};
+ };
+ const {response,result}=valid&&!signal&&!data
+  ?await sharePendingApiRead(JSON.stringify([path,pageRevision(),scopedHeaders]),read):await read();
+ if(!response.ok){
   if(response.status===503&&result?.maintenance?.active)applyPortalMaintenance(result.maintenance);
   if(response.status===401&&path==='/me')await forgetNativeSession().catch(()=>{});
   const company=marketplaceAccessCompany(path,method,data),current=()=>saveOwner===csrf&&operatorOwner===operatorToken&&!signal?.aborted;

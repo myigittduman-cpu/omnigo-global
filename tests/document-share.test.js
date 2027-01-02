@@ -47,6 +47,24 @@ test('Sayfa değişince veya destek yoksa dosya indirilmez ve paylaşılmış sa
  current=false;await f.excel.onclick();assert.equal(f.shared.length,0);
  await assert.rejects(shareReportFile(new File(['x'],'örnek.xlsx'),()=>true,{navigator:{}}),/desteklemiyor/);
 });
+test('Hakediş PDF’si tarayıcıda hazırlanır, izin reddi ikinci pencere açmadan aynı düğmeyi serbest bırakır',async()=>{
+ const f=fixture();
+ f.environment.navigator.userActivation={isActive:true};
+ let calls=0,fallback;
+ f.environment.navigator.share=async()=>{calls++;throw new DOMException('Permission denied','NotAllowedError');};
+ const binding=bindDocumentShare(f.container,{
+  current:()=>true,createFile,sharePdfOnOpen:true,sharePdfAutomatically:false,shareOptions:{retryInDialog:false},
+  onShareError:file=>{fallback=file;return 'PDF indir';}
+ },f.environment);
+ await binding.ready;
+ assert.equal(calls,0);
+ assert.equal(f.pdf.disabled,false);
+ await f.pdf.onclick();
+ assert.equal(calls,1);
+ assert.equal(f.pdf.disabled,false);
+ assert.equal(f.message.textContent,'PDF indir');
+ assert.equal(await fallback.text(),'örnek pdf');
+});
 test('Çift tıklama ikinci paylaşımı açmaz; kullanıcı iptalinde indirme yapılmaz',async()=>{
  const f=fixture();let finish;f.environment.navigator.share=()=>new Promise(resolve=>finish=resolve);
  const binding=bindDocumentShare(f.container,{current:()=>true,createFile},f.environment);await binding.ready;

@@ -1,5 +1,21 @@
 import {t} from './i18n.js';
 
+const pendingReads=new Map();
+
+/** Share the transport only while the exact scoped read is running. */
+export async function sharePendingApiRead(key,read){
+ const current=pendingReads.get(key);
+ const entry=current??{request:read(),shared:false};
+ if(current)entry.shared=true;
+ else pendingReads.set(key,entry);
+ try{
+  const packet=await entry.request;
+  return entry.shared?{...packet,result:structuredClone(packet.result)}:packet;
+ }finally{
+  if(!current)pendingReads.delete(key);
+ }
+}
+
 // A transport interruption or unreadable success is not a rejection of a write.
 export function uncertainApiOutcome(error){
  return !error?.cancelled&&(!error?.status||error.status===408||error.status>=500||error.uncertain===true);

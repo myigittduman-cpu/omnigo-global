@@ -15,6 +15,8 @@ function bindOutputResources(root){
   const button=event.target.closest?.('button[data-output-kind]:not(:disabled)');
   if(!button)return;
   const kind=button.dataset.outputKind;
+  if(button.matches('[data-upcoming-share],[data-upcoming-download],[data-upcoming-print]'))hint('./upcoming-payment-export.js');
+  if(button.matches('[data-upcoming-excel]'))hint('./upcoming-payment-workbook.js');
   if(kind==='print')hint('./vendor/document-pdf-6.4.299.js');
   if(button.matches('[data-archive-print],[data-archive-share],[data-file-center-download],[data-document-share],[data-document-print],[data-document-pdf]'))return;
   if(button.hasAttribute('data-table-page-output'))hint('./table-page-output.js');

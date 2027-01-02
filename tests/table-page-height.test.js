@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {observePageHeights,syncTablePageHeights} from '../public/table-page-height.js';
+import {observeTables} from '../public/table-presentation.js';
 
 const sizeProperty='--pagination-frame-height';
 
@@ -46,6 +47,29 @@ function orderList(parent,initialHeight){
  scope.querySelector=selector=>selector==='.orders-table-wrap'?frame:null;
  return {scope,button,frame:replaceFrame(initialHeight),replaceFrame};
 }
+
+test('Saat ve bildirim metni değişince tablo tekrar ölçülmez, tablo yenilenince yükseklik korunur',()=>{
+ const view={...events(),innerWidth:1200,innerHeight:820},doc={defaultView:view};
+ const root={...element(null),...events(),ownerDocument:doc,querySelectorAll:()=>[]};
+ const list=orderList(root,400),previous=globalThis.MutationObserver;
+ let emit;
+ globalThis.MutationObserver=class{
+  constructor(callback){emit=callback;}
+  observe(){}
+  disconnect(){}
+ };
+ try{
+  const disconnect=observeTables(root);
+  root.emit('click',list.button);
+  const next=list.replaceFrame(200);
+  const textChange={target:root,addedNodes:[{nodeType:3}],removedNodes:[{nodeType:3}]};
+  emit(Array.from({length:60},()=>textChange));
+  assert.equal(next.reservedSize,undefined);
+  emit([{target:root,addedNodes:[],removedNodes:[{nodeType:1}]}]);
+  assert.equal(next.reservedSize,'400px');
+  disconnect();
+ }finally{globalThis.MutationObserver=previous;}
+});
 
 test('Sayfalama ilk görünür yüksekliği korur; tekrarlar ve yenilenen tablo bu ölçüyü büyütmez',()=>{
  const {root,doc,controller}=screen(),list=orderList(root,412.5);

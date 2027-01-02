@@ -12,6 +12,14 @@ const source={today:'2026-11-28',periodItems:[entry('a','n11','2026-11-29',10000
 const company={id:2,name:'Örnek mağaza',hasLogo:false};
 async function sheet(blob){const book=new Workbook();await book.xlsx.load(await blob.arrayBuffer());return book.getWorksheet(1);}
 
+test('Pazarama aktarımı arşiv dönemi Excel ve PDF seçimlerinde sade bir satır olarak yer alır',()=>{
+ const reported={id:'reported:4',channel:'Pazarama',date:'2027-01-04',amountCents:4133778,source:'reported'};
+ const data={...source,reportedItems:[reported]};
+ const selected=upcomingPaymentModel(data,'all',[],'',new Set(),['2027-01']);
+ assert.deepEqual(upcomingPaymentExportTable(selected).rows,[['Pazarama','2027-01-04',41337.78,'']]);
+ assert.deepEqual(upcomingPaymentDocumentModel(selected).rows[0].payments.get(reported.date),[reported]);
+ assert.equal(upcomingPaymentModel(data,'all',[],'',new Set(['Pazarama']),['2027-01']).rows.length,0);
+});
 test('Hakediş Excel ve PDF aynı pazaryeri ve dönem seçimini kullanır; boş pazaryerleri belgeye girmez',async()=>{
  const before=JSON.stringify(source);
  for(const [excluded,months] of [[new Set(['n11']),[]],[new Set(),['2026-12']],[new Set(['Pazarama']),['2026-11','2026-12']]]){

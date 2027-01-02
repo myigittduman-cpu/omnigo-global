@@ -43,7 +43,7 @@ export function upcomingPaymentTotals(model){
  const totals={estimatedCents:0,confirmedCents:0};
  for(const {payments} of model.rows){
   for(const entries of payments.values())for(const payment of entries){
-   if(payment.paymentApproval?.at)continue;
+   if(payment.paymentApproval?.at||payment.source==='reported')continue;
    const key=payment.verification==='confirmed'?'confirmedCents':'estimatedCents';
    totals[key]+=payment.amountCents;
   }
@@ -58,10 +58,8 @@ export function upcomingPaymentExpectedCents(model){
 
 export function currentPaymentForecast(report,selectedStart='',selectedMonths=[]){
  if(!report.upcoming)return null;
- const model=upcomingPaymentModel(report.upcoming,report.channel,report.marketplaces,report.periodView?report.from:selectedStart,
+ return upcomingPaymentModel(report.upcoming,report.channel,report.marketplaces,report.periodView?report.from:selectedStart,
   new Set(),report.periodView?[]:selectedMonths);
- const reportedPayments=(report.items??[]).filter(item=>item.channel==='Pazarama'&&item.status==='sent');
- return {...model,reportedPayments};
 }
 
 export function upcomingPaymentFilename(model,company,downloadedAt=new Date()){
@@ -69,13 +67,14 @@ export function upcomingPaymentFilename(model,company,downloadedAt=new Date()){
 }
 
 export function upcomingPaymentStatus({verification,source}){
+ if(source==='reported')return '';
  if(verification==='estimated')return t(source==='marketplace_panel'?'Pazaryeri tahmini':'Tahmini beklenen');
  return t(source==='marketplace'?'Pazaryeri teyitli':'Teyitli beklenen');
 }
 
 export function upcomingPaymentModel(overview,channel='all',marketplaces=[],selectedStart='',excluded=new Set(),selectedMonths=[]){
  const byMarket=new Map(),dates=new Set();
- const records=overview?.periodItems??overview?.items??[];
+ const records=[...(overview?.periodItems??overview?.items??[]),...(overview?.reportedItems??[])];
  const pending=records.filter(payable);
  const periods=overview?.periods?.map(period=>({...period,items:pending.filter(item=>item.date>=period.start&&item.date<=period.end)}))
   ??upcomingPaymentPeriods(pending,overview?.today);

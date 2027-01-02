@@ -5240,6 +5240,10 @@ export const catalog=Object.freeze({
   "en": "Share via WhatsApp",
   "de": "Über WhatsApp teilen"
  },
+ "Cihaz paylaşımı açılamadı. PDF’yi indirip WhatsApp Web’de konuşmaya ekleyin.": {
+  "en": "Device sharing could not open. Download the PDF and attach it to a chat in WhatsApp Web.",
+  "de": "Die Gerätefreigabe konnte nicht geöffnet werden. Laden Sie die PDF herunter und fügen Sie sie einem Chat in WhatsApp Web hinzu."
+ },
  "Teslimat evraklarını paylaş": {
   "en": "Share delivery documents",
   "de": "Lieferdokumente teilen"

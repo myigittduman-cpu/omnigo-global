@@ -47,22 +47,26 @@ const overview={
  today:'2026-11-29',channelsWithoutData:['Koçtaş','<örnek>'],
 };
 
-test('Pazarama aktarımları iki rolde ana tabloda görünür ve beklenen toplama eklenmez',()=>{
- const reported={id:8,channel:'Pazarama',status:'sent',expectedDate:n11.date,expectedCents:4133778};
- const reportedPayments=[reported,{...reported,status:'pending',expectedCents:20000},
-  {...reported,channel:'n11',expectedCents:30000},{...reported,expectedDate:'2026-12-31',expectedCents:40000}];
+test('Pazarama aktarımları iki rolde görünür, belgeye seçilir ve beklenen toplama eklenmez',()=>{
+ const reported={id:'reported:8',channel:'Pazarama',source:'reported',date:n11.date,amountCents:4133778};
+ const source={...overview,reportedItems:[reported,{...reported,date:'2026-12-31',amountCents:4000000}]};
  for(const canManage of [true,false]){
-  const render=(channel='all')=>upcomingPayments(overview,channel,[],null,'',{
-   editing:canManage,canManage,model:currentPaymentForecast({upcoming:overview,channel,items:reportedPayments})
+  const render=(channel='all')=>upcomingPayments(source,channel,[],null,'',{
+   editing:canManage,canManage,model:currentPaymentForecast({upcoming:source,channel})
   });
   const table=render();
   assert.match(table,/Pazarama[\s\S]*?30\.11\.2026[\s\S]*?41\.337,78/);
   assert.match(table,/Beklenen tahmini hakediş[\s\S]*?>₺123\.456,00</);
-  assert.doesNotMatch(table,/Erken ödeme|Banka teyidi bekleniyor|data-upcoming-market-selection value="Pazarama"|41\.537,78|40\.000,00/);
+  assert.doesNotMatch(table,/Erken ödeme|Banka teyidi bekleniyor|40\.000,00/);
+  assert.equal(table.includes('data-upcoming-market-selection value="Pazarama"'),canManage);
   assert.doesNotMatch(render('n11'),/41\.337,78/);
   assert.match(render('Pazarama'),/41\.337,78/);
   assert.doesNotMatch(render('Pazarama'),/Bu tarih aralığında hakediş yoktur/);
  }
+ const selected=upcomingPaymentModel(source,'Pazarama');
+ assert.deepEqual(upcomingPaymentDocumentModel(selected).rows[0].payments.get(n11.date),[reported]);
+ const excluded=upcomingPaymentModel(source,'Pazarama',[],'',new Set(['Pazarama']));
+ assert.deepEqual(upcomingPaymentDocumentModel(excluded).rows,[]);
 });
 
 test('Manuel ödeme onayı Düzenle’nin solundadır; müşteri göremez ve onaylı ödeme beklenen tutara eklenmez',()=>{

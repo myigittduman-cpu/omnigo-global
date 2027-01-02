@@ -1,6 +1,28 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {readApiResponse} from '../public/api-response.js';
+import {readApiResponse,sharePendingApiRead} from '../public/api-response.js';
 const response=(body,status=200)=>new Response(body,{status,headers:{'content-type':'text/html'}});
+
+test('Eşzamanlı aynı kapsamlı okumalar tek bağlantı kullanır, yanıtlar birbirinden bağımsızdır',async()=>{
+ let calls=0,complete;
+ const reading=new Promise(resolve=>{complete=resolve;});
+ const read=()=>{calls++;return reading;};
+ const requests=Array.from({length:6},()=>sharePendingApiRead('company:1/version:7',read));
+ const separate=sharePendingApiRead('company:2/version:7',read);
+ assert.equal(calls,2);
+ complete({response:{ok:true},result:{items:[{id:1}]}});
+ const [first,second]=await Promise.all(requests);
+ first.result.items[0].id=2;
+ assert.equal(second.result.items[0].id,1);
+ assert.equal((await separate).result.items[0].id,1);
+ await sharePendingApiRead('company:1/version:7',read);
+ assert.equal(calls,3);
+});
+
+test('Başarısız ortak okuma, sonraki yenilemeye taşınmaz',async()=>{
+ const failure=new Error('Bağlantı kesildi.');
+ await assert.rejects(sharePendingApiRead('retry',async()=>{throw failure;}),error=>error===failure);
+ assert.equal((await sharePendingApiRead('retry',async()=>({result:1}))).result,1);
+});
 
 test('HTML, boş veya bozuk hata yanıtları sunucu metnini göstermeden Türkçe açıklanır',async()=>{
  for(const status of [401,403,413,429,500,502,503,504])for(const body of ['<html>PRIVATE server traceback</html>','','{"error":']){

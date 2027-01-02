@@ -62,7 +62,18 @@ final class PaymentCalendar
             $historicalItems=UpcomingPayments::snapshot($historic,$allowed,'0001-01-01')['items'];
             array_push($periodItems,...$historicalItems);
             $awaitingConfirmation=self::awaitingConfirmation($payments,$periodItems,$forecast['today'],$channel,$admin);
-            if($periodView)$forecast['periodItems']=$periodItems;
+            if($periodView){
+                $forecast['periodItems']=$periodItems;
+                $forecast['reportedItems']=[];
+                if(in_array($channel,['all','Pazarama'],true)){
+                    foreach($payments as $payment){
+                        if($payment['channel']!=='Pazarama'||$payment['status']!=='sent'||empty($payment['expectedDate'])
+                            ||$payment['expectedCents']<=0||!empty($payment['archivedAt']))continue;
+                        $forecast['reportedItems'][]=['id'=>'reported:'.$payment['id'],'channel'=>$payment['channel'],
+                            'date'=>$payment['expectedDate'],'amountCents'=>$payment['expectedCents'],'source'=>'reported'];
+                    }
+                }
+            }
             if($periodView&&$admin&&$historicalItems){
                 $includedIds=array_flip(array_column($historicalItems,'id'));
                 foreach($historic as $payment){

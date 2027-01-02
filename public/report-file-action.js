@@ -72,7 +72,7 @@ export function requestFileAction({filename,label,description,current,action},en
   dialog.addEventListener('close',()=>{dialog.remove();resolve(result);},{once:true});dialog.showModal();
  });
 }
-export async function shareReportFile(file,current=()=>true,environment=globalThis,{preferDesktopWebShare=false}={}){
+export async function shareReportFile(file,current=()=>true,environment=globalThis,{preferDesktopWebShare=false,retryInDialog=true}={}){
  if(!current())return 'stale';
  const desktopWebShare=preferDesktopWebShare&&environment.__OMNIGO_DESKTOP__&&canShareReport(file,environment);
  if(!desktopWebShare&&typeof environment.__OMNIGO_SHARE_REPORT__==='function'){
@@ -93,7 +93,7 @@ export async function shareReportFile(file,current=()=>true,environment=globalTh
  const share=()=>environment.navigator.share({files:[targetFile]}).then(()=> 'opened');
  try{return await share();}catch(error){
   if(error.name==='AbortError')return 'cancelled';
-  if(!desktopWebShare&&['NotAllowedError','SecurityError'].includes(error.name))return requestFileAction({filename:file.name,label:i18nT('WhatsApp paylaşımını aç'),description:i18nT('Açılan paylaşım ekranında WhatsApp’ı, ardından göndereceğiniz kişiyi seçin.'),current,action:share},environment);
+  if(retryInDialog&&!desktopWebShare&&['NotAllowedError','SecurityError'].includes(error.name))return requestFileAction({filename:file.name,label:i18nT('WhatsApp paylaşımını aç'),description:i18nT('Açılan paylaşım ekranında WhatsApp’ı, ardından göndereceğiniz kişiyi seçin.'),current,action:share},environment);
   throw new Error(i18nT('Dosya paylaşım ekranına aktarılamadı. Uygulamanın güncel olduğunu kontrol edip yeniden deneyin.'));
  }
 }

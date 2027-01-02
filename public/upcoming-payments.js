@@ -14,32 +14,13 @@ import {upcomingMarketplaceEntries,upcomingPaymentDate,upcomingPaymentExpectedCe
 const paymentArrow='<span class="upcoming-payment-flow-arrow" aria-hidden="true"><svg viewBox="0 0 10 12"><path d="M3 2.5 7 6l-4 3.5"/></svg></span>';
 const waitingIcon='<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
 
-function paymentDisplayRows(model,channel){
- if(!['all','Pazarama'].includes(channel))return upcomingPaymentTableRows(model,channel);
- const {period}=model;
- const transfers=(model.reportedPayments??[]).filter(({expectedDate,expectedCents})=>
-  expectedDate&&Number.isSafeInteger(expectedCents)&&expectedCents>0
-  &&(!period||(expectedDate>=period.start&&expectedDate<=period.end)));
- if(!transfers.length)return upcomingPaymentTableRows(model,channel);
- const original=model.rows.find(row=>row.name==='Pazarama');
- const payments=new Map(original?.payments);
- for(const {expectedDate,expectedCents} of transfers){
-  const entry={date:expectedDate,amountCents:expectedCents,source:'reported'};
-  payments.set(expectedDate,[...(payments.get(expectedDate)??[]),entry]);
- }
- const rows=model.rows.filter(row=>row!==original);
- rows.push({name:'Pazarama',payments});
- return upcomingPaymentTableRows({rows},channel);
-}
-
 function paymentGroup(market,editing,selected,canManage,manualRecords,manualForecast){
  const entries=upcomingMarketplaceEntries(market);
- const hasForecast=entries.some(item=>item.source!=='reported');
- const selection=editing&&hasForecast?html`<input type="checkbox" data-upcoming-market-selection value="${esc(market.name)}" aria-label="${esc(text`${market.name} belgeye eklensin`)}" ${selected?'checked':''}>`:'';
+ const selection=editing&&entries.length?html`<input type="checkbox" data-upcoming-market-selection value="${esc(market.name)}" aria-label="${esc(text`${market.name} belgeye eklensin`)}" ${selected?'checked':''}>`:'';
  const marketHeader=html`<th scope="rowgroup" class="upcoming-payments-market" rowspan="${entries.length}">
   <div class="upcoming-market-identity">${selection}
    ${platform(market.name)}
-   ${manualForecast&&hasForecast?html`<small class="upcoming-market-manual" title="Hakediş tahmini elle girilir">Manuel</small>`:''}
+   ${manualForecast?html`<small class="upcoming-market-manual" title="Hakediş tahmini elle girilir">Manuel</small>`:''}
   </div>
  </th>`;
  return html`<tbody class="upcoming-payments-group">
@@ -86,7 +67,7 @@ export function upcomingPayments(overview,channel='all',marketplaces=[],company=
  }
  const selectingMonths=selectedMonths.length>0;
  const model=visibleModel??upcomingPaymentModel(overview,channel,marketplaces,selectedStart,new Set(),selectedMonths);
- const tableRows=paymentDisplayRows(model,channel);
+ const tableRows=upcomingPaymentTableRows(model,channel);
  const emptyWeb=web&&(channel==='all'||channel===web.label)&&!tableRows.some(row=>row.name===web.label);
  const statement=emptyWeb&&web.id==='website'?overview?.fiestaPaytr:null;
  const scheduled=statement?.rows?.filter(row=>row.kind==='scheduled'&&row.currency==='TRY'
@@ -96,7 +77,7 @@ export function upcomingPayments(overview,channel='all',marketplaces=[],company=
  const webDate=scheduled.length===1?upcomingPaymentDate(scheduled[0].date):scheduled.length?scheduled.length+' '+t('ödeme'):'—';
  const onlyPaytr=statement&&channel===web.label;
  const pendingChanges=canManage?(overview?.pendingChanges??[]).filter(change=>
-  model.rows.some(market=>market.name===change.channel&&market.payments.has(change.date))):[];
+  tableRows.some(market=>market.name===change.channel&&market.payments.has(change.date))):[];
  const exportOnly=Boolean(overview?.periods);
  const exportModel=excluded.size||exportOnly&&selectingMonths
   ?upcomingPaymentModel(overview,channel,marketplaces,model.period?.start??selectedStart,excluded,selectedMonths):model;
@@ -139,7 +120,7 @@ export function upcomingPayments(overview,channel='all',marketplaces=[],company=
    </table></div>`:''}
   <div class="upcoming-payments-empty" role="status">${!overview
    ?loadingState('Hakedişler hazırlanıyor…',{compact:true})
-   :!tableRows.length&&!statement?t('Bu tarih aralığında hakediş yoktur.') : ''}</div>
+   :!model.dates.length&&!statement?t('Bu tarih aralığında hakediş yoktur.') : ''}</div>
   <div class="upcoming-payment-footer">
    ${periodSelectionActions(exportOnly?exportModel:model,selectingMonths,exportOnly)}
    ${periodNavigation(model,selectingMonths&&!exportOnly)}
