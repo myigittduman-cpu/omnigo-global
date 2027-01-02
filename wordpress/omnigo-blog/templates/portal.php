@@ -56,6 +56,17 @@
  <?php endforeach; ?>
  </div>
 </section>
+<section class="ogb-wide ogb-ai-tour" aria-labelledby="ogb-windows-share-title">
+ <div><span class="ogb-eyebrow">WINDOWS UYGULAMASI</span>
+ <h2 id="ogb-windows-share-title">Hakediş PDF’lerini WhatsApp’ta paylaşın</h2>
+ <p>OG İş Ortağım’da Aktif hakedişler ekranını açın, paylaşacağınız ödemeleri seçin ve “WhatsApp ile paylaş” düğmesine basın. PDF, okunabilir dosya adıyla WhatsApp’a eklenir. Sohbeti ve gönderimi siz seçersiniz.</p>
+ </div>
+ <?php $windowsShare = esc_url(plugins_url('assets/og-demo-whatsapp-windows.png', ROOT . '/omnigo-blog.php')); ?>
+ <figure class="ogb-portal-screen">
+  <a href="<?php echo $windowsShare; ?>"><img src="<?php echo $windowsShare; ?>" width="1920" height="1080" loading="lazy" alt="OG İş Ortağım Windows uygulamasında seçili hakedişler ve WhatsApp ile paylaş düğmesi"></a>
+  <figcaption><strong>Aktif hakedişler</strong> · Örnek mağazanın paylaşım ekranı.</figcaption>
+ </figure>
+</section>
 <section class="ogb-wide ogb-help" aria-labelledby="ogb-help-title">
  <div><span class="ogb-eyebrow">MERAK EDİLENLER</span><h2 id="ogb-help-title">Başlamadan önce.</h2></div>
  <div>
