@@ -1,0 +1,33 @@
+.web-header .fa-member{display:flex;gap:inherit;align-items:center}
+.web-header .fa-member button{color:inherit;cursor:pointer;padding:0;font-family:inherit}
+body:has(#fa-account[open]){overflow:hidden}
+#fa-account{box-sizing:border-box;width:min(430px,calc(100vw - 28px));max-height:calc(100dvh - 30px);padding:clamp(20px,4vw,32px);border:1px solid #dac9a7;border-radius:18px;background:#fff;color:#10223d;box-shadow:0 24px 90px #0611263d;font:14px/1.42 Inter,system-ui,sans-serif;margin:auto}
+#fa-account[open]{animation:fa-appear .14s ease-out}
+#fa-account::backdrop{background:#08193191}
+#fa-account :is(.fa-account-top,.fa-account-links,.fa-code){display:flex;align-items:center;justify-content:space-between;gap:12px}
+#fa-account .fa-account-top{color:#8a6424;font-weight:700;letter-spacing:.06em}
+#fa-account h2{font:650 26px/1.2 Inter,system-ui,sans-serif;letter-spacing:-.03em;margin:6px 0 22px}
+#fa-account form{display:grid;gap:14px}
+#fa-account label{display:grid;gap:5px;font-size:13px;font-weight:600}
+#fa-account input{display:block;box-sizing:border-box;min-width:0;width:100%;height:44px;background:#fbfcfe;border:1px solid #c9d3df;border-radius:8px;padding:0 12px;color:inherit;font:400 16px Inter,system-ui,sans-serif}
+#fa-account button{font:600 13px Inter,system-ui,sans-serif;border:none;background:none;color:#76521c;padding:8px 0;cursor:pointer}
+#fa-account button:disabled{opacity:.6}
+#fa-account [data-account=close]{font-size:24px;line-height:1;background:#f2f5f9;border-radius:50%;width:34px;height:34px;padding:0;color:#192e49}
+#fa-account .fa-password{position:relative}
+#fa-account .fa-password input{padding-right:75px}
+#fa-account [data-account=reveal]{position:absolute;right:12px;top:6px}
+#fa-account .fa-code{align-items:flex-end}
+#fa-account .fa-code label{min-width:0;flex:1}
+#fa-account [data-account=code]{border:1px solid #ceab68;padding:0 12px;height:44px;border-radius:8px}
+#fa-account .fa-agree{grid-template-columns:18px 1fr;font-weight:400;gap:9px}
+#fa-account .fa-agree input{width:17px;height:17px;accent-color:#172e4e;margin:0}
+#fa-account .fa-message{font-size:13px;color:#734b19}
+#fa-account .fa-message:empty{display:none}
+#fa-account button.fa-submit{min-height:46px;background:#122744;color:white;border-radius:9px;font-size:15px}
+#fa-account button.fa-submit:hover{background:#20436d}
+#fa-account .fa-account-links{margin-top:12px}
+@keyframes fa-appear{from{opacity:0}to{opacity:1}}
+@media(prefers-reduced-motion:reduce){#fa-account[open]{animation:none}}
+@media(max-width:1100px){.web-header .fa-member .fa-join{display:none}}
+@media(max-width:570px){.web-header .tools .contact{display:none}}
+@media(max-width:355px){.web-header .tools .compare{display:none}}

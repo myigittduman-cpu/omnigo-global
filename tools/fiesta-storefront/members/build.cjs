@@ -1,0 +1,83 @@
+'use strict';
+const fs=require('node:fs/promises');
+const path=require('node:path');
+const assert=require('node:assert/strict');
+const crypto=require('node:crypto');
+const JSZip=require('jszip');
+const digest=b=>crypto.createHash('sha256').update(b).digest('hex');
+const extras={
+  connection:['3-1','omnigo-yonetimi'],localPrices:['3-4','bolgesel-fiyat-yonetimi'],
+  customs:['3-4','gumruk-vergisi'],geo:['3-4','ip-yonlendirme'],words:['3-4','dil-kelime-yonetimi']
+};
+function addPaths(s) {
+  const marker='"/admin":"/website-management.html"';
+  const pairs=Object.entries(extras).map(([tool,[section,slug]])=>{
+    const folder=section==='3-1'?'entegrasyon-ve-otomasyon':'kargo-bolge-ve-dil';
+    return '"/admin/interaktif/'+folder+'/'+slug+'":"/website-management.html?desk='+tool+'&section='+section+'"';
+  });
+  return once(s,marker,marker+','+pairs.join(','));
+}
+function once(text,before,after){
+  assert.equal(text.split(before).length,2,'Changed source near '+before.slice(0,50));
+  return text.replace(before,()=>after);
+}
+function navigation(text){
+  return once(once(once(text,'Tema Özelleştirme@theme','Tema Düzenleyici@components|Tema Yönetimi@appearance|Tema Özelleştirme@theme'),
+    'XML İşlemleri@desk-xml','Omnigo Yönetimi@desk-connection|XML İşlemleri@desk-xml'),
+    'Bölge Yönetimi@desk-regions|Para Birimi Yönetimi@desk-currencies|Döviz Kurları@desk-rates',
+    'Bölge Yönetimi@desk-regions|Bölgesel Fiyat Yönetimi@desk-localPrices|Gümrük Vergisi@desk-customs|IP Adresine göre Yönlendirme@desk-geo|Para Birimi Yönetimi@desk-currencies|Döviz Kurları@desk-rates|Dil Kelime Yönetimi@desk-words');
+}
+function management(text){
+  let s="import {attachTools,liveStats} from './console.js';\nimport {customerPage} from './customers.js';\n"+text;
+  s=once(s,' const titles={finance:'," if(type==='customers')return customerPage({box:panel,session,scope,hub});\n const titles={finance:");
+  s=once(s,' highlight(section);', ' attachTools({bar,nav,side,session,scope,data,menu,box,menuSearch,normalize,list,hub,orders});\n highlight(section);');
+  s=s.replaceAll('Ürün, menü veya ayar ara','Ürün, sipariş, müşteri veya ayar ara');
+  s=once(s," const refresh=panel.querySelector('button'),report=panel.querySelector('[data-report]');"," liveStats(panel,session,scope);\n  const refresh=panel.querySelector('button'),report=panel.querySelector('[data-report]');");
+  return s.replace("['Tema ve marka',2]","['Tema ve marka',4]").replace("['Veri akışı',1]","['Veri akışı',2]").replace("['Para birimi ve kur',2]","['Bölgesel ayarlar',3],['Para birimi ve dil',3]");
+}
+function desk(s){
+  return once(s,'export async function mountDesk(ctx){',"export async function mountDesk(ctx){\n if(ctx.tool==='connection')return (await import('./console.js')).connection(ctx);\n if(['localPrices','customs','geo','words'].includes(ctx.tool))return (await import('./settings.js')).rules(ctx);");
+}
+async function build(source,target) {
+  assert(source&&target&&path.resolve(source)!==path.resolve(target));
+  const input=await fs.readFile(source);
+  assert.equal(digest(input),'42e3e8ca6a2f3c03eb4346f10dc22dbceb29cad6baa81756232633d47688b7bc','Reconcile the deployed source before building.');
+  const zip=await JSZip.loadAsync(input,{checkCRC32:true});
+  const read=file=>fs.readFile(path.join(__dirname,file),'utf8');
+  let worker=await zip.file('_worker.js').async('string'), index=await zip.file('index.html').async('string');
+  const oldApp='admin/ui/panel-99faccbe86/',oldShop='vitrin-723a2a1814e0/';
+  const files=new Map();
+  for(const [name,item] of Object.entries(zip.files)){
+    if(item.dir)continue;
+    assert.equal(item.unsafeOriginalName,name);
+    if(name.startsWith(oldApp)) files.set(name.slice(oldApp.length),await item.async('nodebuffer'));
+  }
+  const change=(file,fn)=>files.set(file,Buffer.from(fn(files.get(file).toString('utf8'))));
+  change('panel-navigation.js',addPaths);
+  change('website-directory.js',navigation);
+  change('website-management.js',management);
+  change('website-desk.js',desk);
+  const scripts=['customers.js','console.js','settings.js'];
+  for(const file of scripts)files.set(file,Buffer.from(await read(file)));
+  const css=await read('console.css');
+  change('website-management.css',s=>s+'\n'+css);
+  const app='admin/ui/panel-'+digest(Buffer.concat([...files.values()])).slice(0,10)+'/';
+  const put=(name,content)=>zip.file(name,content,{date:new Date('2026-01-01T00:00:00Z'),createFolders:false});
+  zip.remove(oldApp);
+  for(const [file,bytes] of files)put(app+file,file.endsWith('.js')?bytes.toString('utf8').replaceAll(oldApp,app):bytes);
+  worker=addPaths(worker.replaceAll(oldApp,app));
+  worker=once(worker,'adminFiles=new Set([','adminFiles=new Set(['+scripts.map(v=>JSON.stringify(v)).join(',')+',');
+  worker=once(worker,"  if(pathname==='/api/website-public'&&['GET','HEAD'].includes(request.method))",
+    "  if(pathname==='/api/shop-account')return shopperAccount(request);\n  if(pathname==='/api/website-public'&&['GET','HEAD'].includes(request.method))");
+  put('_worker.js',worker+'\n'+await read('edge.js'));
+  const store=await read('account.js'),style=await read('account.css');
+  const assets=oldShop+'account-'+digest(store+style).slice(0,12);
+  put(assets+'.js',store);put(assets+'.css',style);
+  index=once(index,'</head>','<link rel="stylesheet" href="/'+assets+'.css"><script defer src="/'+assets+'.js"></script></head>');
+  put('index.html',index);
+  const output=await zip.generateAsync({type:'nodebuffer',compression:'DEFLATE',compressionOptions:{level:7}});
+  await fs.writeFile(target,output);
+  console.log({app,assets,hash:digest(output),bytes:output.length});
+}
+if(require.main===module)build(...process.argv.slice(2)).catch(e=>{console.error(e.message);process.exitCode=1;});
+module.exports={build,navigation,management,desk,addPaths};

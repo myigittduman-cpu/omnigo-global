@@ -1,0 +1,61 @@
+<?php
+declare(strict_types=1);
+namespace Omnigo;
+require_once $argv[1].'/Http.php';
+require_once $argv[1].'/DeliveryCipher.php';
+require_once __DIR__.'/WebsiteShoppers.php';
+function check(bool $ok):void {if(!$ok)throw new \RuntimeException('Check failed on line '.debug_backtrace(0,1)[0]['line']);}
+function rejects(int $expected, callable $call):void {
+    try{$call();}catch(HttpError $error){check($expected===$error->getCode());return;}
+    throw new \RuntimeException('Expected rejection on line '.debug_backtrace(0,1)[0]['line']);
+}
+$db=new \PDO('sqlite::memory:');
+$store=new WebsiteShoppers($db,4,str_repeat('a',32),random_bytes(32));
+$other=new WebsiteShoppers(new \PDO('sqlite::memory:'),8,str_repeat('b',32),random_bytes(32));
+$fixture=['email'=>'customer@example.invalid','name'=>'Deneme Müşteri','phone'=>'+90 555 555 5555','accepted'=>true,'password'=>bin2hex(random_bytes(15))];
+$deliver=function($to,$purpose,$value)use(&$otp,$fixture){check($to===$fixture['email']);$otp=$value;return true;};
+$call=fn($action,$data=[],$session='')=>$store->visitor(['action'=>$action]+$data+$fixture,$session,'test',$deliver);
+rejects(422,fn()=>$call('register',['code'=>'999999']));
+$call('code',['purpose'=>'register']);
+rejects(422,fn()=>$call('register',['code'=>$otp,'accepted'=>false]));
+rejects(422,fn()=>$call('register',['code'=>'000000']));
+$session=$call('register',['code'=>$otp])['token'];
+rejects(422,fn()=>$call('register',['code'=>$otp]));
+check($call('current',[],$session)['customer']['name']===$fixture['name']);
+check($other->visitor(['action'=>'current'],$session,'test',$deliver)['customer']===null);
+check($store->counts(time()-60)['registrations']===1);
+check($call('profile',['name'=>'Test Müşteri'],$session)['customer']['name']==='Test Müşteri');
+$call('logout',[],$session);
+check(!$call('current',[],$session)['customer']);
+rejects(401,fn()=>$call('login',['password'=>bin2hex(random_bytes(12))]));
+$token=$call('login')['token'];
+$row=$store->customers(0)['items'][0];
+check(!isset($row['password'])&&!isset($row['identity']));
+check(!str_contains(json_encode($db->query('SELECT * FROM shoppers')->fetchAll()),$fixture['email']));
+$store->manage(['action'=>'update','note'=>'Private']+$row);
+rejects(409,fn()=>$store->manage(['action'=>'inactive']+$row));
+check(!isset($call('current',[],$token)['customer']['note']));
+$call('code',['purpose'=>'reset']);
+$pass=bin2hex(random_bytes(16));
+$token2=$call('reset',['code'=>$otp,'password'=>$pass])['token'];
+check(!$call('current',[],$token)['customer']);
+rejects(401,fn()=>$call('login'));
+$transition=fn($action)=>$store->manage(['action'=>$action]+$store->customers(0)['items'][0]);
+$transition('inactive');
+check(!$call('current',[],$token2)['customer']);
+rejects(401,fn()=>$call('login',['password'=>$pass]));
+$transition('active');
+check($call('login',['password'=>$pass])['customer']['email']===$fixture['email']);
+$transition('archived');
+rejects(409,fn()=>$store->manage(['action'=>'create']+$fixture));
+$store->manage(['action'=>'create','email'=>'new@example.invalid']+$fixture);
+check(count($store->customers(0)['items'])===2);
+$words=['version'=>0,'rows'=>[['label'=>'register','value'=>'Üye ol']]];
+check($store->options('words',$words)['version']===1);
+check($store->options('words')['rows']===$words['rows']);
+rejects(409,fn()=>$store->options('words',$words));
+rejects(422,fn()=>$store->options('geo',['version'=>0,'rows'=>[['country'=>'DE','target'=>'https://example.org']]]));
+$call('code',['purpose'=>'reset']);
+$call('code',['purpose'=>'reset']);
+rejects(429,fn()=>$call('code',['purpose'=>'reset']));
+echo "OK: OTP, session, logout, profile, store boundary, revocation, reset, administration, rate limits\n";
