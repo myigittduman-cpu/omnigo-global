@@ -330,9 +330,17 @@ try {
 
     $vault->save($pilot,['enabled'=>true,'shopId'=>123],'koctas');
     $panelSource = new UpcomingPayoutSource($db,$vault);
+    $workerToken = str_repeat('a',64);
+    $workerPolicy = ['n11'=>['address'=>'192.0.2.5','digest'=>hash('sha256',$workerToken)]];
+    $workerRequest = ['HTTPS'=>'on','REMOTE_ADDR'=>'192.0.2.5','HTTP_X_OMNIGO_VIZYONA_PAYOUT'=>$workerToken];
+    check(\Omnigo\VizyonaPayoutWorker::scope($workerRequest,$workerPolicy)==='n11'
+        && \Omnigo\VizyonaPayoutWorker::scope([...$workerRequest,'REMOTE_ADDR'=>'192.0.2.6'],$workerPolicy)===null,
+        'Sunucu okuyucusu yalnız tanımlı kaynak ve adresten bildirim yapar.');
     $n11Panel = $panelSource->configured($pilot)['n11'];
     $n11Capture = [(object)['date'=>$day,'amountCents'=>15463114]];
-    $panelSource->receive($pilot,'n11',$n11Panel['identity'],$n11Panel['connection'],$n11Capture,time());
+    check(\Omnigo\VizyonaPayoutWorker::dispatch($db,$vault,'n11',['mode'=>'config'])===['provider'=>'n11',...$n11Panel],
+        'Sunucu okuyucusu Vizyona satıcı bağlantısını alır.');
+    \Omnigo\VizyonaPayoutWorker::dispatch($db,$vault,'n11',[...$n11Panel,'rows'=>$n11Capture,'observedAt'=>time()]);
     $n11Rows = $upcoming->rows($pilot,['n11'],$scanDay);
     check(count($n11Rows)===1&&$n11Rows[0]['amountCents']===15463114&&$n11Rows[0]['verification']==='estimated',
         'n11 panel tahmini beklenen güne eklenir.');

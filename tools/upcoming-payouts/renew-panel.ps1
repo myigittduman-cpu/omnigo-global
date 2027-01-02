@@ -1,12 +1,14 @@
 [CmdletBinding()]
 param(
  [Parameter(Mandatory)][ValidateSet('fiesta','terzioglu','vizyona')][string]$Store,
- [Parameter(Mandatory)][ValidateSet('ptt','idefix','cicek')][string]$Provider,
+ [Parameter(Mandatory)][ValidateSet('ptt','idefix','cicek','n11','koctas')][string]$Provider,
  [switch]$Check
 )
 $ErrorActionPreference='Stop'
 if($Provider -eq 'cicek' -and $Store -ne 'fiesta'){throw 'Unsupported account'}
-$names=@{fiesta='Fiesta Ankastre';terzioglu='Terzioğlu Shop';vizyona='Vizyona';ptt='PTT AVM';idefix='İdefix';cicek='Çiçeksepeti'}
+$vizyonaPayout=$Provider -in @('n11','koctas')
+if($vizyonaPayout -and $Store -ne 'vizyona'){throw 'Unsupported account'}
+$names=@{fiesta='Fiesta Ankastre';terzioglu='Terzioğlu Shop';vizyona='Vizyona';ptt='PTT AVM';idefix='İdefix';cicek='Çiçeksepeti';n11='n11';koctas='Koçtaş'}
 $title="Omnigo · $($names[$Store]) · $($names[$Provider])"
 function Open-PanelViewer([string]$Browser,[int]$Port,[string]$AccessCode){
  if($Port -lt 31000 -or $Port -ge 46000 -or $AccessCode -cnotmatch '^[A-Za-z0-9+/]{8}$'){throw 'Invalid viewer'}
@@ -49,15 +51,44 @@ if(!$Check){
  if($answer -ne 'Yes'){return}
 }
 try{
- $remote=(Get-Content -LiteralPath "$PSScriptRoot/renew-panel.sh" -Raw -Encoding utf8).Replace([string][char]13,'')
  . "$HOME/.ssh/omnigo-worker01/setup.ps1"
- $mode=if($Check){'check'}else{'renew'}
- $pin=$remote | & "$sshbin/ssh.exe" @opts "tr -d '\r' | bash -se -- $Store $Provider $mode"
+ $remotePort=16080
+ if($vizyonaPayout){
+  $remotePort=if($Provider -eq 'n11'){16181}else{16182}
+  if($Check){
+   & "$sshbin/ssh.exe" @opts "systemctl is-active --quiet omnigo-vizyona-payout@$Provider.timer"
+   if($LASTEXITCODE -ne 0){throw 'Unavailable'}
+   return $true
+  }
+  $loginScript=@'
+set -euo pipefail
+provider=$1
+port=$2
+runtime=/run/omnigo-vault-og-pay-vizyona-$provider
+systemctl start "omnigo-vizyona-payout-login@$provider.service"
+for ((i=0; i<60; i++)); do
+ systemctl is-active --quiet "omnigo-vizyona-payout-login@$provider.service"
+ if [[ -s $runtime/viewer-code ]] && curl --max-time 1 -fsS -o /dev/null "http://127.0.0.1:$port/vnc.html"; then
+  cat "$runtime/viewer-code"
+  exit
+ fi
+ sleep 1
+done
+exit 66
+'@
+  $pin=$loginScript.Replace([string][char]13,'') | & "$sshbin/ssh.exe" @opts "tr -d '\r' | bash -se -- $Provider $remotePort"
+  $remoteSession="omnigo-vizyona-payout-login@$Provider.service"
+ }else{
+  $remote=(Get-Content -LiteralPath "$PSScriptRoot/renew-panel.sh" -Raw -Encoding utf8).Replace([string][char]13,'')
+  $mode=if($Check){'check'}else{'renew'}
+  $pin=$remote | & "$sshbin/ssh.exe" @opts "tr -d '\r' | bash -se -- $Store $Provider $mode"
+  if($Check){if($LASTEXITCODE -ne 0 -or $pin -cne 'OK'){throw 'Unexpected reply'};return $true}
+  $remoteSession='omnigo-panel-renew'
+ }
  if($LASTEXITCODE -ne 0){throw 'Unavailable'}
- if($Check){if($pin -cne 'OK'){throw 'Unexpected reply'};return $true}
  if($pin -isnot [string] -or $pin -cnotmatch '^[a-zA-Z0-9+/]{8}$'){throw 'Unexpected reply'}
  $port=Get-Random -Minimum 31000 -Maximum 46000
- $arguments=@('-o','ExitOnForwardFailure=yes','-L',"127.0.0.1:$($port):127.0.0.1:16080")+$opts+@('while systemctl is-active --quiet omnigo-panel-renew; do sleep 2; done')
+ $arguments=@('-o','ExitOnForwardFailure=yes','-L',"127.0.0.1:$($port):127.0.0.1:$remotePort")+$opts+@("while systemctl is-active --quiet $remoteSession; do sleep 2; done")
  $tunnel=Start-Process "$sshbin/ssh.exe" -ArgumentList ($arguments | ForEach-Object {'"'+$_+'"'}) -WindowStyle Hidden -PassThru
  $endpoint="http://127.0.0.1:$port/vnc.html"
  for($i=0;$i -lt 20;$i++){

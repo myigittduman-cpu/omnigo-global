@@ -1,6 +1,6 @@
 import {lstat,writeFile,unlink} from 'node:fs/promises';
 
-const approvedHome=/^\/var\/lib\/(?:omnigo-(?:fiesta|terzioglu|vizyona)-ptt|og-fin-(?:fiesta|terzioglu|vizyona)|og-rpt-fiesta)$/;
+const approvedHome=/^\/var\/lib\/(?:omnigo-(?:fiesta|terzioglu|vizyona)-ptt|og-fin-(?:fiesta|terzioglu|vizyona)|og-rpt-fiesta|og-pay-vizyona-(?:n11|koctas))$/;
 
 function requireVault(condition){
  if(!condition)throw new Error('vault unavailable');

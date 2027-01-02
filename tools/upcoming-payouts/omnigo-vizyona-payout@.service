@@ -1,0 +1,26 @@
+[Unit]
+Description=Read Vizyona %i estimated payouts
+After=network-online.target
+Wants=network-online.target
+ConditionPathIsDirectory=/var/lib/og-pay-vizyona-%i/secure-profile/Default
+ConditionPathExists=!/run/omnigo-vault-og-pay-vizyona-%i/login-active
+
+[Service]
+Type=oneshot
+User=og-pay-vizyona-%i
+Group=og-pay-vizyona-%i
+Environment=HOME=/var/lib/og-pay-vizyona-%i
+Environment=XDG_RUNTIME_DIR=/run/omnigo-vault-og-pay-vizyona-%i
+RuntimeDirectory=omnigo-vault-og-pay-vizyona-%i
+RuntimeDirectoryMode=0700
+LoadCredentialEncrypted=vault:/etc/credstore.encrypted/omnigo-og-pay-vizyona-%i.cred
+LoadCredentialEncrypted=payout-token:/etc/credstore.encrypted/omnigo-payout-%i.cred
+ExecStart=/opt/omnigo/vizyona-payout/vault read %i
+TimeoutStartSec=120
+UMask=0077
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/og-pay-vizyona-%i
+NoNewPrivileges=yes
+LimitCORE=0

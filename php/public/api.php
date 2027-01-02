@@ -24,6 +24,14 @@ try {
         }
         \Omnigo\IdefixPanelWorker::handle(new \Omnigo\Database($config['database']));
     }
+    if (parse_url($_SERVER['REQUEST_URI'],PHP_URL_PATH)==='/api/vizyona-payout-worker') {
+        \Omnigo\Http::protect($config);
+        if (!empty($config['store_review']) || ($config['portal_role'] ?? null) !== 'admin'
+            || \Omnigo\PortalMaintenance::startedAt() !== null) {
+            \Omnigo\Http::fail(403,'Erişim reddedildi.');
+        }
+        \Omnigo\VizyonaPayoutWorker::handle(new \Omnigo\Database($config['database']));
+    }
     if (parse_url($_SERVER['REQUEST_URI'],PHP_URL_PATH)==='/api/workers/fiesta-ptt') {
         \Omnigo\Http::protect($config);
         if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !empty($config['store_review'])

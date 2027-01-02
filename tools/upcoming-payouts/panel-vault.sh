@@ -5,24 +5,35 @@ mode=$1
 provider=$2
 account=$(id -un)
 [[ $(id -u) != 0 && $XDG_RUNTIME_DIR == /run/omnigo-vault-"$account" ]]
+viewer_port=16080
+vnc_port=15901
+viewer_code=/run/omnigo-panel-renew/code
+standalone=0
 case "$account:$provider" in
  omnigo-ptt:ptt|omnigo-vizyona-ptt:ptt|omnigo-terzioglu-ptt:ptt) url=https://merchant.pttavm.com/; worker=ptt-session ;;
  og-fin-fiesta:idefix|og-fin-terzioglu:idefix|og-fin-vizyona:idefix) url=https://satici.idefix.com/finance/future-estimated-payments; worker=payout-session ;;
  og-rpt-fiesta:cicek) url=https://seller.ciceksepeti.com/finansal-bilgiler/hakedis-raporlari; worker=payout-session ;;
+ og-pay-vizyona-n11:n11) url=https://so.n11.com/settlement/futureSettlement; standalone=1; viewer_port=16181; vnc_port=15911 ;;
+ og-pay-vizyona-koctas:koctas) url=https://satisortagim.koctas.com.tr/pazaryerisatici/odeme-ve-finans/odemeler/gelecek-odemelerim; standalone=1; viewer_port=16182; vnc_port=15912 ;;
  *) exit 64 ;;
 esac
 [[ $HOME == "$(getent passwd "$account" | cut -d: -f6)" ]]
 [[ $(stat -c '%a:%U' "$XDG_RUNTIME_DIR") == 700:"$account" ]]
+if [[ $standalone == 1 && $mode == login ]]; then touch "$XDG_RUNTIME_DIR/login-active"; fi
 export LD_LIBRARY_PATH=/opt/omnigo/panel-vault/lib
 export PATH=/opt/omnigo/panel-vault/bin:/usr/bin:/bin
 show_viewer(){
-websockify --web=/usr/share/novnc 127.0.0.1:16080 127.0.0.1:15901 >/dev/null 2>&1 &
+if [[ $standalone == 1 ]]; then
+ viewer_code="$XDG_RUNTIME_DIR/viewer-code"
+ openssl rand -base64 6 >"$viewer_code"
+fi
+websockify --web=/usr/share/novnc "127.0.0.1:$viewer_port" "127.0.0.1:$vnc_port" >/dev/null 2>&1 &
 ws=$!
 sleep 1
 kill -0 "$ws"
 keyboard=/opt/omnigo/panel-vault/keyboard
 XFILESEARCHPATH="$keyboard/%N" "$keyboard/xvkbd" -secure -no-keypad -no-functionkey -geometry 880x180+220+682 >/dev/null 2>&1 &
-x11vnc -localhost -no6 -rfbport 15901 -passwdfile /run/omnigo-panel-renew/code -afteraccept 'touch "$XDG_RUNTIME_DIR/viewer-connected"' -input KMB -clear_mods -clear_keys -nomodtweak -add_keysyms -once -timeout 120 -noshared -dontdisconnect -nosel -noxdamage -quiet >/dev/null 2>&1
+x11vnc -localhost -no6 -rfbport "$vnc_port" -passwdfile "$viewer_code" -afteraccept 'touch "$XDG_RUNTIME_DIR/viewer-connected"' -input KMB -clear_mods -clear_keys -nomodtweak -add_keysyms -once -timeout 120 -noshared -dontdisconnect -nosel -noxdamage -quiet >/dev/null 2>&1
  [[ -f $XDG_RUNTIME_DIR/viewer-connected ]]
 }
 if [[ $mode == viewer ]]; then
@@ -40,6 +51,9 @@ export DBUS_SESSION_BUS_ADDRESS=unix:path=$XDG_RUNTIME_DIR/bus
 export GNOME_KEYRING_CONTROL=$XDG_RUNTIME_DIR/keyring
 dbus-daemon --session --address="$DBUS_SESSION_BUS_ADDRESS" --fork --nopidfile
 gnome-keyring-daemon --unlock --components=secrets <"$CREDENTIALS_DIRECTORY/vault" >/dev/null
+if [[ $standalone == 1 && $mode == read ]]; then
+ export OMNIGO_WORKER_CREDENTIALS="$CREDENTIALS_DIRECTORY" OMNIGO_PAYOUT_PROVIDER="$provider"
+fi
 unset CREDENTIALS_DIRECTORY
 gnome-keyring-daemon --start --components=secrets >/dev/null
 collection(){
@@ -48,6 +62,11 @@ collection(){
 [[ $(collection Locked) == '(<false>,)' ]]
 cd /opt/omnigo/fiesta-ptt
 profile="$HOME/secure-profile"
+if [[ $standalone == 1 && $mode == read ]]; then
+ [[ -d $profile/Default && ! -L $profile ]]
+ export OMNIGO_VAULT=1
+ exec /opt/omnigo/node24/bin/node /opt/omnigo/vizyona-payout/vizyona-worker.mjs
+fi
 start_worker(){
  if [[ $provider == cicek ]]; then
   printf '%s\n' "$DISPLAY" "$XAUTHORITY" >"$XDG_RUNTIME_DIR/reader-display"
