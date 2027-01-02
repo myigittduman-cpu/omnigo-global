@@ -68,8 +68,8 @@
     ]
   },
   "locales/catalog.js": {
-    "source": "a215a29329ccb6aa02be99597e7d49b90bd3be42486af8c5f2e3bc51ce6220a9",
-    "expected": "47dad3061753260ae651c8634cb269fd4253e03ca70ef60a856e9a167cb4a2e6",
+    "source": "992c60e30c1cceded183846812e86ce179a0cc9d7763a0b13a19e1e3f27b5cb4",
+    "expected": "48e4b01048a5a6d7f846b042113a8b7dbf41260480d9c60f8228061d9d8d964e",
     "changes": [
       {
         "line": 347,

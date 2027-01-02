@@ -10481,4 +10481,5 @@ export const catalog=Object.freeze({
  ,"Grafit ve Bakır":{"en":"Graphite and Copper","de":"Graphit und Kupfer"}
  ,"Hesabınızın renk teması":{"en":"Your account's colour theme","de":"Farbschema Ihres Kontos"}
  ,"Tema tercihiniz kaydedildi.":{"en":"Your theme preference was saved.","de":"Ihr Farbschema wurde gespeichert."}
+ ,"PDF’yi indirin ve WhatsApp Web’de paylaşmak istediğiniz sohbete ekleyin.":{"en":"Download the PDF and attach it to the chat you want to share it in on WhatsApp Web.","de":"Laden Sie die PDF herunter und fügen Sie sie in WhatsApp Web dem gewünschten Chat hinzu."}
 });
