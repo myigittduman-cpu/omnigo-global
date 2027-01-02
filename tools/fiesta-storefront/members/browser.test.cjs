@@ -69,7 +69,9 @@ async function run(){
        return [el.scrollHeight-el.clientHeight,el.scrollWidth-el.clientWidth,Math.abs(r.right-document.querySelector('.web-header').getBoundingClientRect().right),Math.abs(r.top),Math.abs(r.height-innerHeight)];
      });
      assert(dims.every(v=>v<=1),mode+' geometry '+dims);
-     assert.equal(await dialog.locator('input:not([autocomplete=off])').count(),0);
+     assert.equal(await dialog.locator('form').getAttribute('autocomplete'),'off');
+     assert.equal(await dialog.locator('input:not([type=password]):not([autocomplete=off])').count(),0);
+     assert.equal(await dialog.locator('input[type=password]:not([autocomplete=new-password])').count(),0);
    }
    try{
     await page.goto(base+'/');

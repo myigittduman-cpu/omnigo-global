@@ -14,6 +14,8 @@
 #fa-account input:not([type=checkbox]){display:block;width:100%;height:var(--row);background:var(--paper);border:1px solid #53637b;border-radius:7px;padding:0 12px;color:#fff;font-size:16px;font-weight:400;caret-color:var(--bright)}
 #fa-account input:not([type=checkbox]):focus{border-color:var(--gold);outline:1px solid var(--gold);outline-offset:0}
 #fa-account input:read-only:not([type=checkbox]){color:#c0cbda}
+@keyframes fa-fill-check{from{caret-color:var(--bright)}to{caret-color:var(--bright)}}
+#fa-account:not([data-mode=profile]) input:autofill{animation:fa-fill-check 1ms}
 #fa-account input:autofill{-webkit-text-fill-color:white;box-shadow:0 0 0 60px var(--paper) inset}
 #fa-account button:not(.gold){color:var(--bright);font-size:13px;font-weight:600;min-height:34px}
 #fa-account button:not(.gold):hover{color:#fff}

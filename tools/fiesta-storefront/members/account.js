@@ -58,13 +58,21 @@
       (profile||register?'<label>Ad soyad<input name="name" minlength="2" maxlength="120" required></label><label>Telefon (isteğe bağlı)<input name="phone" type="tel" maxlength="24"></label>':'')+
       '<label class="fa-member-email">E-posta<input name="email" type="email" maxlength="160" required '+(profile?'readonly':'')+'></label>'+
       (challenge?'<div class="fa-code"><label>Doğrulama kodu<input name="code" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" required></label>'+action('code','Kod gönder')+'</div>':'')+
-      (profile?'':'<div class="fa-secret"><label for="fa-password">'+passwordLabel+(challenge?' <small>(en az 10 karakter)</small>':'')+'</label><div class="fa-password"><input id="fa-password" name="password" type="password" minlength="10" maxlength="72" required>'+action('reveal','Göster')+'</div></div>')+
+      (profile?'':'<div class="fa-secret"><label for="fa-password">'+passwordLabel+(challenge?' <small>(en az 10 karakter)</small>':'')+'</label><div class="fa-password"><input id="fa-password" name="password" type="password" autocomplete="new-password" minlength="10" maxlength="72" required>'+action('reveal','Göster')+'</div></div>')+
       (register?'<label class="fa-agree"><input type="checkbox" name="accepted" required>Fiesta Ankastre’de bu bilgilerle müşteri hesabı açmak istiyorum.</label>':'')+
       (mode==='login'?'<div class="fa-options"><label class="fa-agree"><input type="checkbox" name="remember">Beni hatırla</label>'+action('reset','Şifremi unuttum')+'</div>':'')+
       '<div class="fa-member-notice" role="status"></div><button class="gold fa-submit" type="submit">'+caption+'</button></form>'+
       '<div class="fa-account-links">'+(profile?action('reset','Şifremi yenile')+action('logout','Çıkış yap'):mode==='login'?'Hesabınız yok mu?'+action('register','Kayıt ol'):action('login','Giriş yap')+(mode==='reset'?action('register','Kayıt ol'):''))+'</div></div>';
     for(const field of dialog.querySelectorAll('input')){
-      field.autocomplete='off';
+      // Chromium may ignore form-level autocomplete for saved credentials.
+      field.autocomplete=field.type==='password'?'new-password':'off';
+      if(!profile && field.type!=='checkbox'){
+        const clearImplicitFill=()=>{
+          if(!dialog.querySelector('input:focus') && field.matches(':autofill'))field.value='';
+        };
+        field.addEventListener('animationstart',clearImplicitFill);
+        field.addEventListener('focus',()=>field.removeEventListener('animationstart',clearImplicitFill),{once:true});
+      }
       field.spellcheck=false;
       field.setAttribute('autocorrect','off');
       if(field.name!=='name')field.setAttribute('autocapitalize','none');
