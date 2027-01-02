@@ -17,12 +17,43 @@ function addPaths(s) {
     const folder=section==='3-1'?'entegrasyon-ve-otomasyon':'kargo-bolge-ve-dil';
     return '"/admin/interaktif/'+folder+'/'+slug+'":"/website-management.html?desk='+tool+'&section='+section+'"';
   });
-  return once(s,marker,marker+','+pairs.join(','));
+  return contentNavigation(once(s,marker,marker+','+pairs.join(',')));
 }
 function once(text,before,after){
   assert.equal(text.split(before).length,2,'Changed source near '+before.slice(0,50));
   return text.replace(before,()=>after);
 }
+function contentNavigation(s){
+  return once(s,'"/admin/urunler":"/website-builder.html?area=products"',
+    '"/admin/urunler":"/website-management.html?desk=productList&section=1-0","/admin/urunler/duzenle":"/website-builder.html?area=products"');
+}
+function contentDirectory(text){
+  return once(text,"   const desk=id?.startsWith('desk-');",
+    "   if(title==='Ürünler'&&routes.products)return {title,id,href:hub+'&section='+key+'&desk=productList'};\n   const desk=id?.startsWith('desk-');");
+}
+function contentManagement(text){
+  let s="import {contentCard,contentAudit} from './content.js';\nimport {mountProducts} from './products.js';\n"+text;
+  s=once(s,' const rows=catalogAudit(data.site,data.media||{});',' const rows=contentAudit(catalogAudit(data.site,data.media||{}),data.site);');
+  s=once(s,"  const action=section.items.find(item=>item.href&&item.id==='desk-'+tool);",
+    "  if(tool==='productList'&&section.key==='1-0'&&section.items.some(t=>t.id==='products'&&t.href)){\n"+
+    "   document.title='Ürünler · '+data.site.brand;\n"+
+    "   const tools=section.items.filter(t=>t.href&&t.title!=='Ürünler').map(t=>({...t,href:siteLink(t.href)}));\n"+
+    "   const editHref=key=>siteLink('/website-builder.html?'+scope+'&area=products#item-'+key);\n"+
+    "   const box=document.createElement('div'); main.replaceChildren(box);\n"+
+    "   return mountProducts({box,session,scope,data,hub:siteLink(section.url),section,editHref,tools});\n"+
+    "  }\n  const action=section.items.find(item=>item.href&&item.id==='desk-'+tool);");
+  s=once(s,'const cards=section.items.map(item=>item.href?', "const cards=section.items.map(item=>section.key.startsWith('1-')?contentCard(item,actionIcon(item)):item.href?");
+  s=once(s," const highlight=selected=>{"," const highlight=selected=>{\n  document.body.classList.toggle('fa-content-admin',!!selected?.key.startsWith('1-'));");
+  s=once(s,"   if(url.pathname==='/website-management.html'&&url.searchParams.has('report')){",
+    "   if(url.searchParams.get('desk')==='productList')destinations.set(key(url),{section,tool:'productList'});\n   if(url.pathname==='/website-management.html'&&url.searchParams.has('report')){");
+  s=once(s,'if(target.section)openSection(next,target.section);','if(target.section)openSection(next,target.section,target.tool);');
+  for(const [a,b] of Object.entries({'Ürün listesi ve kontrol':'Ürün Listesi','Varyantlar ve özellikler':'Varyant & Özellikler','Satış seçenekleri':'Satış Seçenekleri','Yorum ve video':'Yorum & Video','Kategori ve marka':'Kategori & Marka','Koleksiyonlar ve dosyalar':'Koleksiyonlar','Veri aktarımı':'Excel & XML','Toplu güncelleme':'Toplu Güncelleme','Sayfalar ve yönlendirmeler':'Sayfalar'})){
+   s=once(s,"['"+a+"',","['"+b+"',");
+  }
+  return s;
+}
+
+
 function navigation(text){
   return once(once(once(text,'Tema Özelleştirme@theme','Tema Düzenleyici@components|Tema Yönetimi@desk-storeTheme|Tema Özelleştirme@theme'),
     'XML İşlemleri@desk-xml','Omnigo Yönetimi@desk-connection|XML İşlemleri@desk-xml'),
@@ -54,7 +85,7 @@ async function build(source,target) {
   const input=await fs.readFile(source);
   assert.equal(digest(input),'42e3e8ca6a2f3c03eb4346f10dc22dbceb29cad6baa81756232633d47688b7bc','Reconcile the deployed source before building.');
   const zip=await JSZip.loadAsync(input,{checkCRC32:true});
-  const read=file=>fs.readFile(path.join(__dirname,file),'utf8');
+  const read=async file=>(await fs.readFile(path.join(__dirname,file),'utf8')).replace(/\r\n/g,'\n');
   let worker=await zip.file('_worker.js').async('string'), index=await zip.file('index.html').async('string');
   const oldApp='admin/ui/panel-99faccbe86/',oldShop='vitrin-723a2a1814e0/';
   const files=new Map();
@@ -64,9 +95,29 @@ async function build(source,target) {
     if(name.startsWith(oldApp)) files.set(name.slice(oldApp.length),await item.async('nodebuffer'));
   }
   const change=(file,fn)=>files.set(file,Buffer.from(fn(files.get(file).toString('utf8'))));
-  change('panel-navigation.js',addPaths);
-  change('website-directory.js',navigation);
-  change('website-management.js',management);
+  change('panel-navigation.js',s=>once(addPaths(s),'export async function panelParams(){',
+   "export async function panelParams(){\n if(location.pathname==='/admin/urunler'&&/^#item-[a-f0-9]{64}$/.test(location.hash)){\n  location.replace('/admin/urunler/duzenle'+location.hash);\n  return new Promise(()=>{});\n }"));
+  change('website-builder-fields.js',s=>once(once(s,
+    'export function websiteFields(s,media,published,project){',
+    'export function websiteFields(s,media,published,project,selectedKey=null){'),
+    "s.catalog.map((p,i)=>row('catalog',","s.catalog.map((p,i)=>selectedKey&&p.key!==selectedKey?'':row('catalog',"));
+  change('website-builder.js',s=>{
+    s=once(s,"guard?.dispose();location.assign('/admin');",
+      "guard?.dispose();location.assign(areaName==='products'?'/admin/urunler':'/admin');");
+    return once(s," host.innerHTML=websiteFields(site,data.media,data.publishedVersion,key);",
+      " const selectedKey=areaName==='products'&&!view&&/^#item-[a-f0-9]{64}$/.test(location.hash)?location.hash.slice(6):null;\n"+
+      " host.innerHTML=websiteFields(site,data.media,data.publishedVersion,key,selectedKey);\n"+
+      " if(selectedKey){\n"+
+      "  const add=host.querySelector('[data-web-add=catalog]');\n"+
+      "  const info=add?.previousElementSibling;\n"+
+      "  if(info)info.textContent=site.catalog.some(p=>p.key===selectedKey)?'Ürün bilgilerini düzenleyin. Stok kaynağı Paraşüt Ana Depo.':'Bu ürün katalogda bulunamadı. Ürünler listesine geri dönün.';\n"+
+      "  add?.remove();\n"+
+      "  for(const button of host.querySelectorAll('[data-web-remove=catalog],[data-web-move=catalog]'))button.remove();\n"+
+      " }");
+  });
+
+  change('website-directory.js',s=>contentDirectory(navigation(s)));
+  change('website-management.js',s=>contentManagement(management(s)));
   change('website-desk.js',desk);
   change('website-basket.js',s=>{
     s=once(s,"const url=new URL(data.publicUrl,location.origin);","const url=new URL('/',location.origin);");
@@ -112,9 +163,9 @@ async function build(source,target) {
   }
   quick('website-orders.js',"const data=await session.request('/websites'+scope);");
   quick('website-builder.js','addWebLogout(session,async()=>!loading&&!uploads&&await guard.canLeave());');
-  const scripts=['diagnostics.js','terms.js','customers.js','console.js','settings.js','quick-tools.css','quick-tools.js','variant-media.js'];
+  const scripts=['content.js','products.js','diagnostics.js','terms.js','customers.js','console.js','settings.js','quick-tools.css','quick-tools.js','variant-media.js'];
   for(const file of scripts)files.set(file,Buffer.from(await read(file)));
-  const css=await read('console.css');
+  const css=(await Promise.all(['console.css','content-nav.css','products.css'].map(read))).join('\n');
   change('website-management.css',s=>s+'\n'+css+'\n'+themes);
   const app='admin/ui/panel-'+digest(Buffer.concat([...files.values()])).slice(0,10)+'/';
   const put=(name,content)=>zip.file(name,content,{date:new Date('2026-01-01T00:00:00Z'),createFolders:false});

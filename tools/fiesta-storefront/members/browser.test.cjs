@@ -14,6 +14,7 @@ async function run(){
  const defs=process.argv[4]?JSON.parse((await fs.readFile(process.argv[4],'utf8')).split("<<<'JSON'")[1].split('\nJSON,')[0]):null;
  const {sample}=require('./services.test.cjs');
  const data={...pageData,company:4,domain:'www.fiestaankastre.com',version:1,publishedVersion:1,updated:new Date().toISOString()};
+ data.mainWarehouse={current:true,multi:true,checkedAt:new Date().toISOString(),rows:data.site.catalog.map(({sku},i)=>({sku,quantity:i%16,archived:false,depot:'ANA DEPO'}))};
  const member={name:'Örnek Müşteri',email:'test@example.invalid',status:'active',id:1,revision:1,created:1760000000};
  const browser=await chromium.launch({channel:'msedge',headless:true,args:['--disable-background-networking','--disable-component-update','--disable-sync','--host-resolver-rules=MAP * ~NOTFOUND','--no-first-run']});
  try{
@@ -60,11 +61,11 @@ async function run(){
        if(tool==='mediaEpoch')return json({version:req.method()==='PATCH'?1:0});
        if(q.has('desk'))return json({version:0,rows:[]});
        // Exercise a full-size editor on desktop. Keep repeated responsive checks light.
-       const model=width!==1440&&page.url().endsWith('/admin/urunler')?{...data,site:{...data.site,catalog:data.site.catalog.slice(0,6)}}:data;
+       const model=width!==1440&&page.url().endsWith('/admin/urunler/duzenle')?{...data,site:{...data.site,catalog:data.site.catalog.slice(0,6)}}:data;
        return json(q.has('site')?model:{items:[model]});
      }
      if(p.startsWith('/admin')&&req.isNavigationRequest()&&req.frame()!==page.mainFrame())return route.fulfill({contentType:'text/html; charset=utf-8',body:admin['website-frame.html']});
-     if(p.startsWith('/admin')&&!p.startsWith('/admin/ui/'))return route.fulfill({contentType:'text/html; charset=utf-8',body:admin[p==='/admin/siparisler'?'website-orders.html':p==='/admin/urunler'?'website-builder.html':'website-management.html']});
+     if(p.startsWith('/admin')&&!p.startsWith('/admin/ui/'))return route.fulfill({contentType:'text/html; charset=utf-8',body:admin[p==='/admin/siparisler'?'website-orders.html':p==='/admin/urunler/duzenle'?'website-builder.html':'website-management.html']});
      const name=p==='/'?'index.html':p.slice(1),file=zip.file(name);
      if(!file)return route.abort();
      return route.fulfill({contentType:({js:'text/javascript',css:'text/css',html:'text/html',png:'image/png',woff2:'font/woff2',webp:'image/webp',svg:'image/svg+xml'})[name.split('.').pop()]||'application/octet-stream',body:await file.async('nodebuffer')});
@@ -244,16 +245,87 @@ async function run(){
       await page.locator(path.endsWith('satis')?'.og-numbers':'[data-lines]').waitFor();
       await check(path.endsWith('satis')?'report':'words');
     }
-    for(const path of ['/admin/siparisler','/admin/urunler']){
+    for(const path of ['/admin/siparisler','/admin/urunler/duzenle']){
       await page.goto(base+path);
       await page.locator('[data-palette]').click({timeout:30000});
       await page.locator('.og-quick a').first().waitFor();
-      await check(path.endsWith('urunler')?'builder':'quick');
+      await check(path.endsWith('duzenle')?'builder':'quick');
       await page.keyboard.press('Escape');
       await page.keyboard.press('Control+k');
       await page.locator('.og-quick input').fill('Örnek Müşteri');
       await page.locator('.og-quick a[href$="#customer-1"]').waitFor();
     }
+    const groups=['urun-yonetimi','kategori-ve-katalog','toplu-islemler','sayfalar-ve-blog'];
+    const counts=[10,5,7,5];
+    for(const [i,slug] of groups.entries()){
+      await page.goto(base+'/admin/icerik/'+slug);
+      await page.locator('.fa-content-link').first().waitFor();
+      assert.equal(await page.locator('.fa-content-link').count(),counts[i]);
+      assert.equal(await page.locator('.fa-content-link small').count(),counts[i]);
+      assert.equal(await page.locator('aside [aria-current=page]').count(),1);
+      await check('content'+i);
+    }
+    await page.goto(base+'/admin/icerik/urun-yonetimi');
+    await page.locator('.fa-content-link[href="/admin/urunler"]').click();
+    const grid=page.locator('.fp-products');
+    await grid.locator('tbody .fp-item').first().waitFor();
+    assert.equal(await grid.locator('tbody .fp-item').count(),20);
+    assert.equal(await grid.locator('tbody .fp-item').first().getAttribute('href'),'/admin/urunler/duzenle#item-'+data.site.catalog[0].key);
+    await check('products');
+    const delta=await grid.locator('.fp-sheet').evaluate(el=>el.scrollWidth-el.clientWidth);
+    assert(delta<=2,'Product table overflow '+delta+' at '+width);
+    const search=grid.locator('input[type=search]');
+    await search.fill(data.site.catalog[0].sku);
+    assert(await grid.locator('.fp-item').count()>=1);
+    await search.fill('');
+    await grid.locator('[data-all]').check();
+    assert.equal(await grid.locator('[data-pick]:checked').count(),20);
+    await grid.locator('[data-next]').click();
+    assert.equal(await grid.locator('[data-pick]:checked').count(),0);
+    await grid.locator('[data-prev]').click();
+    assert.equal(await grid.locator('[data-pick]:checked').count(),20);
+    for(const summary of await grid.locator('summary').all()){
+     await summary.click();
+     const pop=await grid.locator('details[open] .fp-pop').boundingBox();
+     assert(pop&&pop.x>=-1&&pop.x+pop.width<=width+1,'Popup clipped at '+width);
+     await page.keyboard.press('Escape');
+    }
+    await grid.locator('.fp-back').click();
+    await page.locator('.fa-content-link').first().waitFor();
+    await page.goto(base+'/admin/urunler');
+    await grid.locator('.fp-item').first().waitFor();
+    await check('direct-products');
+    if(width===1440||width===390){
+      assert.match(await grid.locator('td[data-col=stock]').first().textContent(),/0 adet/);
+      await grid.locator('[data-sort]').selectOption('-quantity');
+      assert.match(await grid.locator('td[data-col=stock]').first().textContent(),/15 adet/);
+      await grid.locator('summary').filter({hasText:'Filtreler'}).click();
+      await grid.locator('[data-filter=state]').selectOption('low');
+      await grid.locator('[data-apply]').click();
+      assert.equal(await grid.locator('.fp-low').count(),20);
+      await grid.locator('summary').filter({hasText:'Sütunlar'}).click();
+      await grid.locator('[data-column=price]').uncheck();
+      assert.equal(await grid.locator('td[data-col=price]').count(),0);
+      await page.keyboard.press('Escape');
+      await grid.locator('[data-pick]').first().check();
+      for(const mode of ['table','all','selected']){
+        await grid.locator('summary').filter({hasText:'Dışa Aktar'}).click();
+        const [download]=await Promise.all([page.waitForEvent('download'),grid.locator('[data-download='+mode+']').click()]);
+        const xlsx=await JSZip.loadAsync(await fs.readFile(await download.path()));
+        const sheet=await xlsx.file('xl/worksheets/sheet1.xml').async('string');
+        const n=(sheet.match(/<row /g)||[]).length;
+        assert(mode==='selected'?n===2:n>20);
+      }
+      const sku=await grid.locator('.fp-item small').first().textContent();
+      await grid.locator('.fp-edit').first().click();
+      const field=page.locator('[data-web-field^="catalog."][data-web-field$=".sku"]');
+      await field.first().waitFor({state:'attached'});
+      assert.equal(await field.count(),1);
+      assert.equal(await field.inputValue(),sku.split(' • ')[0]);
+      await check('one-product');
+    }
+
+
     console.log(width,height,'PASS',links.length,'menu actions');
    }catch(e){
     console.error('At',width,page.url(),(await page.locator('body').innerText({timeout:500}).catch(()=>'' )).slice(-400));throw e;

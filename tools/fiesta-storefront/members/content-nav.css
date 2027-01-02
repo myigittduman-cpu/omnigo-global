@@ -1,0 +1,190 @@
+/* The management router applies this class only on content pages. */
+body.fa-content-admin {
+  --fa-nav-ink: #243b59;
+  --fa-nav-blue: #1057bd;
+  --fa-nav-line: #dce5f0;
+  --fa-nav-hover: #e4eefc;
+  --fa-nav-gutter: clamp(18px, 2vw, 34px);
+  --fa-nav-width: clamp(222px, 17vw, 264px);
+  background: #f5f8fc;
+}
+body.fa-content-admin.og-console > header.og-head {
+  background: #102945;
+  border-bottom: 1px solid #203e60;
+  padding-inline: var(--fa-nav-gutter);
+  box-shadow: 0 2px 6px #1734540c;
+}
+body.fa-content-admin .og-head .og-search input {
+  background: #ffffff0e;
+  border-color: #9db5cd66;
+  border-radius: 8px;
+  padding-block: 0;
+}
+body.fa-content-admin .og-head .og-search > svg {top: 12px; color: #d4e3f4}
+body.fa-content-admin .og-head .og-search kbd {top: 10px; color: #dbe8f6}
+body.fa-content-admin .og-head .og-search input:focus {outline-color: #a5cbff}
+body.fa-content-admin .og-head nav.og-utilities :is(a,button) {
+  border-radius: 8px;
+  white-space: nowrap;
+}
+body.fa-content-admin.og-console .shop-workspace > .shop-body {
+  min-width: 0;
+  padding-inline: var(--fa-nav-gutter);
+  background: #f5f8fc;
+}
+body.fa-content-admin .shop-workspace > .shop-body > h1 {
+  color: #142f51;
+  background: transparent;
+  box-shadow: none;
+  padding: 0;
+  margin: 0 0 18px;
+  font: inherit;
+  font-size: clamp(22px, 1.7vw, 28px);
+  line-height: 1.3;
+  font-weight: 700;
+  letter-spacing: -.025em;
+}
+body.fa-content-admin .shop-workspace > .og-pins {
+  padding: 9px var(--fa-nav-gutter);
+  gap: 8px 12px;
+  min-width: 0;
+  min-height: 48px;
+  flex-wrap: wrap;
+  white-space: normal;
+  overflow: visible;
+  background: white;
+  border-color: var(--fa-nav-line);
+  color: #516785;
+}
+body.fa-content-admin .og-pins b {color: #425b79; border-color: var(--fa-nav-line)}
+body.fa-content-admin .og-pins strong {color: var(--fa-nav-ink)}
+body.fa-content-admin .og-pins a {color: var(--fa-nav-blue); background: #f0f6ff}
+body.fa-content-admin .og-pins a:hover {background: var(--fa-nav-hover)}
+
+/* Keep the drawer and search visibility under the existing navigation controller. */
+body.fa-content-admin.og-console .shop-workspace > aside {
+  background: #edf3fa;
+  color: var(--fa-nav-ink);
+  border-right: 1px solid var(--fa-nav-line);
+  padding: 14px 10px 24px;
+  scrollbar-color: #adbed4 transparent;
+  overscroll-behavior: contain;
+  min-width: 0;
+}
+body.fa-content-admin .shop-workspace > aside :is(summary,.og-home) {
+  min-height: 43px;
+  color: var(--fa-nav-ink);
+  padding: 9px 12px;
+  gap: 12px;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+body.fa-content-admin .shop-workspace > aside :is(summary,.og-home) svg {
+  color: #48678e;
+  flex-shrink: 0;
+}
+body.fa-content-admin .shop-workspace > aside :is(summary,.og-home):hover,
+body.fa-content-admin .shop-workspace > aside details[open] > summary {
+  background: var(--fa-nav-hover);
+  color: var(--fa-nav-blue);
+}
+body.fa-content-admin .shop-workspace > aside details:has(a[aria-current="page"]) > summary {
+  color: var(--fa-nav-blue);
+  background: #dceaff;
+}
+body.fa-content-admin .shop-workspace > aside :is(summary,.og-home):hover svg,
+body.fa-content-admin .shop-workspace > aside details[open] > summary svg,
+body.fa-content-admin .shop-workspace > aside details:has(a[aria-current="page"]) > summary svg {color: currentColor}
+body.fa-content-admin .shop-workspace > aside .og-row {
+  padding: 0 3px 0 0;
+  margin: 3px 0 0 20px;
+  border-radius: 8px;
+  gap: 2px;
+}
+body.fa-content-admin .shop-workspace > aside .og-row a {
+  flex: 1 1 auto;
+  width: auto;
+  color: #364e6b;
+  font-size: 13px;
+  font-weight: 500;
+  padding: 10px 2px 10px 22px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+body.fa-content-admin .shop-workspace > aside .og-row a::before {color: #627e9c; left: 9px}
+body.fa-content-admin .shop-workspace > aside .og-row:is(:hover,:focus-within) {background: var(--fa-nav-hover)}
+body.fa-content-admin .shop-workspace > aside .og-row:has(> a[aria-current="page"]) {
+  background: white;
+  box-shadow: inset 3px 0 var(--fa-nav-blue), 0 1px 4px #25446510;
+}
+body.fa-content-admin .shop-workspace > aside .og-row a:is(:hover,:focus-visible,[aria-current="page"]) {
+  background: transparent;
+  color: var(--fa-nav-blue);
+  box-shadow: none;
+}
+body.fa-content-admin .shop-workspace > aside .og-row a[aria-current="page"] {font-weight: 650}
+body.fa-content-admin .shop-workspace > aside .og-row a[aria-current="page"]::before {color: currentColor}
+body.fa-content-admin .shop-workspace > aside .og-row button {
+  width: 32px;
+  height: 32px;
+  color: #567091;
+  border-radius: 7px;
+}
+body.fa-content-admin .shop-workspace > aside .og-row button:is(:hover,[aria-pressed="true"]) {color: #965b0c; background: #fff5d9}
+body.fa-content-admin.og-console .shop-workspace > aside .og-shortcuts :is(a,button) {
+  color: var(--fa-nav-ink);
+  background: transparent;
+  border-color: var(--fa-nav-line);
+}
+body.fa-content-admin.og-console .shop-workspace > aside .og-shortcuts :is(a,button):hover {
+  color: var(--fa-nav-blue);
+  background: var(--fa-nav-hover);
+}
+body.fa-content-admin .shop-workspace > aside :is(a,summary,button):focus-visible,
+body.fa-content-admin .og-pins a:focus-visible {
+  outline: 2px solid var(--fa-nav-blue);
+  outline-offset: -2px;
+}
+@media (min-width: 881px) {
+  body.fa-content-admin.og-console .shop-workspace {grid-template-columns: var(--fa-nav-width) minmax(0,1fr)}
+}
+@media (min-width: 1101px) {
+  body.fa-content-admin.og-console > header.og-head {padding-left: 16px}
+  body.fa-content-admin .og-head [data-management-back] {min-width: calc(var(--fa-nav-width) - 30px)}
+}
+@media (max-width: 1100px) {
+  body.fa-content-admin {--fa-nav-gutter: 14px}
+  body.fa-content-admin.og-console > header.og-head {gap: 8px; padding-inline: 10px}
+}
+@media (max-width: 880px) {
+  body.fa-content-admin .shop-workspace.og-visible > aside {box-shadow: 10px 16px 32px #10244326}
+  body.fa-content-admin .shop-workspace > aside .og-row button {width: 40px; height: 40px}
+  body.fa-content-admin .shop-workspace > aside .og-row a {font-size: 14px; padding-block: 12px}
+  body.fa-content-admin .shop-workspace > .og-pins {min-height: 42px}
+  body.fa-content-admin .shop-workspace > .shop-body > h1 {margin-bottom: 14px}
+}
+@media (max-width: 480px) {
+  body.fa-content-admin {--fa-nav-gutter: 12px}
+  body.fa-content-admin.og-console > header.og-head {gap: 6px; padding-inline: 8px}
+  body.fa-content-admin .og-head .og-search kbd {display: none}
+  body.fa-content-admin .og-head .og-search input {padding-right: 12px}
+  body.fa-content-admin .og-pins strong {font-size: 12px}
+}
+body.fa-content-admin .shop-body .og-group+.web-actions:has(.fa-content-link) {
+ grid-template-columns:repeat(auto-fit,minmax(min(295px,100%),1fr));
+}
+body.fa-content-admin .shop-body .og-group+.web-actions a.fa-content-link {
+ grid-template-rows:auto auto;align-content:center;min-height:106px;row-gap:4px;
+}
+body.fa-content-admin .shop-body .web-actions a.fa-content-link b {grid-row:1;font-weight:650;color:#172f52}
+body.fa-content-admin .shop-body .web-actions a.fa-content-link small {grid-row:2;color:#526581;margin:0;font-size:13px;line-height:1.42}
+body.fa-content-admin .shop-body .fp-products .fp-back {display:grid;place-items:center;background:white;border:1px solid var(--fp-line);border-radius:9px;width:36px;height:36px}
+body.fa-content-admin .shop-body .fp-products .fp-edit {display:grid;place-items:center;height:34px;min-width:34px}
+body.fa-content-admin .shop-body .fp-products .fp-item {color:#1b3356}
+body.fa-content-admin .shop-body .fp-products .fp-item:hover {color:#2549ac;text-decoration:underline}
+body.fa-content-admin .shop-body .fp-products .fp-sheet :is(td,th){overflow-wrap:anywhere}
+body.fa-content-admin .fp-products .fp-flag{white-space:nowrap}
+body.fa-content-admin .fp-products .fp-item small{overflow-wrap:anywhere}
+
