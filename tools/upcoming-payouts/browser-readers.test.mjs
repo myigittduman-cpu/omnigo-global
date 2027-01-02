@@ -69,6 +69,22 @@ test('Koçtaş devreden bakiye dahil nihai tahmini okur ve sıfırı ayrı tutar
   assert.equal((await context.omnigoReadPayouts('koctas','Başka mağaza')).ok,false);
 });
 
+test('Koçtaş yükleme satırını atlayıp tarihli ödeme tablosunu bekler',async()=>{
+  const header={...node('Ödeme Tarihi Tahmini Ödeme (Devreden Bakiye Dahil)'),
+    rows:[{cells:['Ödeme Tarihi','Tahmini Ödeme (Devreden Bakiye Dahil)'].map(text=>node(text))}]};
+  let reads=0;
+  const body={get rows(){
+    const cells=reads++===0?['']:['04/01/2027','281.603,57 TL'];
+    return [{...node(cells.join(' ')),cells:cells.map(text=>node(text))}];
+  }};
+  const context=reader('koctas',{h4:[node('Gelecek Ödemelerim')],button:[node('Vizyona')],
+    table:[{...node(''),tHead:header,tBodies:[body]}]});
+  assert.deepEqual(plain((await context.omnigoReadPayouts('koctas','Vizyona')).rows),[
+    {date:'2027-01-04',amountCents:28160357},
+  ]);
+  assert.ok(reads>=2);
+});
+
 test('n11 only reads dated net estimates after checking the seller and full page',async()=>{
   const cards=[node('',{
     '.settlement-row__date-text strong':[node('7 Ocak 2027')],

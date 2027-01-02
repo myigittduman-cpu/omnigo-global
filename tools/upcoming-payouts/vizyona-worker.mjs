@@ -9,6 +9,17 @@ const locations = {
   n11:'https://so.n11.com/settlement/futureSettlement',
   koctas:'https://satisortagim.koctas.com.tr/pazaryerisatici/odeme-ve-finans/odemeler/gelecek-odemelerim',
 };
+const reportErrors = new Map([
+  ['Koçtaş gelecek ödemeler ekranı yüklenemedi.','koctas-report-not-ready'],
+  ['Koçtaş mağazasını doğrulayın.','wrong-seller'],
+  ['Koçtaş net ödeme sütunu bulunamadı.','koctas-report-columns'],
+  ['Koçtaş ödeme listesi tamamlanmadı.','koctas-report-incomplete'],
+  ['Tarih biçimi değişti.','report-date-format'],
+  ['Ödeme tarihi geçersiz.','report-date-invalid'],
+  ['Net ödeme tutarı okunamadı.','report-amount-format'],
+  ['Net ödeme tutarı geçersiz.','report-amount-invalid'],
+  ['Pazaryeri aynı ödeme tarihini birden fazla gösterdi.','report-duplicate-date'],
+]);
 
 export async function readPanel(page,provider,identity,scripts) {
   const target = locations[provider];
@@ -24,6 +35,7 @@ export async function readPanel(page,provider,identity,scripts) {
     await page.evaluate(scripts);
     const result = await page.evaluate(({provider,identity})=>globalThis.omnigoReadPayouts(provider,identity),{provider,identity});
     if (await loginVisible(page)) throw new ReportError('seller-login');
+    if (result?.ok===false) console.warn(reportErrors.get(result.message)??'report-validation');
     if (!matches() || result?.ok!==true || !Array.isArray(result.rows) || result.rows.length>120
         || !Number.isSafeInteger(result.observedAt)) throw new ReportError('invalid-report');
     return {rows:result.rows,observedAt:result.observedAt};

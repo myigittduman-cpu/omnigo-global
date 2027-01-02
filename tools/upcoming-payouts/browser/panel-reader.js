@@ -82,12 +82,16 @@
     const dates=headers.indexOf('Ödeme Tarihi');
     const amounts=headers.indexOf('Tahmini Ödeme (Devreden Bakiye Dahil)');
     if (dates<0 || amounts<0) abort('Koçtaş net ödeme sütunu bulunamadı.');
+    const noData = row => /^(?:Kayıt|Veri) bulunamadı\.?$/iu.test(text(row));
     const rows=await wait(()=>{
       const entries=[...table.tBodies].flatMap(body=>[...body.rows]).filter(row=>row.getClientRects().length);
       const payments=entries.filter(row=>text(row.cells[dates])!=='Devreden Bakiye');
-      return payments.length ? payments : null;
-    },'Koçtaş ödeme listesi tamamlanmadı.');
-    if (rows.length===1 && /^(?:Kayıt|Veri) bulunamadı\.?$/iu.test(text(rows[0]))) return [];
+      if (payments.length===1 && noData(payments[0])) return payments;
+      // The table renders an empty placeholder row before its dated payments arrive.
+      return payments.length && payments.every(row=>text(row.cells[dates])&&text(row.cells[amounts]))
+        ? payments : null;
+    },'Koçtaş ödeme listesi tamamlanmadı.',20000);
+    if (rows.length===1 && noData(rows[0])) return [];
     return rows.map(row=>({
       date:day(text(row.cells[dates])),amountCents:Math.max(0,cents(text(row.cells[amounts]))),
     }));
