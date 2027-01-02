@@ -13,8 +13,8 @@ case "$account:$provider" in
  omnigo-ptt:ptt|omnigo-vizyona-ptt:ptt|omnigo-terzioglu-ptt:ptt) url=https://merchant.pttavm.com/; worker=ptt-session ;;
  og-fin-fiesta:idefix|og-fin-terzioglu:idefix|og-fin-vizyona:idefix) url=https://satici.idefix.com/finance/future-estimated-payments; worker=payout-session ;;
  og-rpt-fiesta:cicek) url=https://seller.ciceksepeti.com/finansal-bilgiler/hakedis-raporlari; worker=payout-session ;;
- og-pay-vizyona-n11:n11) url=https://so.n11.com/settlement/futureSettlement; standalone=1; viewer_port=16181; vnc_port=15911 ;;
- og-pay-vizyona-koctas:koctas) url=https://satisortagim.koctas.com.tr/pazaryerisatici/odeme-ve-finans/odemeler/gelecek-odemelerim; standalone=1; viewer_port=16182; vnc_port=15912 ;;
+ og-pay-vizyona-n11:n11) url=https://so.n11.com/settlement/futureSettlement; standalone=1 ;;
+ og-pay-vizyona-koctas:koctas) url=https://satisortagim.koctas.com.tr/pazaryerisatici/odeme-ve-finans/odemeler/gelecek-odemelerim; standalone=1 ;;
  *) exit 64 ;;
 esac
 [[ $HOME == "$(getent passwd "$account" | cut -d: -f6)" ]]

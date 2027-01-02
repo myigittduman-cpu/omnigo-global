@@ -2,12 +2,14 @@
 param(
  [Parameter(Mandatory)][ValidateSet('fiesta','terzioglu','vizyona')][string]$Store,
  [Parameter(Mandatory)][ValidateSet('ptt','idefix','cicek','n11','koctas')][string]$Provider,
- [switch]$Check
+ [switch]$Check,
+ [switch]$OpenLogin
 )
 $ErrorActionPreference='Stop'
 if($Provider -eq 'cicek' -and $Store -ne 'fiesta'){throw 'Unsupported account'}
 $vizyonaPayout=$Provider -in @('n11','koctas')
 if($vizyonaPayout -and $Store -ne 'vizyona'){throw 'Unsupported account'}
+if($OpenLogin -and !$vizyonaPayout){throw 'Unsupported login target'}
 $names=@{fiesta='Fiesta Ankastre';terzioglu='Terzioğlu Shop';vizyona='Vizyona';ptt='PTT AVM';idefix='İdefix';cicek='Çiçeksepeti';n11='n11';koctas='Koçtaş'}
 $title="Omnigo · $($names[$Store]) · $($names[$Provider])"
 function Open-PanelViewer([string]$Browser,[int]$Port,[string]$AccessCode){
@@ -45,7 +47,7 @@ function Open-PanelViewer([string]$Browser,[int]$Port,[string]$AccessCode){
   throw 'Viewer timeout'
  }finally{$listener.Stop()}
 }
-if(!$Check){
+if(!$Check -and !$OpenLogin){
  Add-Type -AssemblyName System.Windows.Forms
  $answer=[Windows.Forms.MessageBox]::Show("Bu mağazanın özel Chrome profilini açmak istiyor musunuz? Bağlantı kodu otomatik girilir. Parolanızı ve SMS kodunu yalnızca resmi satıcı sayfasında kullanın. İlk girişte Chrome sorarsa Kaydet düğmesine basın. Sonraki girişte kayıtlı hesabınızı seçerek parolayı doldurabilirsiniz. Yalnızca kendiniz başlattıysanız onaylayın. Giriş için en fazla 10 dakikanız var. İşlem bitince yalnızca özel Edge penceresini kapatın.",$title,'YesNo','Question','Button2')
  if($answer -ne 'Yes'){return}
@@ -54,7 +56,6 @@ try{
  . "$HOME/.ssh/omnigo-worker01/setup.ps1"
  $remotePort=16080
  if($vizyonaPayout){
-  $remotePort=if($Provider -eq 'n11'){16181}else{16182}
   if($Check){
    & "$sshbin/ssh.exe" @opts "systemctl is-active --quiet omnigo-vizyona-payout@$Provider.timer"
    if($LASTEXITCODE -ne 0){throw 'Unavailable'}
@@ -65,7 +66,12 @@ set -euo pipefail
 provider=$1
 port=$2
 runtime=/run/omnigo-vault-og-pay-vizyona-$provider
-systemctl start "omnigo-vizyona-payout-login@$provider.service"
+exec 8>/run/omnigo-vizyona-viewer.lock
+flock -n 8
+if ! systemctl is-active --quiet "omnigo-vizyona-payout-login@$provider.service"; then
+ [[ -z $(ss -H -ltn "( sport = :$port or sport = :15901 )") ]]
+ systemctl start "omnigo-vizyona-payout-login@$provider.service"
+fi
 for ((i=0; i<60; i++)); do
  systemctl is-active --quiet "omnigo-vizyona-payout-login@$provider.service"
  if [[ -s $runtime/viewer-code ]] && curl --max-time 1 -fsS -o /dev/null "http://127.0.0.1:$port/vnc.html"; then
